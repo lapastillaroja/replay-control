@@ -214,7 +214,7 @@
  },
  {
   "hashes": [
-   "0cb5a6c15a1a816c0efb2e0ce717ae4f",
+   "45dd08a9db1609ed02336b03c05ef0bd",
    "6ea329996dc6f918137b4de21af84414"
   ],
   "num_achievements": 82,
@@ -225,7 +225,7 @@
   "hashes": [
    "39050bd4b968b5cb1cd3067e9290cea2"
   ],
-  "num_achievements": 214,
+  "num_achievements": 213,
   "ra_id": "4873",
   "title": "~Hack~ Fire Emblem: Vision Quest"
  },
@@ -453,7 +453,7 @@
    "b16d27ee00538824ad70cdbed976b763",
    "fdec9ab03f8c165872ad22ba2277fce2"
   ],
-  "num_achievements": 109,
+  "num_achievements": 108,
   "ra_id": "33298",
   "title": "~Hack~ Pokémon Elysium"
  },
@@ -511,7 +511,7 @@
   "hashes": [
    "7e319f61dc68fc37223d5ac17f012356"
   ],
-  "num_achievements": 23,
+  "num_achievements": 31,
   "ra_id": "17757",
   "title": "~Hack~ Pokémon Emerald Version: Party Randomizer"
  },
@@ -522,6 +522,14 @@
   "num_achievements": 16,
   "ra_id": "20222",
   "title": "~Hack~ Pokémon Emerald Version: Party Randomizer [Subset - Battle Frontier]"
+ },
+ {
+  "hashes": [
+   "395506b34c2080fea0e445616f093820"
+  ],
+  "num_achievements": 43,
+  "ra_id": "45258",
+  "title": "~Hack~ Pokémon Emerald: No Damage"
  },
  {
   "hashes": [
@@ -640,6 +648,14 @@
  },
  {
   "hashes": [
+   "c16e129d51a8f48bfd835d5ae064c32d"
+  ],
+  "num_achievements": 35,
+  "ra_id": "37158",
+  "title": "~Hack~ Pokémon Recordkeepers"
+ },
+ {
+  "hashes": [
    "f7af51cecd3e170cc373fba01753053c"
   ],
   "num_achievements": 84,
@@ -678,6 +694,14 @@
   "num_achievements": 138,
   "ra_id": "9877",
   "title": "~Hack~ Pokémon Theta Emerald Renev"
+ },
+ {
+  "hashes": [
+   "a38c57463950f430ee4b89d849d69a22"
+  ],
+  "num_achievements": 18,
+  "ra_id": "38113",
+  "title": "~Hack~ Pokémon Transform"
  },
  {
   "hashes": [
@@ -736,6 +760,14 @@
   "num_achievements": 8,
   "ra_id": "33566",
   "title": "~Hack~ Pokémon: Cave Escape"
+ },
+ {
+  "hashes": [
+   "1bc11786a91cd4e801a0aeeffb679272"
+  ],
+  "num_achievements": 50,
+  "ra_id": "45049",
+  "title": "~Hack~ Pokémon: Hardcore Nuzlocke"
  },
  {
   "hashes": [
@@ -1274,11 +1306,27 @@
  },
  {
   "hashes": [
+   "75738fa28ba4e47b35b4437f0ebd5856"
+  ],
+  "num_achievements": 60,
+  "ra_id": "49583",
+  "title": "~Homebrew~ Spindown"
+ },
+ {
+  "hashes": [
    "f8931a1a9a842de8e11e39223350af60"
   ],
   "num_achievements": 20,
   "ra_id": "14466",
   "title": "~Homebrew~ Sudoku Micro"
+ },
+ {
+  "hashes": [
+   "ec2d1418fb94e9566af9c7d61f11ffe4"
+  ],
+  "num_achievements": 14,
+  "ra_id": "46643",
+  "title": "~Homebrew~ Suika"
  },
  {
   "hashes": [
@@ -1476,6 +1524,15 @@
  },
  {
   "hashes": [
+   "26b44c6f29e95b1aae1b79f37725d959",
+   "4a0e450c74e3e07f261a9a8f5624b788"
+  ],
+  "num_achievements": 43,
+  "ra_id": "9135",
+  "title": "A Sound of Thunder"
+ },
+ {
+  "hashes": [
    "4e46dd3ae5c9c70c49587d093517049a"
   ],
   "num_achievements": 43,
@@ -1581,6 +1638,14 @@
   "num_achievements": 28,
   "ra_id": "5544",
   "title": "Animal Snap: Rescue Them 2 by 2"
+ },
+ {
+  "hashes": [
+   "4075c0553f360e180cf9efc899b1d8bc"
+  ],
+  "num_achievements": 37,
+  "ra_id": "8856",
+  "title": "Animaniacs: Lights, Camera, Action!"
  },
  {
   "hashes": [
@@ -1779,7 +1844,7 @@
   "hashes": [
    "1934b7380ba91e4966f12c2968451289"
   ],
-  "num_achievements": 28,
+  "num_achievements": 27,
   "ra_id": "9008",
   "title": "Bionicle"
  },
@@ -1926,7 +1991,7 @@
   ],
   "num_achievements": 126,
   "ra_id": "2430",
-  "title": "Breath of Fire 2"
+  "title": "Breath of Fire II"
  },
  {
   "hashes": [
@@ -1981,6 +2046,14 @@
   "num_achievements": 28,
   "ra_id": "13110",
   "title": "Car Battler Joe"
+ },
+ {
+  "hashes": [
+   "0ab2602d06da0ee5d87ac319495a78f2"
+  ],
+  "num_achievements": 25,
+  "ra_id": "39506",
+  "title": "Cardcaptor Sakura: Sakura Card de Mini Game"
  },
  {
   "hashes": [
@@ -2082,11 +2155,27 @@
  },
  {
   "hashes": [
+   "da7d71352fd92c7e44de1d7341042f27"
+  ],
+  "num_achievements": 43,
+  "ra_id": "7376",
+  "title": "Chessmaster"
+ },
+ {
+  "hashes": [
    "a64cd7fa9c84da61a4a358c321f248df"
   ],
   "num_achievements": 42,
   "ra_id": "6917",
   "title": "Chicken Little"
+ },
+ {
+  "hashes": [
+   "36a92215bc1fd68f9db49c1be06fe088"
+  ],
+  "num_achievements": 21,
+  "ra_id": "12925",
+  "title": "Chicken Shoot"
  },
  {
   "hashes": [
@@ -3050,6 +3139,12 @@
   "title": "Fire Emblem: The Blazing Blade"
  },
  {
+  "hashes": [],
+  "num_achievements": 117,
+  "ra_id": "41269",
+  "title": "Fire Emblem: The Blazing Blade [Subset - Support Conversations]"
+ },
+ {
   "hashes": [
    "8f0dad780f01ce002331693f4733f27e"
   ],
@@ -3073,6 +3168,17 @@
   "num_achievements": 30,
   "ra_id": "7336",
   "title": "Foster's Home for Imaginary Friends"
+ },
+ {
+  "hashes": [
+   "5c76354506a11fe8883783fa3bd07e62",
+   "62b84a21cff0c51dbeead301010dc5ef",
+   "e582614d06f941ff491543a721a9acb0",
+   "fc13f41345df4aba40ffc69402e64704"
+  ],
+  "num_achievements": 46,
+  "ra_id": "6058",
+  "title": "Franklin the Turtle"
  },
  {
   "hashes": [
@@ -4893,7 +4999,7 @@
    "d3fa079587d3f1180491f49b0b6a60c9",
    "dd694bf96b08fb92a7450d991aae9afc"
   ],
-  "num_achievements": 128,
+  "num_achievements": 127,
   "ra_id": "2816",
   "title": "Pokémon Mystery Dungeon: Red Rescue Team"
  },
@@ -5091,7 +5197,7 @@
   "hashes": [
    "0b95fb20b9f487eb64431e9db9f75c7f"
   ],
-  "num_achievements": 49,
+  "num_achievements": 48,
   "ra_id": "2509",
   "title": "River City Ransom EX"
  },
@@ -5110,6 +5216,14 @@
   "num_achievements": 42,
   "ra_id": "8398",
   "title": "Robopon 2: Cross Version"
+ },
+ {
+  "hashes": [
+   "a4da40efe56a8ca4190b4f8f6b7b4f60"
+  ],
+  "num_achievements": 38,
+  "ra_id": "5285",
+  "title": "Robot Wars: Extreme Destruction"
  },
  {
   "hashes": [
@@ -6370,6 +6484,14 @@
   "num_achievements": 56,
   "ra_id": "9051",
   "title": "Tweety & the Magic Gems"
+ },
+ {
+  "hashes": [
+   "56424a475e1171e608fdaaf3883c3cf9"
+  ],
+  "num_achievements": 66,
+  "ra_id": "9098",
+  "title": "Ty the Tasmanian Tiger 2: Bush Rescue"
  },
  {
   "hashes": [

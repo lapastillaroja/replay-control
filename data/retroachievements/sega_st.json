@@ -35,7 +35,7 @@
   "hashes": [
    "862958e9229b0ee26ddeea01fbf6d8e2"
   ],
-  "num_achievements": 52,
+  "num_achievements": 42,
   "ra_id": "25727",
   "title": "Advanced V.G."
  },
@@ -1340,6 +1340,14 @@
   "num_achievements": 31,
   "ra_id": "28292",
   "title": "Tenchi o Kurau II: Sekiheki no Tatakai [Subset - Multiplayer]"
+ },
+ {
+  "hashes": [
+   "a3cdd0facec55b5c50fe09cc66fad07f"
+  ],
+  "num_achievements": 41,
+  "ra_id": "25761",
+  "title": "Tetris Plus"
  },
  {
   "hashes": [
