@@ -517,7 +517,8 @@
  },
  {
   "hashes": [
-   "34eebb474f59169824c55cbdd0cf4d1c"
+   "34eebb474f59169824c55cbdd0cf4d1c",
+   "44580912ccc58fa7d56c16b9cdd9ed6f"
   ],
   "num_achievements": 100,
   "ra_id": "6564",
@@ -570,6 +571,15 @@
   "num_achievements": 65,
   "ra_id": "25325",
   "title": "Nakoruru: Ano Hito kara no Okurimono"
+ },
+ {
+  "hashes": [
+   "ccc1fbf342cd154dfb1b988f022a6620",
+   "d898bb2973932d35a7f8636dc40452c3"
+  ],
+  "num_achievements": 61,
+  "ra_id": "3752",
+  "title": "Napple Tale: Arsia in Daydream"
  },
  {
   "hashes": [
@@ -896,6 +906,14 @@
  },
  {
   "hashes": [
+   "89a9a46e3012d8437a6d2651d0a23705"
+  ],
+  "num_achievements": 50,
+  "ra_id": "3771",
+  "title": "Soldier of Fortune"
+ },
+ {
+  "hashes": [
    "c09140970e7b797dcac7e8a79319eb54",
    "cb73faf2595353269a7846a034517420"
   ],
@@ -979,6 +997,14 @@
   "num_achievements": 35,
   "ra_id": "6685",
   "title": "Space Channel 5: Part 2"
+ },
+ {
+  "hashes": [
+   "08293cb7429bf867f6f448564a3d7d9a"
+  ],
+  "num_achievements": 58,
+  "ra_id": "3764",
+  "title": "Spawn: In the Demon's Hand"
  },
  {
   "hashes": [
@@ -1159,6 +1185,14 @@
   "num_achievements": 95,
   "ra_id": "15391",
   "title": "Toy Commander"
+ },
+ {
+  "hashes": [
+   "4ea57bba35dc41c226d0aeaa7458cee4"
+  ],
+  "num_achievements": 35,
+  "ra_id": "22056",
+  "title": "TrickStyle"
  },
  {
   "hashes": [

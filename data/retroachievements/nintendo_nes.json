@@ -833,6 +833,15 @@
  },
  {
   "hashes": [
+   "5465d2c74acb1a793286abb34286b014",
+   "c006c042df789c3bd0cadc085e7e955c"
+  ],
+  "num_achievements": 46,
+  "ra_id": "17030",
+  "title": "~Hack~ Super Mario Bros. 6"
+ },
+ {
+  "hashes": [
    "9414619539a703b6bc34bec54a3ccd8e"
   ],
   "num_achievements": 61,
@@ -846,6 +855,14 @@
   "num_achievements": 30,
   "ra_id": "9904",
   "title": "~Hack~ Super Mario Unlimited: Deluxe"
+ },
+ {
+  "hashes": [
+   "8a08fd3eb396bd3014e62fee2da20d7e"
+  ],
+  "num_achievements": 8,
+  "ra_id": "16202",
+  "title": "~Hack~ Super Mr.Krabs"
  },
  {
   "hashes": [
@@ -1286,6 +1303,14 @@
  },
  {
   "hashes": [
+   "3c04ebc483e21b5999336620db35646e"
+  ],
+  "num_achievements": 39,
+  "ra_id": "38175",
+  "title": "~Homebrew~ Annalog"
+ },
+ {
+  "hashes": [
    "2a4690d1949326e1eed462c67bdfe2ea"
   ],
   "num_achievements": 22,
@@ -1653,6 +1678,14 @@
  },
  {
   "hashes": [
+   "47b32b45a5be030506d7d9496b7acc39"
+  ],
+  "num_achievements": 69,
+  "ra_id": "5839",
+  "title": "~Homebrew~ Hyperbeatz"
+ },
+ {
+  "hashes": [
    "1ec00d2d30d2e55acfe160f8028c7931"
   ],
   "num_achievements": 12,
@@ -1771,6 +1804,14 @@
   "num_achievements": 60,
   "ra_id": "16276",
   "title": "~Homebrew~ Lizard"
+ },
+ {
+  "hashes": [
+   "1b237dad2776c11740323b3a58f71542"
+  ],
+  "num_achievements": 12,
+  "ra_id": "34512",
+  "title": "~Homebrew~ MANTLE"
  },
  {
   "hashes": [
@@ -3167,7 +3208,8 @@
  {
   "hashes": [
    "3841351eaa62547c757e5fce1cd0e67f",
-   "6ea5a463d04ddc42e9483dcfef86b0cf"
+   "6ea5a463d04ddc42e9483dcfef86b0cf",
+   "dacf3c2beb6ee817f609eee28012f197"
   ],
   "num_achievements": 34,
   "ra_id": "1531",
@@ -3502,7 +3544,7 @@
   "hashes": [
    "657933b8730e30a080a85c4c04c15d38"
   ],
-  "num_achievements": 61,
+  "num_achievements": 60,
   "ra_id": "1563",
   "title": "Baseball Stars"
  },
@@ -3936,6 +3978,14 @@
   "num_achievements": 16,
   "ra_id": "2362",
   "title": "Championship Bowling"
+ },
+ {
+  "hashes": [
+   "e9127fa09b26138d70a4638d99e14429"
+  ],
+  "num_achievements": 54,
+  "ra_id": "4783",
+  "title": "Championship Lode Runner"
  },
  {
   "hashes": [
@@ -5126,7 +5176,7 @@
   "hashes": [
    "cb654601a4059c67177c0cb6414603cf"
   ],
-  "num_achievements": 41,
+  "num_achievements": 42,
   "ra_id": "1694",
   "title": "Flying Warriors"
  },
@@ -5348,9 +5398,15 @@
    "9e7755aede0e78954d83d03a87274ccd",
    "f0d94f25db202c935cd8f1cdde10a0aa"
   ],
-  "num_achievements": 17,
+  "num_achievements": 16,
   "ra_id": "1717",
   "title": "Golf"
+ },
+ {
+  "hashes": [],
+  "num_achievements": 18,
+  "ra_id": "48653",
+  "title": "Golf [Subset - Eagle Expert]"
  },
  {
   "hashes": [
@@ -5515,17 +5571,6 @@
  },
  {
   "hashes": [
-   "47f483766aa1284228791f4443552241",
-   "a65e9c06d97fc082fd6f0db5f7939be9",
-   "db90dd8c79c6709dd29c9892ba3afc5e",
-   "fa14aec5d5fd05d62fe1351ddbcc506d"
-  ],
-  "num_achievements": 44,
-  "ra_id": "5051",
-  "title": "Hebereke"
- },
- {
-  "hashes": [
    "7c9f058a09a4dbd3172c9bb3fa2e0430"
   ],
   "num_achievements": 44,
@@ -5544,6 +5589,14 @@
   "num_achievements": 38,
   "ra_id": "4629",
   "title": "Hello Kitty World"
+ },
+ {
+  "hashes": [
+   "08ee0c40f7a8e804335ab12a28761cdd"
+  ],
+  "num_achievements": 32,
+  "ra_id": "6937",
+  "title": "Heracles no Eikou II: Titan no Metsubou"
  },
  {
   "hashes": [
@@ -7046,7 +7099,7 @@
   ],
   "num_achievements": 20,
   "ra_id": "1851",
-  "title": "NARC: No One had the Guts... Until Now"
+  "title": "NARC"
  },
  {
   "hashes": [
@@ -7270,7 +7323,7 @@
   "hashes": [
    "3575eb3971ba67970021d94185316416"
   ],
-  "num_achievements": 25,
+  "num_achievements": 28,
   "ra_id": "1868",
   "title": "P.O.W.: Prisoners of War"
  },
@@ -7453,7 +7506,7 @@
    "0ba3d131e367a44bb1a6ff416869d4f7",
    "2c24658dcab6fd02e11d46e0cefd15c0"
   ],
-  "num_achievements": 9,
+  "num_achievements": 20,
   "ra_id": "4680",
   "title": "Pizza Pop!"
  },
@@ -7476,7 +7529,6 @@
  },
  {
   "hashes": [
-   "170adb71cbbaa754008345d623eb804c",
    "c910907266b762500c7993a7cce2c63d"
   ],
   "num_achievements": 40,
@@ -8836,6 +8888,15 @@
  },
  {
   "hashes": [
+   "37f89eee52ec642d38ff0ae3e2979c39"
+  ],
+  "num_achievements": 43,
+  "ra_id": "1534",
+  "title": "The Adventures of Rad Gravity"
+ },
+ {
+  "hashes": [
+   "125c7bf5dfca06ef233b86d8ff9b32ed",
    "4d5d47ead8d560c919640c4fdadadfb5"
   ],
   "num_achievements": 15,
@@ -9378,6 +9439,17 @@
  },
  {
   "hashes": [
+   "47f483766aa1284228791f4443552241",
+   "a65e9c06d97fc082fd6f0db5f7939be9",
+   "db90dd8c79c6709dd29c9892ba3afc5e",
+   "fa14aec5d5fd05d62fe1351ddbcc506d"
+  ],
+  "num_achievements": 44,
+  "ra_id": "5051",
+  "title": "Ufouria: THE SAGA"
+ },
+ {
+  "hashes": [
    "61bb41bb32659344ad7b67073d773dca",
    "a4317a080ea111c8be02ed7c23cc8977",
    "b3d92568ffd9f9d3ba34ed8ca4c2aeb8"
@@ -9840,9 +9912,7 @@
   "title": "Zelda II: The Adventure of Link"
  },
  {
-  "hashes": [
-   "abc9f94f97c712b22bcdd2c04ac9ecb8"
-  ],
+  "hashes": [],
   "num_achievements": 51,
   "ra_id": "10311",
   "title": "Zelda II: The Adventure of Link [Subset - Level-1 Runs]"
