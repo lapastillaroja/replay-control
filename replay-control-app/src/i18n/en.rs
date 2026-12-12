@@ -456,7 +456,10 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::SystemSettingsHint => "For this system and screen.",
         Key::SystemSettingsGameOverrideNotice => {
-            "Game settings take priority. Remove them to use System settings."
+            "Game settings take priority. Folder and System settings are overridden."
+        }
+        Key::SystemSettingsFolderOverrideNotice => {
+            "Folder settings take priority over System settings."
         }
         Key::SystemSettingsApply => "Apply",
         Key::SystemSettingsSaved => "System settings saved",
@@ -507,6 +510,9 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::GameSettingsChanged => {
             "The running game changed. Settings were not applied; the panel has been refreshed."
+        }
+        Key::GameSettingsDisplayChanged => {
+            "The display mode changed. Reload settings and try again."
         }
         Key::GameSettingsInvalid => {
             "Some setting values are invalid. Reload the settings and try again."

@@ -19,7 +19,9 @@ use crate::api::{AppState, replay_api::ReplayApi};
 #[cfg(feature = "ssr")]
 use crate::util::is_valid_net_control_code;
 #[cfg(feature = "ssr")]
-use replay_control_core_server::replay_api::{ApiError, ReplayApiClient};
+use replay_control_core_server::replay_api::{
+    ApiError, ReplayApiClient, ReplayConfigSnapshot, StatusResponse,
+};
 #[cfg(feature = "ssr")]
 use replay_control_core_server::replay_game_settings::remove_override_settings;
 #[cfg(feature = "ssr")]
@@ -123,42 +125,94 @@ pub use replay_control_core::replay_settings::{
 #[cfg(feature = "ssr")]
 use replay_control_core::replay_settings::{ReplaySetting, VideoSettingsDisplay};
 
+#[cfg(feature = "ssr")]
+async fn read_folder_settings(
+    client: &ReplayApiClient,
+    status: &StatusResponse,
+) -> Result<Option<ReplayConfigSnapshot>, ApiError> {
+    let Some(system) = status.system.as_deref() else {
+        return Ok(None);
+    };
+    let relative = status
+        .game_file
+        .as_deref()
+        .and_then(|path| path.split_once(&format!("/roms/{system}/")))
+        .map(|(_, path)| path);
+    if !relative.is_some_and(|path| path.contains('/')) {
+        return Ok(None);
+    }
+    match client.get_config(ConfigKind::Folder).await {
+        Ok(snapshot) => Ok(Some(snapshot)),
+        Err(ApiError::BadStatus {
+            status: 409,
+            message,
+        }) if message.starts_with("Configuration Unavailable") => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 #[server(prefix = "/sfn")]
 pub async fn get_active_override_configs() -> Result<ActiveOverrideConfigs, ServerFnError> {
     let state = super::app_state()?;
     let api = require_active_replay_api(&state, "read game settings")?;
     let client = api.client();
+    let has_folder_config = matches!(
+        api.status(),
+        ReplayApiStatus::Active { ref version }
+            if parse_replayos_version(version).is_some_and(|version| version >= (2, 1, 0))
+    );
     let result = async {
-        let before = ActiveGameIdentity::from_status(&client.get_status().await?);
+        let before_status = client.get_status().await?;
         let game = client.get_config(ConfigKind::Game).await?;
+        let folder = if has_folder_config {
+            read_folder_settings(client, &before_status).await?
+        } else {
+            None
+        };
         let core = client.get_config(ConfigKind::Core).await?;
         let global = client.get_config(ConfigKind::Replay).await?;
-        let after = ActiveGameIdentity::from_status(&client.get_status().await?);
-        Ok::<_, ApiError>((before, after, game, core, global))
+        let after_status = client.get_status().await?;
+        Ok::<_, ApiError>((before_status, after_status, game, folder, core, global))
     }
     .await
     .map_err(|error| {
         api.report_error(&error);
         ServerFnError::new(error.to_string())
     })?;
-    let (before, after, game, core, global) = result;
-    let identity = before
-        .filter(|identity| Some(identity) == after.as_ref())
+    let (before_status, after_status, game, folder, core, global) = result;
+    let identity = ActiveGameIdentity::from_status(&before_status)
+        .filter(|identity| {
+            Some(identity) == ActiveGameIdentity::from_status(&after_status).as_ref()
+        })
         .ok_or_else(|| ServerFnError::new("Active game changed while reading settings"))?;
+    if before_status.screen_type != after_status.screen_type {
+        return Err(ServerFnError::new(t(
+            replay_api_locale(&state),
+            Key::GameSettingsDisplayChanged,
+        )));
+    }
+    let video_mode = global.get_value_string("video_mode");
+    let display =
+        VideoSettingsDisplay::from_status_and_video_mode(&after_status, video_mode.as_deref());
     Ok(ActiveOverrideConfigs {
+        folder_configured: folder.as_ref().is_some_and(|folder| folder.configured),
         game: ActiveOverrideConfig::from_snapshots(
             identity.clone(),
             OverrideScope::Game,
             &game,
+            folder.as_ref(),
             &core,
             &global,
+            display,
         ),
         system: ActiveOverrideConfig::from_snapshots(
             identity,
             OverrideScope::System,
             &game,
+            folder.as_ref(),
             &core,
             &global,
+            display,
         ),
     })
 }
@@ -188,10 +242,11 @@ pub async fn remove_active_override_settings(
         OverrideScope::Game => "Game",
         OverrideScope::System => "System",
     };
-    let before = ActiveGameIdentity::from_status(&client.get_status().await.map_err(|error| {
+    let before_status = client.get_status().await.map_err(|error| {
         api.report_error(&error);
         ServerFnError::new(error.to_string())
-    })?);
+    })?;
+    let before = ActiveGameIdentity::from_status(&before_status);
     let settings = client.get_config(settings_kind).await.map_err(|error| {
         api.report_error(&error);
         ServerFnError::new(error.to_string())
@@ -203,19 +258,27 @@ pub async fn remove_active_override_settings(
             api.report_error(&error);
             ServerFnError::new(error.to_string())
         })?;
-    let after = ActiveGameIdentity::from_status(&client.get_status().await.map_err(|error| {
+    let after_status = client.get_status().await.map_err(|error| {
         api.report_error(&error);
         ServerFnError::new(error.to_string())
-    })?);
+    })?;
+    let after = ActiveGameIdentity::from_status(&after_status);
     if before.as_ref() != Some(&identity) || after != before {
         return Err(ServerFnError::new("Active game changed; try again"));
+    }
+    if before_status.screen_type != after_status.screen_type {
+        return Err(ServerFnError::new(t(
+            replay_api_locale(&state),
+            Key::GameSettingsDisplayChanged,
+        )));
     }
     if !settings.configured {
         return Ok(false);
     }
     let data_root = state.replay_data_storage().root;
     let video_mode = global.get_value_string("video_mode");
-    let display = VideoSettingsDisplay::from_video_mode(video_mode.as_deref());
+    let display =
+        VideoSettingsDisplay::from_status_and_video_mode(&after_status, video_mode.as_deref());
     let removed =
         remove_override_settings(&data_root, &identity, display, scope).map_err(|error| {
             ServerFnError::new(format!("Could not remove {scope_label} settings: {error}"))
@@ -256,7 +319,7 @@ async fn apply_active_override_config(
     if !update.is_valid() {
         return Ok(OverrideSettingsOutcome::InvalidValue);
     }
-    if update.changes.iter().any(|change| {
+    let video_mode = if update.changes.iter().any(|change| {
         matches!(
             change.setting,
             ReplaySetting::IntegerScale | ReplaySetting::VideoFilter
@@ -270,14 +333,24 @@ async fn apply_active_override_config(
                 api.report_error(&error);
                 ServerFnError::new(error.to_string())
             })?;
-        let video_mode = global.get_value_string("video_mode");
-        if update.changes.iter().any(|change| {
-            !change
-                .setting
-                .available_in_video_mode(video_mode.as_deref())
-        }) {
-            return Ok(OverrideSettingsOutcome::InvalidValue);
-        }
+        global.get_value_string("video_mode")
+    } else {
+        None
+    };
+    let status = api.client().get_status().await.map_err(|error| {
+        api.report_error(&error);
+        ServerFnError::new(error.to_string())
+    })?;
+    if ActiveGameIdentity::from_status(&status).as_ref() != Some(&update.identity) {
+        return Ok(OverrideSettingsOutcome::GameChanged);
+    }
+    let display = VideoSettingsDisplay::from_status_and_video_mode(&status, video_mode.as_deref());
+    if update
+        .changes
+        .iter()
+        .any(|change| !change.setting.available_on_display(display))
+    {
+        return Ok(OverrideSettingsOutcome::InvalidValue);
     }
     let encoded: Vec<_> = update
         .changes
@@ -296,13 +369,6 @@ async fn apply_active_override_config(
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
         .collect();
-    let status = api.client().get_status().await.map_err(|error| {
-        api.report_error(&error);
-        ServerFnError::new(error.to_string())
-    })?;
-    if ActiveGameIdentity::from_status(&status).as_ref() != Some(&update.identity) {
-        return Ok(OverrideSettingsOutcome::GameChanged);
-    }
     let supports_target_guard = matches!(
         api.status(),
         ReplayApiStatus::Active { ref version }
@@ -1068,6 +1134,16 @@ fn require_active_replay_api(
 }
 
 #[cfg(feature = "ssr")]
+fn replay_api_locale(state: &AppState) -> Locale {
+    state
+        .prefs
+        .read()
+        .expect("prefs lock poisoned")
+        .locale
+        .unwrap_or(Locale::En)
+}
+
+#[cfg(feature = "ssr")]
 fn replay_api_status_detail(status: &ReplayApiStatus) -> String {
     match status {
         ReplayApiStatus::NotConfigured => "no Net Control code is stored".to_string(),
@@ -1193,6 +1269,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn replayos_2_1_public_dolphin_launches_but_ps2_stays_insider_only() {
+        let api = api_for(mock_replay_api(
+            "200 OK",
+            r#"{"version":"RePlayOS v2.1.0","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"],"config":{"video_engine":"vulkan"}}"#,
+        ));
+        for system in ["nintendo_gc", "nintendo_wii", "arcade_triforce"] {
+            ensure_game_launch_allowed(&api, system, Locale::En)
+                .await
+                .unwrap();
+        }
+        let error = ensure_game_launch_allowed(&api, "sony_ps2", Locale::En)
+            .await
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(t(Locale::En, Key::ReplayInsiderRequired))
+        );
+    }
+
+    #[tokio::test]
     async fn launch_guard_blocks_opengles_for_vulkan_cores() {
         let api = api_for(mock_replay_api(
             "200 OK",
@@ -1286,6 +1383,76 @@ mod tests {
             apply_active_override_config(&api, config()).await.unwrap(),
             OverrideSettingsOutcome::Applied
         );
+    }
+    #[tokio::test]
+    async fn folder_settings_require_a_subdirectory_and_preserve_api_errors() {
+        let mut status = StatusResponse {
+            system: Some("snes".into()),
+            game_file: Some("/media/usb/roms/snes/game.sfc".into()),
+            ..Default::default()
+        };
+        let offline = api_for(refused_replay_api());
+        assert!(
+            read_folder_settings(offline.client(), &status)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        status.game_file = Some("/media/usb/roms/snes/RPG/Sub/game.sfc".into());
+        for (code, body, absent) in [
+            (
+                "409 Conflict",
+                r#"{"error":"Configuration Unavailable"}"#,
+                true,
+            ),
+            ("409 Conflict", r#"{"error":"Target Changed"}"#, false),
+            ("401 Unauthorized", "{}", false),
+            ("404 Not Found", "{}", false),
+        ] {
+            let api = api_for(mock_replay_api(code, body));
+            let result = read_folder_settings(api.client(), &status).await;
+            if absent {
+                assert!(result.unwrap().is_none());
+            } else {
+                assert!(result.is_err());
+            }
+        }
+        let api = api_for(mock_replay_api(
+            "200 OK",
+            r#"{"type":"folder","configured":false,"config":{}}"#,
+        ));
+        assert!(
+            !read_folder_settings(api.client(), &status)
+                .await
+                .unwrap()
+                .unwrap()
+                .configured
+        );
+    }
+
+    #[tokio::test]
+    async fn game_override_checks_resolved_screen_type_in_auto_mode() {
+        for (body, expected) in [
+            (
+                r#"{"system":"nintendo_gc","game_file":"/media/nfs/roms/nintendo_gc/game.iso","screen_type":"crt","config":{"video_mode":"0"}}"#,
+                OverrideSettingsOutcome::InvalidValue,
+            ),
+            (
+                r#"{"system":"nintendo_gc","game_file":"/media/nfs/roms/nintendo_gc/game.iso","screen_type":"lcd","config":{"video_mode":"0"}}"#,
+                OverrideSettingsOutcome::Applied,
+            ),
+        ] {
+            let api = api_for(mock_replay_api("200 OK", body));
+            let mut update = config();
+            update.changes = vec![OverrideChange {
+                setting: ReplaySetting::VideoFilter,
+                value: Some(2),
+            }];
+            assert_eq!(
+                apply_active_override_config(&api, update).await.unwrap(),
+                expected
+            );
+        }
     }
     #[tokio::test]
     async fn system_override_targets_only_the_active_system() {

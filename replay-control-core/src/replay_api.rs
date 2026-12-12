@@ -68,6 +68,9 @@ pub struct StatusResponse {
     pub core_file: Option<String>,
     #[serde(default)]
     pub core_info: Option<String>,
+    /// Resolved CRT/LCD mode of the active display (RePlayOS 2.1+).
+    #[serde(default)]
+    pub screen_type: Option<String>,
     /// CRT-photo freeze state (`halted` in `get_status`, official since 1.7.4).
     /// Optional only because transient transition payloads omit it.
     #[serde(default)]
@@ -522,6 +525,8 @@ impl ReplayLogLevel {
 pub enum ConfigKind {
     Replay,
     Core,
+    /// Active game's containing-folder overrides (RePlayOS 2.1+).
+    Folder,
     Game,
 }
 
@@ -530,6 +535,7 @@ impl ConfigKind {
         match self {
             ConfigKind::Replay => "replay",
             ConfigKind::Core => "core",
+            ConfigKind::Folder => "folder",
             ConfigKind::Game => "game",
         }
     }
@@ -1089,6 +1095,43 @@ mod tests {
             capabilities.restriction(ReplayFeature::GameCube),
             Some(FeatureRestriction::VulkanUnavailable)
         );
+    }
+
+    #[test]
+    fn replayos_2_1_public_dolphin_and_insider_ps2() {
+        let info: InfoResponse = serde_json::from_str(
+            r#"{"version":"RePlayOS v2.1.0","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"]}"#,
+        )
+        .unwrap();
+        let mut capabilities = DeviceCapabilities::from(info);
+        capabilities.video_engine = Some("vulkan".into());
+        for feature in [
+            ReplayFeature::GameCube,
+            ReplayFeature::Wii,
+            ReplayFeature::Triforce,
+        ] {
+            assert_eq!(capabilities.restriction(feature), None);
+        }
+        assert_eq!(
+            capabilities.restriction(ReplayFeature::PlayStation2),
+            Some(FeatureRestriction::InsiderRequired)
+        );
+        capabilities.video_engine = Some("opengles".into());
+        assert_eq!(
+            capabilities.restriction(ReplayFeature::GameCube),
+            Some(FeatureRestriction::VulkanRequired)
+        );
+        capabilities.video_engine = Some("vulkan".into());
+        capabilities.vulkan_available = false;
+        assert_eq!(
+            capabilities.restriction(ReplayFeature::GameCube),
+            Some(FeatureRestriction::VulkanUnavailable)
+        );
+    }
+
+    #[test]
+    fn replayos_2_1_folder_config_kind_uses_api_value() {
+        assert_eq!(ConfigKind::Folder.as_str(), "folder");
     }
 
     #[test]

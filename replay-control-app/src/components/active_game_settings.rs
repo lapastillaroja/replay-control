@@ -69,16 +69,17 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
                             }.into_any());
                         }
                         let game_settings_saved = RwSignal::new(data.game.configured);
+                        let folder_settings_saved = data.folder_configured;
                         let saving = RwSignal::new(false);
                         let game_defaults = StoredValue::new(data.game.overrides.iter().map(|entry| {
                             (entry.setting, RwSignal::new(entry.inherited))
                         }).collect());
                         Ok(view! {
                             <div class="active-game-settings-scope-content" hidden=move || scope.get() != OverrideScope::Game>
-                                <ActiveGameSettingsForm config=data.game reload notice=game_notice game_settings_saved game_defaults saving />
+                                <ActiveGameSettingsForm config=data.game reload notice=game_notice game_settings_saved folder_settings_saved game_defaults saving />
                             </div>
                             <div class="active-game-settings-scope-content" hidden=move || scope.get() != OverrideScope::System>
-                                <ActiveGameSettingsForm config=data.system reload notice=system_notice game_settings_saved game_defaults saving />
+                                <ActiveGameSettingsForm config=data.system reload notice=system_notice game_settings_saved folder_settings_saved game_defaults saving />
                             </div>
                         }.into_any())
                     })}
@@ -96,6 +97,7 @@ fn ActiveGameSettingsForm(
     reload: Callback<()>,
     notice: RwSignal<Option<(bool, String)>>,
     game_settings_saved: RwSignal<bool>,
+    folder_settings_saved: bool,
     game_defaults: GameDefaults,
     saving: RwSignal<bool>,
 ) -> impl IntoView {
@@ -209,7 +211,10 @@ fn ActiveGameSettingsForm(
                         }
                     }
                 });
-                if scope == OverrideScope::System && !game_settings_saved.get_untracked() {
+                if scope == OverrideScope::System
+                    && !game_settings_saved.get_untracked()
+                    && !folder_settings_saved
+                {
                     game_defaults.with_value(|defaults| {
                         values.with_value(|entries| {
                             for (setting, _, global_default, _, value) in entries {
@@ -231,13 +236,17 @@ fn ActiveGameSettingsForm(
     };
     view! {
         <div class="active-game-settings-body">
-            <Show when=move || game_settings_saved.get()>
+            <Show when=move || game_settings_saved.get() || (scope == OverrideScope::System && folder_settings_saved)>
                 <p class="active-game-settings-priority">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="active-game-settings-priority-icon">
                         <circle cx="12" cy="12" r="9" />
                         <path d="M12 11v5M12 8h.01" />
                     </svg>
-                    <span>{move || t(i18n.locale.get(), if scope == OverrideScope::Game { Key::GameSettingsDefaultNotice } else { Key::SystemSettingsGameOverrideNotice })}</span>
+                    <span>{move || t(i18n.locale.get(), match scope {
+                        OverrideScope::Game => Key::GameSettingsDefaultNotice,
+                        OverrideScope::System if game_settings_saved.get() => Key::SystemSettingsGameOverrideNotice,
+                        OverrideScope::System => Key::SystemSettingsFolderOverrideNotice,
+                    })}</span>
                 </p>
             </Show>
             <div class="active-game-overrides-grid">

@@ -31,9 +31,15 @@ Launching requires a RePlayOS version that supports the system. When RePlayOS al
 
 GameCube, Wii, Triforce, and PlayStation 2 also need Vulkan. When RePlayOS reports that Vulkan is unavailable or that OpenGL ES is selected, Play is disabled with instructions to change the preferred renderer on the TV: **RePlay Options → Video → Preferred Renderer**. Vulkan is a device-wide setting, so it cannot be changed for one game or system.
 
+On RePlayOS 2.1, GameCube, Wii, and Triforce are public on Raspberry Pi 5; PlayStation 2 still requires active Insider access. All four still require Vulkan.
+
 While the game is running, its detail page also exposes RePlay-owned video and audio overrides. Ambiscan, gamma, monitor position, and volume can be changed for that game. Integer scaling and video filtering are LCD-only controls. Volume steps from 0% to 100%, then **Default**. Use **Apply** to save your changes; adjusting a control does not save it. Screen position moves in steps of two and supports press-and-hold, starting from the displayed value.
 
+On RePlayOS 2.1 and newer, the panel follows the actual CRT or LCD screen type even when the TV's video mode is set to Automatic. Older versions continue to use the configured mode when it is explicit.
+
 The panel has **Game** and **System** views. Game settings affect only the running game; System settings apply to that system. Both are saved for the current screen. RePlayOS uses one complete set of saved settings at a time: Game takes priority over Folder, then System. Even if every Game option says **Default**, saved Game settings still take priority; those values use the global RePlay settings. Each view offers a **Remove** action when that scope has saved settings. Removing settings deletes the entire saved file for that game or system and screen, including any emulator options, then restarts the game.
+
+On RePlayOS 2.1 and newer, the Game controls step from the immediate folder’s inherited values when the game has no saved settings. The System view warns when Folder settings take priority. Folder settings can be edited on the TV; RC does not yet offer a Folder editor.
 
 **Reset all** returns the visible Game or System video and audio settings to Default; use **Apply** to save the change. The System reset is highlighted when System settings have been saved. It preserves emulator options. Existing Folder settings can still take priority over System settings.
 

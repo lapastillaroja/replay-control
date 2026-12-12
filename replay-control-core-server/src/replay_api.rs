@@ -390,6 +390,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn folder_config_snapshot_uses_existing_config_shape() {
+        let base = serve(
+            "200 OK",
+            r#"{"type":"folder","configured":true,"config":{"replay_video_monitor_x":"2"}}"#,
+        );
+        let folder = client_for(base)
+            .get_config(ConfigKind::Folder)
+            .await
+            .unwrap();
+        assert!(folder.configured);
+        assert_eq!(folder.get_str("replay_video_monitor_x"), Some("2"));
+    }
+
+    #[tokio::test]
     async fn game_config_target_is_encoded_and_target_change_is_reported() {
         use std::io::{Read, Write};
         use std::net::TcpListener;

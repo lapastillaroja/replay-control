@@ -464,7 +464,10 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::SystemSettingsHint => "Para este sistema y pantalla.",
         Key::SystemSettingsGameOverrideNotice => {
-            "Los ajustes del juego tienen prioridad. Elimínalos para usar los del sistema."
+            "Los ajustes del juego tienen prioridad sobre los de la carpeta y del sistema."
+        }
+        Key::SystemSettingsFolderOverrideNotice => {
+            "Los ajustes de la carpeta tienen prioridad sobre los del sistema."
         }
         Key::SystemSettingsApply => "Aplicar",
         Key::SystemSettingsSaved => "Ajustes del sistema guardados",
@@ -515,6 +518,9 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::GameSettingsChanged => {
             "El juego activo ha cambiado. No se aplicaron los ajustes; se ha actualizado el panel."
+        }
+        Key::GameSettingsDisplayChanged => {
+            "Ha cambiado el modo de pantalla. Vuelve a cargar los ajustes e inténtalo de nuevo."
         }
         Key::GameSettingsInvalid => {
             "Algunos valores no son válidos. Vuelve a cargar los ajustes e inténtalo de nuevo."

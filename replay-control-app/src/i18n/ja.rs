@@ -462,8 +462,9 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::SystemSettingsHint => "このシステムと画面用。",
         Key::SystemSettingsGameOverrideNotice => {
-            "ゲーム設定が優先されます。システム設定を使うには削除してください。"
+            "ゲーム設定はフォルダー設定とシステム設定より優先されます。"
         }
+        Key::SystemSettingsFolderOverrideNotice => "フォルダー設定はシステム設定より優先されます。",
         Key::SystemSettingsApply => "適用",
         Key::SystemSettingsSaved => "システム設定を保存しました",
         Key::GameSettingsInherit => "デフォルト",
@@ -511,6 +512,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsUnavailable => "設定を取得できません。接続を確認して再試行してください。",
         Key::GameSettingsChanged => {
             "実行中のゲームが変わりました。設定は適用されていません。パネルを更新しました。"
+        }
+        Key::GameSettingsDisplayChanged => {
+            "画面モードが変わりました。設定を再読み込みして再試行してください。"
         }
         Key::GameSettingsInvalid => {
             "無効な設定値があります。設定を再読み込みして再試行してください。"

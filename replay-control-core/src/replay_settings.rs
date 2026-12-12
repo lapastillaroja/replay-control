@@ -108,8 +108,8 @@ impl ReplaySetting {
         Some((next_position != default_position).then_some(next_position + min))
     }
 
-    pub fn available_in_video_mode(self, mode: Option<&str>) -> bool {
-        VideoSettingsDisplay::from_video_mode(mode) != VideoSettingsDisplay::Crt
+    pub fn available_on_display(self, display: VideoSettingsDisplay) -> bool {
+        display != VideoSettingsDisplay::Crt
             || !matches!(self, Self::IntegerScale | Self::VideoFilter)
     }
 }
@@ -122,6 +122,16 @@ pub enum VideoSettingsDisplay {
 }
 
 impl VideoSettingsDisplay {
+    /// RePlayOS 2.1 reports the resolved display type, including Auto mode.
+    /// Older builds omit it, so retain the configured-mode fallback.
+    pub fn from_status_and_video_mode(status: &StatusResponse, mode: Option<&str>) -> Self {
+        match status.screen_type.as_deref() {
+            Some(value) if value.eq_ignore_ascii_case("crt") => Self::Crt,
+            Some(value) if value.eq_ignore_ascii_case("lcd") => Self::Lcd,
+            _ => Self::from_video_mode(mode),
+        }
+    }
+
     pub fn from_video_mode(mode: Option<&str>) -> Self {
         match mode {
             Some("1") => Self::Crt,
@@ -217,6 +227,8 @@ impl ActiveOverrideUpdate {
 pub struct ActiveOverrideConfigs {
     pub game: ActiveOverrideConfig,
     pub system: ActiveOverrideConfig,
+    #[serde(default)]
+    pub folder_configured: bool,
 }
 
 impl ActiveOverrideConfig {
@@ -224,13 +236,14 @@ impl ActiveOverrideConfig {
         identity: ActiveGameIdentity,
         scope: OverrideScope,
         game: &ReplayConfigSnapshot,
+        folder: Option<&ReplayConfigSnapshot>,
         core: &ReplayConfigSnapshot,
         global: &ReplayConfigSnapshot,
+        display: VideoSettingsDisplay,
     ) -> Self {
-        let video_mode = global.get_value_string("video_mode");
         let overrides = ReplaySetting::ALL
             .into_iter()
-            .filter(|setting| setting.available_in_video_mode(video_mode.as_deref()))
+            .filter(|setting| setting.available_on_display(display))
             .map(|setting| {
                 let read = |snapshot: &ReplayConfigSnapshot| {
                     snapshot
@@ -247,8 +260,8 @@ impl ActiveOverrideConfig {
                         OverrideScope::System => core,
                     }),
                     inherited: (scope == OverrideScope::Game && !game.configured)
-                        .then(|| read(core))
-                        .flatten()
+                        .then(|| folder.filter(|folder| folder.configured).unwrap_or(core))
+                        .and_then(read)
                         .or(global_default),
                     global_default,
                 }
@@ -441,8 +454,10 @@ mod tests {
             identity.clone(),
             OverrideScope::Game,
             &game,
+            None,
             &core,
             &global,
+            VideoSettingsDisplay::Unknown,
         );
         assert!(!config.configured);
         let x = config
@@ -462,8 +477,10 @@ mod tests {
             identity,
             OverrideScope::System,
             &game,
+            None,
             &core,
             &global,
+            VideoSettingsDisplay::Unknown,
         );
         let x = system
             .overrides
@@ -477,8 +494,10 @@ mod tests {
             system.identity,
             OverrideScope::Game,
             &configured_game,
+            None,
             &core,
             &global,
+            VideoSettingsDisplay::Unknown,
         );
         let x = configured
             .overrides
@@ -518,6 +537,62 @@ mod tests {
         assert_eq!(ReplaySetting::MonitorX.parse("1"), None);
     }
     #[test]
+    fn game_inheritance_uses_folder_before_system_but_saved_game_uses_global() {
+        let identity = ActiveGameIdentity {
+            system: "snes".into(),
+            game_file: "/roms/snes/Action/game.sfc".into(),
+        };
+        let game = ReplayConfigSnapshot::default();
+        let folder: ReplayConfigSnapshot = serde_json::from_str(
+            r#"{"configured":true,"config":{"replay_video_monitor_x":6,"replay_video_monitor_y":"default"}}"#,
+        )
+        .unwrap();
+        let core: ReplayConfigSnapshot = serde_json::from_str(
+            r#"{"configured":true,"config":{"replay_video_monitor_x":4,"replay_video_monitor_y":8}}"#,
+        )
+        .unwrap();
+        let global: ReplayConfigSnapshot =
+            serde_json::from_str(r#"{"config":{"video_monitor_x":0,"video_monitor_y":2}}"#)
+                .unwrap();
+        let config = ActiveOverrideConfig::from_snapshots(
+            identity.clone(),
+            OverrideScope::Game,
+            &game,
+            Some(&folder),
+            &core,
+            &global,
+            VideoSettingsDisplay::Lcd,
+        );
+        let inherited = |setting| {
+            config
+                .overrides
+                .iter()
+                .find(|entry| entry.setting == setting)
+                .unwrap()
+                .inherited
+        };
+        assert_eq!(inherited(ReplaySetting::MonitorX), Some(6));
+        assert_eq!(inherited(ReplaySetting::MonitorY), Some(2));
+
+        let mut saved_game = game;
+        saved_game.configured = true;
+        let config = ActiveOverrideConfig::from_snapshots(
+            identity,
+            OverrideScope::Game,
+            &saved_game,
+            Some(&folder),
+            &core,
+            &global,
+            VideoSettingsDisplay::Lcd,
+        );
+        let x = config
+            .overrides
+            .iter()
+            .find(|entry| entry.setting == ReplaySetting::MonitorX)
+            .unwrap();
+        assert_eq!(x.inherited, Some(0));
+    }
+    #[test]
     fn positions_step_from_effective_value_without_entering_inheritance() {
         assert_eq!(ReplaySetting::MonitorX.adjust(0, true), 2);
         assert_eq!(ReplaySetting::MonitorX.adjust(0, false), -2);
@@ -540,14 +615,14 @@ mod tests {
         );
         for setting in ReplaySetting::ALL {
             assert_eq!(
-                setting.available_in_video_mode(Some("1")),
+                setting.available_on_display(VideoSettingsDisplay::Crt),
                 !matches!(
                     setting,
                     ReplaySetting::IntegerScale | ReplaySetting::VideoFilter
                 )
             );
-            assert!(setting.available_in_video_mode(Some("0")));
-            assert!(setting.available_in_video_mode(None));
+            assert!(setting.available_on_display(VideoSettingsDisplay::Unknown));
+            assert!(setting.available_on_display(VideoSettingsDisplay::Lcd));
         }
         let global: ReplayConfigSnapshot =
             serde_json::from_str(r#"{"config":{"video_mode":"1"}}"#).unwrap();
@@ -559,10 +634,40 @@ mod tests {
             identity,
             OverrideScope::Game,
             &ReplayConfigSnapshot::default(),
+            None,
             &ReplayConfigSnapshot::default(),
             &global,
+            VideoSettingsDisplay::Crt,
         );
         assert_eq!(config.overrides.len(), 5);
+    }
+
+    #[test]
+    fn resolved_screen_type_overrides_automatic_and_configured_video_mode() {
+        let mut status: StatusResponse = serde_json::from_str(r#"{"screen_type":"crt"}"#).unwrap();
+        assert_eq!(
+            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("0")),
+            VideoSettingsDisplay::Crt
+        );
+        assert_eq!(
+            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("5")),
+            VideoSettingsDisplay::Crt
+        );
+        status.screen_type = Some("LCD".into());
+        assert_eq!(
+            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("1")),
+            VideoSettingsDisplay::Lcd
+        );
+        status.screen_type = None;
+        assert_eq!(
+            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("1")),
+            VideoSettingsDisplay::Crt
+        );
+        status.screen_type = Some("unknown".into());
+        assert_eq!(
+            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("5")),
+            VideoSettingsDisplay::Lcd
+        );
     }
     #[test]
     fn missing_game_is_not_an_identity() {
@@ -570,5 +675,12 @@ mod tests {
             ActiveGameIdentity::from_status(&StatusResponse::default()),
             None
         );
+    }
+
+    #[test]
+    fn legacy_override_payload_has_no_folder_scope() {
+        let payload = r#"{"game":{"identity":{"system":"snes","game_file":"/roms/snes/game.sfc"},"scope":"Game","configured":false,"overrides":[]},"system":{"identity":{"system":"snes","game_file":"/roms/snes/game.sfc"},"scope":"System","configured":false,"overrides":[]}}"#;
+        let configs: ActiveOverrideConfigs = serde_json::from_str(payload).unwrap();
+        assert!(!configs.folder_configured);
     }
 }
