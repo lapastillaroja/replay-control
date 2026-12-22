@@ -46,7 +46,7 @@ Feature-gated: the `library` feature enables `quick-xml` and `chd` (LaunchBox XM
 
 ### replay-control-app (web application)
 
-Leptos 0.7 SSR + WASM hydration app built on Axum. Depends on `replay-control-core` unconditionally (both SSR and hydrate builds) and on `replay-control-core-server` only when the `ssr` feature is active. Contains:
+Leptos 0.8 SSR + WASM hydration app built on Axum. Depends on `replay-control-core` unconditionally (both SSR and hydrate builds) and on `replay-control-core-server` only when the `ssr` feature is active. Contains:
 
 - **Server functions**: ~70 registered server functions for all UI data needs
 - **API layer** (`src/api/`): `AppState` (owns the `DbPool` instances + activity broadcast), background pipeline + filesystem watchers, activity system, durable library population (`api/library/`), thin Axum handlers (upload, recents, favorites, etc.). Pure I/O — pool wrappers, update HTTP, ROM writes, pipeline cores — lives in core-server.
@@ -83,7 +83,7 @@ Standalone cdylib (not in the workspace) that implements the libretro API. Runs 
 
 ## Stack
 
-**Leptos 0.7 SSR with WASM hydration** — the server renders full HTML pages on the Pi, then the browser hydrates with a lightweight WASM bundle for client-side interactivity. Six compilation profiles handle the dual-target build:
+**Leptos 0.8 SSR with WASM hydration** — the server renders full HTML pages on the Pi, then the browser hydrates with a lightweight WASM bundle for client-side interactivity. Six compilation profiles handle the dual-target build:
 
 | Environment | SSR Server | WASM Client |
 |-------------|-----------|-------------|

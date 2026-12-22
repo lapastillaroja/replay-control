@@ -1,3 +1,11 @@
+#![cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::too_many_arguments,
+        reason = "Leptos generates flat client stubs for filters"
+    )
+)]
+
 use super::*;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::LibraryDb;

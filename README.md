@@ -156,7 +156,7 @@ RePlayOS is a Linux distribution featuring a custom libretro frontend for retro 
 ## Tech Stack
 
 - **Rust** — single binary, cross-compiled for ARM (aarch64)
-- **Leptos 0.7** — SSR with WASM hydration
+- **Leptos 0.8** — SSR with WASM hydration
 - **Axum** — HTTP server, REST API, SSE
 - **SQLite** — metadata cache via deadpool-sqlite connection pool
 - **No cargo-leptos** — custom build pipeline (`build.sh`)

@@ -2,7 +2,7 @@
 
 Defined across `replay-control-app/src/main.rs`, `src/pages/`, and `src/server_fns/`.
 
-## Leptos 0.7 SSR with WASM Hydration
+## Leptos 0.8 SSR with WASM Hydration
 
 The app uses server-side rendering with client-side WASM hydration. Six build profiles handle this:
 
@@ -69,7 +69,7 @@ let recommendations = Resource::new(|| (), |_| server_fns::get_recommendations(6
 
 The active-game overrides, Link Play, and Insider panels use `LocalResource` inside a shared `ClientOnly` boundary. The page shell is server-rendered; these panels mount after hydration and contain their own loading/error boundaries.
 
-This is also a workaround for the current Leptos 0.7 nested streaming path: when these panels were built inside the page's async `Suspend`, the server emitted a nested loading fallback without the markers expected by hydration. Merely changing `Resource` to `LocalResource` did not fix it. Revisit the client-only boundary when upgrading the rendering framework, with both direct loads and SPA navigation covered by the device browser regression test.
+This is also a workaround for the nested streaming behavior observed with Leptos 0.7: when these panels were built inside the page's async `Suspend`, the server emitted a nested loading fallback without the markers expected by hydration. Merely changing `Resource` to `LocalResource` did not fix it. Revisit the client-only boundary when upgrading the rendering framework, with both direct loads and SPA navigation covered by the device browser regression test.
 
 ### RePlayOS capabilities
 

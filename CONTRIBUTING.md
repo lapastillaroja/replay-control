@@ -197,7 +197,7 @@ bash install.sh --local --ip <pi-address>
 See [README.md](README.md) for a full overview. The key crates:
 
 - **`replay-control-core/`** — shared library (game databases, ROM parsing, metadata, settings). Native only.
-- **`replay-control-app/`** — Leptos 0.7 SSR web app with WASM hydration. Has two feature flags: `ssr` (server) and `hydrate` (browser).
+- **`replay-control-app/`** — Leptos 0.8 SSR web app with WASM hydration. Has two feature flags: `ssr` (server) and `hydrate` (browser).
 - **`replay-control-libretro/`** — standalone libretro core for TV display (.so). Separate workspace, not part of the main Cargo workspace.
 
 

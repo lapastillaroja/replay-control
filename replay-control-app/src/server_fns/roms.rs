@@ -1,3 +1,11 @@
+#![cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::too_many_arguments,
+        reason = "Leptos generates flat client stubs for filters"
+    )
+)]
+
 #[cfg(feature = "ssr")]
 use super::replay_api::ensure_game_launch_allowed;
 use super::*;
