@@ -97,6 +97,7 @@ async fn perform_update_check_background(
         github_key.as_deref(),
     )
     .await?
+    .installable
     {
         Some(available) => {
             // Race guard: verify channel still matches before writing.
@@ -154,6 +155,7 @@ pub async fn perform_update_check(
         github_key.as_deref(),
     )
     .await?
+    .installable
     {
         Some(available) => {
             update_io::write_available_update(&available).ok();
@@ -352,8 +354,8 @@ pub async fn start_update(
                 .into(),
         );
     }
-    if !replay_control_core::update::validate_version(tag) {
-        return Err(format!("Invalid version tag: {tag}").into());
+    if !update_io::validate_version(tag) || !update_io::can_install_update(crate::VERSION, tag) {
+        return Err(format!("Invalid or unsupported update: {tag}").into());
     }
 
     match tokio::time::timeout(UPDATE_TIMEOUT, start_update_inner(state, tag)).await {

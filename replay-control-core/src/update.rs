@@ -1,3 +1,4 @@
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 /// An available update discovered from GitHub releases.
@@ -44,6 +45,13 @@ pub struct UpdateChangelog {
     pub load_failed: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpdateCheck {
+    pub installable: Option<AvailableUpdate>,
+    /// Informational only. Major upgrades require a separate migration.
+    pub newer_major: Option<String>,
+}
+
 /// Client-side update lifecycle state.
 /// Single source of truth for all update UI — provided as app-level context.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -60,12 +68,24 @@ pub enum UpdateState {
 /// Compare two semver version strings.
 /// Returns true if `candidate` is strictly newer than `current`.
 pub fn is_newer(current: &str, candidate: &str) -> bool {
-    let current = semver::Version::parse(current).ok();
-    let candidate = semver::Version::parse(candidate).ok();
+    let current = Version::parse(current).ok();
+    let candidate = Version::parse(candidate).ok();
     match (current, candidate) {
         (Some(c), Some(v)) => v > c,
         _ => false,
     }
+}
+
+/// Major upgrades require a separate migration, including their prereleases.
+pub fn can_install_update(current: &str, tag: &str) -> bool {
+    let candidate = tag.strip_prefix('v').unwrap_or(tag);
+    current == candidate || maintenance_update(current, candidate).is_some()
+}
+
+pub fn maintenance_update(current: &str, candidate: &str) -> Option<Version> {
+    let from = Version::parse(current).ok()?;
+    let to = Version::parse(candidate).ok()?;
+    (from.major == to.major && to > from).then_some(to)
 }
 
 /// Validate that a version/tag string is safe for shell interpolation.
@@ -110,6 +130,15 @@ pub const UPDATE_SCRIPT: &str = "/var/tmp/replay-control-do-update.sh";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maintenance_series_includes_reinstalls_but_excludes_next_major_betas() {
+        assert!(can_install_update("1.3.1", "v1.3.1"));
+        assert!(can_install_update("1.3.1", "1.4.0-beta.1"));
+        assert!(!can_install_update("1.3.1", "v2.0.0-beta.1"));
+        assert!(!can_install_update("1.3.1", "2.0.0"));
+        assert!(!can_install_update("1.3.1", "vv1.4.0"));
+    }
 
     #[test]
     fn newer_patch() {
