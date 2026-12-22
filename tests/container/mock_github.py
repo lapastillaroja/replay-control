@@ -42,6 +42,7 @@ def _derive_mock_versions(version: str) -> tuple[str, str]:
 
 
 MOCK_STABLE_VERSION, MOCK_BETA_VERSION = _derive_mock_versions(_read_cargo_version())
+MOCK_MAJOR_VERSION = f"{int(MOCK_STABLE_VERSION.split('.')[0]) + 1}.0.0"
 # Keep MOCK_VERSION as alias for beta (backward compat with tests)
 MOCK_VERSION = MOCK_BETA_VERSION
 
@@ -178,6 +179,7 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
         path_no_query = self.path.split("?")[0]
         if path_no_query == f"/repos/{REPO}/releases":
             self._json_response([
+                release_json(f"v{MOCK_MAJOR_VERSION}", port),
                 release_json(MOCK_BETA_VERSION, port, prerelease=True),
                 release_json(MOCK_STABLE_VERSION, port, prerelease=False),
             ])
