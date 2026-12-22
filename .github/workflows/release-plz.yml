@@ -2,7 +2,7 @@ name: Release-plz
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/1.x]
 
 permissions:
   pull-requests: write

@@ -267,8 +267,7 @@ jobs:
 
           # release-plz created the release as a draft (git_release_draft).
           # Publish only after the uploaded assets pass checksum verification.
-          # SemVer prerelease tags (vX.Y.Z-foo) are badged as prerelease and kept
-          # out of /releases/latest; stable tags become the latest release.
+          # Maintenance releases must not replace a newer stable major.
           if [[ "$TAG" == *-* ]]; then
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
@@ -276,9 +275,14 @@ jobs:
               --prerelease \
               --latest=false
           else
+            latest=true
+            current=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if dpkg --compare-versions "${TAG#v}" lt "${current#v}"; then
+              latest=false
+            fi
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
               --draft=false \
               --prerelease=false \
-              --latest
+              --latest="$latest"
           fi
