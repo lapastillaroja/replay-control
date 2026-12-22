@@ -82,6 +82,14 @@
  },
  {
   "hashes": [
+   "d5304197ef20ddcb6c3685190d08066e"
+  ],
+  "num_achievements": 10,
+  "ra_id": "45169",
+  "title": "~Hack~ Pokémon Lost Silver"
+ },
+ {
+  "hashes": [
    "e3de09f287b5e8b60c32b69b76f0cd83"
   ],
   "num_achievements": 78,
@@ -253,6 +261,14 @@
   "num_achievements": 6,
   "ra_id": "22124",
   "title": "~Homebrew~ Blinky's Revenge"
+ },
+ {
+  "hashes": [
+   "eb235b01ab02463a92e2080d7addf7d9"
+  ],
+  "num_achievements": 17,
+  "ra_id": "37962",
+  "title": "~Homebrew~ Blob Dash"
  },
  {
   "hashes": [
@@ -504,7 +520,7 @@
  },
  {
   "hashes": [
-   "afe14eef683f3eb910b67ea2e3feb124"
+   "9933a47f570777a1d15eb4d6e44e70d0"
   ],
   "num_achievements": 16,
   "ra_id": "30726",
@@ -541,6 +557,17 @@
   "num_achievements": 7,
   "ra_id": "26179",
   "title": "~Homebrew~ Octopus Stressus"
+ },
+ {
+  "hashes": [
+   "3ace5d7688deb77dec5df4305098ca7a",
+   "3fbeae1569ea7c976a274e99f59cf02e",
+   "452151fd8768842f4067fd4237364666",
+   "ebc1ee83f627cd6e8a0c50b939e720c5"
+  ],
+  "num_achievements": 21,
+  "ra_id": "49619",
+  "title": "~Homebrew~ Of The World"
  },
  {
   "hashes": [
@@ -657,6 +684,14 @@
  },
  {
   "hashes": [
+   "ea1d92074995590ebe4766f28f476db9"
+  ],
+  "num_achievements": 29,
+  "ra_id": "38357",
+  "title": "~Homebrew~ Sofia the Witch: Curse of the Monster Moon"
+ },
+ {
+  "hashes": [
    "41c1911a80b9138f89868540723c2cdd"
   ],
   "num_achievements": 14,
@@ -681,6 +716,14 @@
  },
  {
   "hashes": [
+   "e5bfbe8dd1f3017834496626208b9d7d"
+  ],
+  "num_achievements": 16,
+  "ra_id": "22582",
+  "title": "~Homebrew~ Super JetPak DX"
+ },
+ {
+  "hashes": [
    "14a2442e6b50b2617e58ffe10ed6a970"
   ],
   "num_achievements": 75,
@@ -702,6 +745,22 @@
   "num_achievements": 33,
   "ra_id": "32004",
   "title": "~Homebrew~ Taiyaki Fabulous Museum of Fish"
+ },
+ {
+  "hashes": [
+   "6beb659cc4e833960cbf680bc7bafe00"
+  ],
+  "num_achievements": 26,
+  "ra_id": "48021",
+  "title": "~Homebrew~ Taiyaki Fabulous Test Kitchen"
+ },
+ {
+  "hashes": [
+   "bc1c46c7ed29e0750bd1b4616eb9cb39"
+  ],
+  "num_achievements": 8,
+  "ra_id": "49433",
+  "title": "~Homebrew~ Taiyaki Fabulous Test Kitchen [Subset - Premium Ship]"
  },
  {
   "hashes": [
@@ -785,6 +844,14 @@
  },
  {
   "hashes": [
+   "d715542e5f6f00884154d0fb8cbc9cb4"
+  ],
+  "num_achievements": 7,
+  "ra_id": "45231",
+  "title": "~Homebrew~ Twin Peaks: Meanwhile"
+ },
+ {
+  "hashes": [
    "09bc56a467f95a19a357174c5710db74"
   ],
   "num_achievements": 45,
@@ -823,6 +890,14 @@
   "num_achievements": 50,
   "ra_id": "42846",
   "title": "~Homebrew~ Yume Tenshi"
+ },
+ {
+  "hashes": [
+   "03c0e4090b71735a9b629e0d5ac6dd1b"
+  ],
+  "num_achievements": 14,
+  "ra_id": "49391",
+  "title": "~Prototype~ ~Homebrew~ Volvy's Adventure: DX"
  },
  {
   "hashes": [
@@ -1753,7 +1828,7 @@
   "hashes": [
    "2e20e9cbff75913f4e123242a404a2a9"
   ],
-  "num_achievements": 12,
+  "num_achievements": 11,
   "ra_id": "6276",
   "title": "Halloween Racer"
  },
@@ -1859,6 +1934,14 @@
   "num_achievements": 22,
   "ra_id": "3819",
   "title": "John Romero's Daikatana"
+ },
+ {
+  "hashes": [
+   "cc5a11a92e0a0f6f476341237efa4b10"
+  ],
+  "num_achievements": 8,
+  "ra_id": "39393",
+  "title": "JumpStart Dino Adventure: Field Trip"
  },
  {
   "hashes": [
@@ -2150,9 +2233,9 @@
  },
  {
   "hashes": [
+   "0e4961c33a0d7e2a40529d35fefab20d",
+   "22ab154e4ce5902685b2b76ab1cb1ec6",
    "66039ffd2bd4ec27b8dd43c3ee0b7b7c",
-   "a9d5dcec070a6eb4f83c7afd070419e3",
-   "c9011621c6153994c0184f79f7ef7ccc",
    "cbc55f3bb98f8c0443917ae477e56e51"
   ],
   "num_achievements": 149,
@@ -2161,10 +2244,10 @@
  },
  {
   "hashes": [
-   "18ecfecb444fb397c0ec3f02ea2f7f51",
+   "4d9c2125fd5b35dac9e39d440b90693b",
+   "535c98b54ede97e026f8d9fb23ac945c",
    "dabfbdc9aba5f2edc21f884c52881e0d",
-   "debaaabe98cfca4555b1f775d5ea35a2",
-   "fd554e4f14203beec25942c39e2b4616"
+   "debaaabe98cfca4555b1f775d5ea35a2"
   ],
   "num_achievements": 149,
   "ra_id": "16090",
@@ -2544,6 +2627,7 @@
  },
  {
   "hashes": [
+   "7542ec9b695d4fe38adfdaaa57364d83",
    "a6924ce1f9ad2228e1c6580779b23878"
   ],
   "num_achievements": 72,
@@ -2948,7 +3032,7 @@
   "hashes": [
    "4272d192cf2b14db93f1e2d1bc07aa74"
   ],
-  "num_achievements": 30,
+  "num_achievements": 29,
   "ra_id": "4928",
   "title": "SpongeBob SquarePants: Legend of the Lost Spatula"
  },
@@ -3201,6 +3285,14 @@
   "num_achievements": 60,
   "ra_id": "16218",
   "title": "The Smurfs' Nightmare"
+ },
+ {
+  "hashes": [
+   "f32210eedc7a619a09339764887e2b93"
+  ],
+  "num_achievements": 16,
+  "ra_id": "32075",
+  "title": "The Wild Thornberrys: Rambler"
  },
  {
   "hashes": [

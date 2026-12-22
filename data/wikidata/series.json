@@ -160,6 +160,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "2Xtreme",
+    "series_name": "Xtreme",
+    "system": "sony_psx",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "3-D Bomberman",
     "series_name": "Bomberman",
     "system": "microsoft_msx",
@@ -172,6 +180,14 @@
     "series_name": "3-D Ultra Pinball",
     "system": "nintendo_gbc",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "3Xtreme",
+    "series_name": "Xtreme",
+    "system": "sony_psx",
+    "series_order": 3,
     "follows": "",
     "followed_by": ""
   },
@@ -195,6 +211,14 @@
     "game_title": "4th Super Robot Wars",
     "series_name": "Super Robot Wars",
     "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "64 de hakken!! Tamagotchi - Min'na de Tamagotchi World",
+    "series_name": "Tamagotchi",
+    "system": "nintendo_n64",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -536,6 +560,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Actua Ice Hockey",
+    "series_name": "Actua Sports",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Actua Ice Hockey 2",
     "series_name": "Actua Sports",
     "system": "sony_psx",
@@ -574,6 +606,22 @@
     "series_order": null,
     "follows": "",
     "followed_by": "Actua Soccer 2"
+  },
+  {
+    "game_title": "Actua Soccer 2",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Actua Soccer",
+    "followed_by": "Actua Soccer 3"
+  },
+  {
+    "game_title": "Actua Soccer 3",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Actua Soccer 2",
+    "followed_by": ""
   },
   {
     "game_title": "Actua Tennis",
@@ -1448,6 +1496,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Angelique Duet",
+    "series_name": "Angelique",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Angry Video Game Nerd 8-bit",
     "series_name": "Angry Video Game Nerd",
     "system": "nintendo_nes",
@@ -1468,6 +1524,14 @@
     "series_name": "Ankh",
     "system": "nintendo_ds",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Anna Kournikova's Smash Court Tennis",
+    "series_name": "Smash Court",
+    "system": "sony_psx",
+    "series_order": 2,
     "follows": "",
     "followed_by": ""
   },
@@ -2096,6 +2160,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Ayrton Senna Kart Duel 2",
+    "series_name": "Ayrton Senna Kart Duel",
+    "system": "sony_psx",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Ayrton Senna Kart Duel Special",
     "series_name": "Ayrton Senna Kart Duel",
     "system": "sony_psx",
@@ -2115,6 +2187,14 @@
     "game_title": "Ayrton Senna's Super Monaco GP II",
     "series_name": "Super Monaco GP",
     "system": "sega_sms",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Azito",
+    "series_name": "Azito",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -2201,7 +2281,7 @@
   },
   {
     "game_title": "Back to the Future",
-    "series_name": "Back to the Future",
+    "series_name": "list of Back to the Future video games",
     "system": "arcade_fbneo",
     "series_order": null,
     "follows": "",
@@ -2209,7 +2289,7 @@
   },
   {
     "game_title": "Back to the Future",
-    "series_name": "Back to the Future",
+    "series_name": "list of Back to the Future video games",
     "system": "nintendo_nes",
     "series_order": null,
     "follows": "",
@@ -2323,6 +2403,14 @@
     "game_title": "Backyard Sports: Sandlot Sluggers",
     "series_name": "Backyard Sports",
     "system": "nintendo_ds",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Bakumatsu Kourinden Oni",
+    "series_name": "ONI",
+    "system": "nintendo_snes",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -3280,6 +3368,14 @@
     "followed_by": "Big Mutha Truckers 2"
   },
   {
+    "game_title": "Billiards",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 10,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Bionic Commando",
     "series_name": "Bionic Commando",
     "system": "arcade_fbneo",
@@ -3579,6 +3675,14 @@
     "game_title": "Boktai: The Sun Is in Your Hand",
     "series_name": "Boktai",
     "system": "nintendo_gba",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Boku no Choro Q",
+    "series_name": "Choro Q",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -4288,6 +4392,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Brix",
+    "series_name": "",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Brix 2 Deluxe"
+  },
+  {
     "game_title": "Broken Sword II: The Smoking Mirror",
     "series_name": "Broken Sword",
     "system": "sony_psx",
@@ -4912,17 +5024,17 @@
     "followed_by": ""
   },
   {
-    "game_title": "Carmageddon II: Carpocalypse Now",
+    "game_title": "Carmageddon 64",
     "series_name": "Carmageddon",
-    "system": "nintendo_gbc",
-    "series_order": 2,
+    "system": "nintendo_n64",
+    "series_order": null,
     "follows": "",
     "followed_by": ""
   },
   {
     "game_title": "Carmageddon II: Carpocalypse Now",
     "series_name": "Carmageddon",
-    "system": "nintendo_n64",
+    "system": "nintendo_gbc",
     "series_order": 2,
     "follows": "",
     "followed_by": ""
@@ -5376,6 +5488,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Check Mate",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 9,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Cheetahmen II",
     "series_name": "The Cheetahmen",
     "system": "nintendo_nes",
@@ -5560,9 +5680,33 @@
     "followed_by": ""
   },
   {
+    "game_title": "Choro Q Jet: Rainbow Wings",
+    "series_name": "Choro Q",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Choro Q Marine: Q-Boat",
+    "series_name": "Choro Q",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Choro Q Park",
     "series_name": "Choro Q",
     "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Choro Q: Hyper Customable GB",
+    "series_name": "Choro Q",
+    "system": "nintendo_gbc",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -5585,7 +5729,7 @@
   },
   {
     "game_title": "Christmas Nights into Dreams",
-    "series_name": "NiGHTS",
+    "series_name": "Nights",
     "system": "sega_saturn",
     "series_order": null,
     "follows": "",
@@ -5597,14 +5741,6 @@
     "system": "sony_psx",
     "series_order": null,
     "follows": "Chrono Trigger",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Chrono Resurrection",
-    "series_name": "Chrono",
-    "system": "nintendo_n64",
-    "series_order": null,
-    "follows": "",
     "followed_by": ""
   },
   {
@@ -5657,6 +5793,38 @@
   },
   {
     "game_title": "Chunithm",
+    "series_name": "Chunithm",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Chunithm 2024",
+    "series_name": "Chunithm",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Chunithm 2025",
+    "series_name": "Chunithm",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Chunithm 2026",
+    "series_name": "Chunithm",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Chunithm 2027",
     "series_name": "Chunithm",
     "system": "arcade_fbneo",
     "series_order": null,
@@ -6195,6 +6363,22 @@
     "game_title": "Columns II",
     "series_name": "Columns",
     "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Combat Choro Q",
+    "series_name": "Choro Q",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Combat Choro Q: Advance Daisakusen",
+    "series_name": "Choro Q",
+    "system": "nintendo_gba",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -6744,6 +6928,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Crime Crackers",
+    "series_name": "Crime Crackers",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Crime Fighters",
     "series_name": "",
     "system": "arcade_fbneo",
@@ -7096,6 +7288,22 @@
     "followed_by": "Cyberia 2"
   },
   {
+    "game_title": "Cyberia",
+    "series_name": "Cyberia",
+    "system": "sega_saturn",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": "Cyberia 2"
+  },
+  {
+    "game_title": "Cyberia",
+    "series_name": "Cyberia",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": "Cyberia 2"
+  },
+  {
     "game_title": "D",
     "series_name": "D",
     "system": "panasonic_3do",
@@ -7328,7 +7536,7 @@
     "followed_by": ""
   },
   {
-    "game_title": "Dance Dance Revolution Extra Mix",
+    "game_title": "Dance Dance Revolution Disney Mix",
     "series_name": "Dance Dance Revolution",
     "system": "sony_psx",
     "series_order": null,
@@ -7336,9 +7544,9 @@
     "followed_by": ""
   },
   {
-    "game_title": "Dance Dance Revolution Extreme",
+    "game_title": "Dance Dance Revolution Extra Mix",
     "series_name": "Dance Dance Revolution",
-    "system": "arcade_fbneo",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -7590,6 +7798,14 @@
     "series_order": null,
     "follows": "",
     "followed_by": "Dark Seed II"
+  },
+  {
+    "game_title": "Dark Seed II",
+    "series_name": "",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "Dark Seed",
+    "followed_by": ""
   },
   {
     "game_title": "Dark Seed II",
@@ -8224,6 +8440,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Detective Conan - THE Board Game",
+    "series_name": "Simple Character 2000 Series",
+    "system": "sony_psx",
+    "series_order": 11,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Devil Summoner: Soul Hackers",
     "series_name": "Megami Tensei",
     "system": "sega_saturn",
@@ -8595,6 +8819,14 @@
     "game_title": "Dino Crisis",
     "series_name": "Dino Crisis",
     "system": "sega_dc",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Dino Crisis",
+    "series_name": "Dino Crisis",
+    "system": "sony_psx",
     "series_order": 1,
     "follows": "",
     "followed_by": ""
@@ -9493,7 +9725,7 @@
     "system": "nintendo_n64",
     "series_order": null,
     "follows": "Final Doom",
-    "followed_by": "DOOM 3"
+    "followed_by": "Doom 3"
   },
   {
     "game_title": "Doom II",
@@ -9611,6 +9843,14 @@
     "game_title": "Double Dragon",
     "series_name": "Double Dragon",
     "system": "sega_sms",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Double Dragon",
+    "series_name": "Double Dragon",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -10864,6 +11104,14 @@
     "followed_by": "ECW Anarchy Rulz"
   },
   {
+    "game_title": "ESPN Extreme Games",
+    "series_name": "Xtreme",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "ESPN NBA 2Night",
     "series_name": "",
     "system": "sega_dc",
@@ -11139,6 +11387,14 @@
     "game_title": "Elevator Action",
     "series_name": "Elevator Action",
     "system": "microsoft_msx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Elevator Action",
+    "series_name": "Elevator Action",
+    "system": "nintendo_gb",
     "series_order": 1,
     "follows": "",
     "followed_by": ""
@@ -11649,14 +11905,6 @@
   },
   {
     "game_title": "F-Zero X",
-    "series_name": "F-Zero",
-    "system": "nintendo_n64",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "F-Zero X Expansion Kit",
     "series_name": "F-Zero",
     "system": "nintendo_n64",
     "series_order": null,
@@ -13072,6 +13320,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Fire Pro Wrestling G",
+    "series_name": "Fire Pro Wrestling",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Fire Pro Wrestling S: 6 Men Scramble",
     "series_name": "Fire Pro Wrestling",
     "system": "sega_saturn",
@@ -13659,6 +13915,14 @@
     "game_title": "GTI Club: Rally Côte d'Azur",
     "series_name": "GTI Club",
     "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Gadget Racers",
+    "series_name": "Choro Q",
+    "system": "nintendo_gba",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -15048,7 +15312,7 @@
     "followed_by": ""
   },
   {
-    "game_title": "Gradius II: Gofer's Ambition",
+    "game_title": "Gradius II",
     "series_name": "Gradius",
     "system": "arcade_fbneo",
     "series_order": null,
@@ -15056,7 +15320,7 @@
     "followed_by": "Gradius III"
   },
   {
-    "game_title": "Gradius II: Gofer's Ambition",
+    "game_title": "Gradius II",
     "series_name": "Gradius",
     "system": "nec_pce",
     "series_order": null,
@@ -15064,7 +15328,7 @@
     "followed_by": "Gradius III"
   },
   {
-    "game_title": "Gradius II: Gofer's Ambition",
+    "game_title": "Gradius II",
     "series_name": "Gradius",
     "system": "nintendo_nes",
     "series_order": null,
@@ -15076,7 +15340,7 @@
     "series_name": "Gradius",
     "system": "arcade_fbneo",
     "series_order": null,
-    "follows": "Gradius II: Gofer's Ambition",
+    "follows": "Gradius II",
     "followed_by": "Gradius Gaiden"
   },
   {
@@ -15474,6 +15738,14 @@
   {
     "game_title": "Gundam: The Battle Master",
     "series_name": "Gundam: Battle Assault",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Gunfighter: The Legend of Jesse James",
+    "series_name": "Gunfighter",
     "system": "sony_psx",
     "series_order": 1,
     "follows": "",
@@ -16052,14 +16324,6 @@
     "series_name": "Heroes of Might and Magic",
     "system": "nintendo_gbc",
     "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Heroes of Might and Magic II: The Succession Wars",
-    "series_name": "Heroes of Might and Magic",
-    "system": "nintendo_gbc",
-    "series_order": 2,
     "follows": "",
     "followed_by": ""
   },
@@ -17352,6 +17616,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Jetpac",
+    "series_name": "Jetman",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Jewelpet: The Glittering Magical Jewel Box",
     "series_name": "Jewelpet",
     "system": "arcade_fbneo",
@@ -17363,6 +17635,14 @@
     "game_title": "Jikkyō Oshaberi Parodius",
     "series_name": "Parodius",
     "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Jikkyō Oshaberi Parodius",
+    "series_name": "Parodius",
+    "system": "sega_saturn",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -17453,6 +17733,22 @@
     "system": "sega_smd",
     "series_order": null,
     "follows": "One on One",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Jubeat",
+    "series_name": "Jubeat",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Jubeat Ripples",
+    "series_name": "Jubeat",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
     "followed_by": ""
   },
   {
@@ -17736,6 +18032,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Kawa no Nushi Tsuri: Hikyou wo Motomete",
+    "series_name": "River King",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Keio Flying Squadron",
     "series_name": "Keio Flying Squadron",
     "system": "sega_cd",
@@ -17750,6 +18054,14 @@
     "series_order": null,
     "follows": "",
     "followed_by": ""
+  },
+  {
+    "game_title": "Kendo Rage",
+    "series_name": "",
+    "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Makeruna! Makendō 2: Kimero Youkai Souri"
   },
   {
     "game_title": "Kenshin Dragon Quest: Yomigaerishi Densetsu no Ken",
@@ -18027,7 +18339,7 @@
     "game_title": "King's Field",
     "series_name": "King's Field",
     "system": "sony_psx",
-    "series_order": null,
+    "series_order": 1,
     "follows": "",
     "followed_by": ""
   },
@@ -18035,7 +18347,7 @@
     "game_title": "King's Field II",
     "series_name": "King's Field",
     "system": "sony_psx",
-    "series_order": null,
+    "series_order": 2,
     "follows": "",
     "followed_by": ""
   },
@@ -18043,7 +18355,7 @@
     "game_title": "King's Field III",
     "series_name": "King's Field",
     "system": "sony_psx",
-    "series_order": null,
+    "series_order": 3,
     "follows": "",
     "followed_by": ""
   },
@@ -18264,6 +18576,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "Kita e: Photo Memories",
+    "series_name": "Kita e",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "Kita e: White Illumination",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Kita e: White Illumination",
+    "series_name": "Kita e",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Kita e: Photo Memories"
+  },
+  {
     "game_title": "Klonoa 2: Dream Champ Tournament",
     "series_name": "Klonoa",
     "system": "nintendo_gba",
@@ -18356,6 +18684,14 @@
     "series_name": "Knights of Valour",
     "system": "arcade_fbneo",
     "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Knights of Valour: The Seven Spirits",
+    "series_name": "Knights of Valour",
+    "system": "arcade_fbneo",
+    "series_order": null,
     "follows": "",
     "followed_by": ""
   },
@@ -18540,6 +18876,14 @@
     "series_name": "LEGO Island",
     "system": "sony_psx",
     "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "LMA Manager",
+    "series_name": "LMA Manager",
+    "system": "sony_psx",
+    "series_order": null,
     "follows": "",
     "followed_by": ""
   },
@@ -19152,6 +19496,30 @@
     "followed_by": ""
   },
   {
+    "game_title": "Libero Grande",
+    "series_name": "Libero Grande",
+    "system": "arcade_fbneo",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Libero Grande",
+    "series_name": "Libero Grande",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Libero Grande International",
+    "series_name": "Libero Grande",
+    "system": "sony_psx",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Lilo & Stitch: Trouble in Paradise",
     "series_name": "",
     "system": "sony_psx",
@@ -19259,6 +19627,22 @@
     "game_title": "Lode Runner 3-D",
     "series_name": "Lode Runner",
     "system": "nintendo_n64",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Lode Runner: The Legend Returns",
+    "series_name": "Lode Runner",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Lode Runner: The Legend Returns",
+    "series_name": "Lode Runner",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -19491,6 +19875,14 @@
     "game_title": "Lunar 2: Eternal Blue Complete",
     "series_name": "Lunar",
     "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Lunar Knights",
+    "series_name": "Boktai",
+    "system": "nintendo_ds",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -20184,6 +20576,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Magical Drop",
+    "series_name": "Magical Drop",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Magical Drop F",
     "series_name": "Magical Drop",
     "system": "sony_psx",
@@ -20318,6 +20718,22 @@
     "series_order": null,
     "follows": "Maze of Galious",
     "followed_by": "Knightmare III: Shalom"
+  },
+  {
+    "game_title": "Makeruna! Makendō 2: Kimero Youkai Souri",
+    "series_name": "",
+    "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "Kendo Rage",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Makeruna! Makendō 2: Kimero Youkai Souri",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Kendo Rage",
+    "followed_by": ""
   },
   {
     "game_title": "Manchester United Championship Soccer",
@@ -20808,6 +21224,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Marl Jong!!",
+    "series_name": "Rhapsody",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Marvel Super Hero Squad",
     "series_name": "Marvel Super Hero Squad",
     "system": "nintendo_ds",
@@ -21006,6 +21430,14 @@
     "series_order": null,
     "follows": "",
     "followed_by": ""
+  },
+  {
+    "game_title": "MechWarrior 2: 31st Century Combat",
+    "series_name": "",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "MechWarrior",
+    "followed_by": "MechWarrior 3"
   },
   {
     "game_title": "MechWarrior 2: 31st Century Combat",
@@ -21226,6 +21658,14 @@
   {
     "game_title": "Mega Man 8",
     "series_name": "Mega Man",
+    "system": "sega_saturn",
+    "series_order": 8,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Mega Man 8",
+    "series_name": "Mega Man",
     "system": "sony_psx",
     "series_order": 8,
     "follows": "",
@@ -21435,22 +21875,6 @@
     "game_title": "Mega Man X3",
     "series_name": "Mega Man X",
     "system": "nintendo_snes",
-    "series_order": 3,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Mega Man X3",
-    "series_name": "Mega Man",
-    "system": "panasonic_3do",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Mega Man X3",
-    "series_name": "Mega Man X",
-    "system": "panasonic_3do",
     "series_order": 3,
     "follows": "",
     "followed_by": ""
@@ -21694,6 +22118,38 @@
     "series_order": null,
     "follows": "",
     "followed_by": ""
+  },
+  {
+    "game_title": "Memories Off",
+    "series_name": "Memories Off",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Memories Off 2nd"
+  },
+  {
+    "game_title": "Memories Off",
+    "series_name": "Memories Off",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Memories Off 2nd"
+  },
+  {
+    "game_title": "Memories Off 2nd",
+    "series_name": "Memories Off",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "Memories Off",
+    "followed_by": "Omoide ni Kawaru Kimi: Memories Off"
+  },
+  {
+    "game_title": "Memories Off 2nd",
+    "series_name": "Memories Off",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Memories Off",
+    "followed_by": "Omoide ni Kawaru Kimi: Memories Off"
   },
   {
     "game_title": "Men in Black 2: The Series",
@@ -22320,6 +22776,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Military Madness",
+    "series_name": "Nectaris",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Millipede",
     "series_name": "Centipede",
     "system": "arcade_fbneo",
@@ -22388,6 +22852,14 @@
     "series_name": "Rally Championship",
     "system": "sony_psx",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Mobile Armor",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 90,
     "follows": "",
     "followed_by": ""
   },
@@ -22531,6 +23003,14 @@
     "game_title": "Monster Jam: Maximum Destruction",
     "series_name": "List of Monster Jam video games",
     "system": "nintendo_gba",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Monster Race",
+    "series_name": "Monster Race",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -22739,14 +23219,6 @@
     "game_title": "Mortal Kombat 3",
     "series_name": "Mortal Kombat",
     "system": "nintendo_snes",
-    "series_order": 3,
-    "follows": "Mortal Kombat II",
-    "followed_by": "Mortal Kombat 4"
-  },
-  {
-    "game_title": "Mortal Kombat 3",
-    "series_name": "Mortal Kombat",
-    "system": "panasonic_3do",
     "series_order": 3,
     "follows": "Mortal Kombat II",
     "followed_by": "Mortal Kombat 4"
@@ -22998,6 +23470,14 @@
     "series_order": 1,
     "follows": "",
     "followed_by": "Moto Racer 2"
+  },
+  {
+    "game_title": "Moto Racer 2",
+    "series_name": "Moto Racer",
+    "system": "sony_psx",
+    "series_order": 2,
+    "follows": "Moto Racer",
+    "followed_by": ""
   },
   {
     "game_title": "Moto Racer Advance",
@@ -23376,6 +23856,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "My Merry May",
+    "series_name": "",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "My Merry Maybe"
+  },
+  {
+    "game_title": "My Merry Maybe",
+    "series_name": "",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "My Merry May",
+    "followed_by": ""
+  },
+  {
     "game_title": "My Pet Hotel",
     "series_name": "Imagine",
     "system": "nintendo_ds",
@@ -23560,6 +24056,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Mōryō Senki Madara",
+    "series_name": "Madara",
+    "system": "nintendo_nes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Mōryō Senki Madara 2",
     "series_name": "Madara",
     "system": "nintendo_snes",
@@ -23696,9 +24200,25 @@
     "followed_by": ""
   },
   {
+    "game_title": "NBA In The Zone '98",
+    "series_name": "NBA in the Zone",
+    "system": "sony_psx",
+    "series_order": 3,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "NBA In The Zone '99",
     "series_name": "NBA in the Zone",
     "system": "nintendo_n64",
+    "series_order": 4,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NBA In The Zone '99",
+    "series_name": "NBA in the Zone",
+    "system": "sony_psx",
     "series_order": 4,
     "follows": "",
     "followed_by": ""
@@ -23808,6 +24328,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "NBA Jam Extreme",
+    "series_name": "NBA Jam",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NBA Jam Extreme",
+    "series_name": "NBA Jam",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "NBA Jam: Tournament Edition",
     "series_name": "NBA Jam",
     "system": "arcade_fbneo",
@@ -23827,6 +24363,14 @@
     "game_title": "NBA Jam: Tournament Edition",
     "series_name": "NBA Jam",
     "system": "sega_smd",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NBA Jam: Tournament Edition",
+    "series_name": "NBA Jam",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -23954,6 +24498,22 @@
   {
     "game_title": "NBA Live 98",
     "series_name": "NBA Live",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NBA Live 98",
+    "series_name": "NBA Live",
+    "system": "sega_smd",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NBA Live 98",
+    "series_name": "NBA Live",
     "system": "sony_psx",
     "series_order": null,
     "follows": "",
@@ -24073,6 +24633,14 @@
   },
   {
     "game_title": "NCAA Football 2001",
+    "series_name": "EA Sports College Football",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NCAA Football 99",
     "series_name": "EA Sports College Football",
     "system": "sony_psx",
     "series_order": null,
@@ -24464,6 +25032,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "NHL 2000",
+    "series_name": "NHL",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "NHL 2001",
     "series_name": "NHL",
     "system": "sony_psx",
@@ -24624,7 +25200,31 @@
     "followed_by": ""
   },
   {
+    "game_title": "NHL FaceOff 2000",
+    "series_name": "NHL FaceOff",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NHL FaceOff 2001",
+    "series_name": "NHL FaceOff",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "NHL FaceOff 98",
+    "series_name": "NHL FaceOff",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "NHL FaceOff 99",
     "series_name": "NHL FaceOff",
     "system": "sony_psx",
     "series_order": null,
@@ -25096,6 +25696,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Neo Atlas",
+    "series_name": "Neo ATLAS",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Neo Bomberman",
     "series_name": "Bomberman",
     "system": "arcade_fbneo",
@@ -25289,7 +25897,7 @@
   },
   {
     "game_title": "Nights into Dreams",
-    "series_name": "NiGHTS",
+    "series_name": "Nights",
     "system": "sega_saturn",
     "series_order": null,
     "follows": "",
@@ -25430,6 +26038,14 @@
     "series_order": null,
     "follows": "",
     "followed_by": "Nintendogs + Cats"
+  },
+  {
+    "game_title": "Nobunaga Oda Den",
+    "series_name": "Eiketsuden",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
   },
   {
     "game_title": "Nobunaga's Ambition",
@@ -25648,7 +26264,23 @@
     "followed_by": ""
   },
   {
+    "game_title": "Omoide ni Kawaru Kimi: Memories Off",
+    "series_name": "Memories Off",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "Memories Off 2nd",
+    "followed_by": "Memories Off: Sorekara"
+  },
+  {
     "game_title": "One Piece",
+    "series_name": "One Piece",
+    "system": "nintendo_gba",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "One Piece: Big Secret Treasure of the Seven Phantom Islands",
     "series_name": "One Piece",
     "system": "nintendo_gba",
     "series_order": null,
@@ -25677,14 +26309,6 @@
     "system": "arcade_fbneo",
     "series_order": null,
     "follows": "Himitsu no AiPri",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Ongeki",
-    "series_name": "Ongeki",
-    "system": "arcade_fbneo",
-    "series_order": 1,
-    "follows": "",
     "followed_by": ""
   },
   {
@@ -25920,6 +26544,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "PGA Tour 96",
+    "series_name": "PGA Tour",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "PGA Tour Golf",
     "series_name": "PGA Tour",
     "system": "nintendo_snes",
@@ -26110,6 +26742,14 @@
     "series_order": 1,
     "follows": "",
     "followed_by": "Pandemonium 2"
+  },
+  {
+    "game_title": "Pandora Max Series Vol. 3: Rubbish Blazon",
+    "series_name": "Pandora Max",
+    "system": "sony_psx",
+    "series_order": 3,
+    "follows": "",
+    "followed_by": ""
   },
   {
     "game_title": "Panel de Pon",
@@ -26352,6 +26992,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "Pastel Muses",
+    "series_name": "Simple 1500",
+    "system": "sega_saturn",
+    "series_order": 20,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Pastel Muses",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 20,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Paws & Claws: Best Friends - Dogs & Cats",
     "series_name": "Paws & Claws",
     "system": "nintendo_ds",
@@ -26424,6 +27080,14 @@
     "followed_by": "Pengo!"
   },
   {
+    "game_title": "Pengo",
+    "series_name": "",
+    "system": "sega_gg",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Pengo!"
+  },
+  {
     "game_title": "Pengo!",
     "series_name": "",
     "system": "arcade_fbneo",
@@ -26435,6 +27099,14 @@
     "game_title": "Penny Racers",
     "series_name": "Choro Q",
     "system": "nintendo_n64",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Perfect Choro Q",
+    "series_name": "Choro Q",
+    "system": "nintendo_gbc",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -26948,6 +27620,22 @@
     "series_name": "Star Gladiator",
     "system": "sega_dc",
     "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Play Stadium",
+    "series_name": "Play Stadium",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Play Stadium 2",
+    "series_name": "Play Stadium",
+    "system": "sony_psx",
+    "series_order": null,
     "follows": "",
     "followed_by": ""
   },
@@ -27901,7 +28589,7 @@
     "system": "microsoft_msx",
     "series_order": null,
     "follows": "",
-    "followed_by": ""
+    "followed_by": "Princess Maker 2"
   },
   {
     "game_title": "Princess Maker",
@@ -27909,7 +28597,7 @@
     "system": "nec_pce",
     "series_order": null,
     "follows": "",
-    "followed_by": ""
+    "followed_by": "Princess Maker 2"
   },
   {
     "game_title": "Pro Baseball: Family Stadium '87",
@@ -28043,6 +28731,14 @@
     "game_title": "Psychic Force 2012",
     "series_name": "Psychic Force",
     "system": "sega_dc",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Psychic Force 2012",
+    "series_name": "Psychic Force",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -28682,6 +29378,14 @@
   {
     "game_title": "Quarantine",
     "series_name": "",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Quarantine II: Road Warrior"
+  },
+  {
+    "game_title": "Quarantine",
+    "series_name": "",
     "system": "sony_psx",
     "series_order": null,
     "follows": "",
@@ -28900,6 +29604,14 @@
     "series_name": "Ridge Racer",
     "system": "sony_psx",
     "series_order": 6,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "RC Helicopter",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 53,
     "follows": "",
     "followed_by": ""
   },
@@ -29968,6 +30680,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Revelations: Persona",
+    "series_name": "Persona",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Revelations: The Demon Slayer",
     "series_name": "Megami Tensei Gaiden: Last Bible",
     "system": "nintendo_gb",
@@ -30160,6 +30880,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "Rise 2: Resurrection",
+    "series_name": "",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "Rise of the Robots",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Rise 2: Resurrection",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Rise of the Robots",
+    "followed_by": ""
+  },
+  {
     "game_title": "Rise of the Robots",
     "series_name": "",
     "system": "arcade_fbneo",
@@ -30339,6 +31075,14 @@
     "game_title": "Road Rash: Jailbreak",
     "series_name": "Road Rash",
     "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Road Trip: Shifting Gears",
+    "series_name": "Choro Q",
+    "system": "nintendo_gba",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -31036,6 +31780,14 @@
     "series_name": "Sega Rally",
     "system": "sega_dc",
     "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "SIMPLE1500シリーズ Vol.8 THE ソリティア",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 8,
     "follows": "",
     "followed_by": ""
   },
@@ -32616,9 +33368,57 @@
     "followed_by": ""
   },
   {
+    "game_title": "Shock Wave",
+    "series_name": "Shock Wave",
+    "system": "panasonic_3do",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Shock Wave",
+    "series_name": "Shock Wave",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Shock Wave 2: Beyond the Gate",
+    "series_name": "Shock Wave",
+    "system": "panasonic_3do",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Shock Wave: Operation JumpGate",
+    "series_name": "Shock Wave",
+    "system": "panasonic_3do",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Shockman",
     "series_name": "Kaizō Chōjin Shubibinman",
     "system": "nec_pce",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Shockwave Assault",
+    "series_name": "Shock Wave",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Shockwave Assault",
+    "series_name": "Shock Wave",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -33172,6 +33972,22 @@
     "series_name": "Slime",
     "system": "nintendo_gba",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Smash Court",
+    "series_name": "Smash Court",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Smash Court 3",
+    "series_name": "Smash Court",
+    "system": "sony_psx",
+    "series_order": 3,
     "follows": "",
     "followed_by": ""
   },
@@ -33896,6 +34712,30 @@
     "followed_by": ""
   },
   {
+    "game_title": "Sotsugyō Cross World",
+    "series_name": "Graduation",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Sotsugyō Cross World",
+    "series_name": "Graduation",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Sotsugyō Vacation",
+    "series_name": "Graduation",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Soukoku no Kusabi: Hiiro no Kakera 3",
     "series_name": "Hiiro no Kakera",
     "system": "nintendo_ds",
@@ -34294,14 +35134,6 @@
     "series_order": null,
     "follows": "Wolfenstein 3D",
     "followed_by": "Return to Castle Wolfenstein"
-  },
-  {
-    "game_title": "Spec Ops II: Green Berets",
-    "series_name": "Spec Ops",
-    "system": "sega_dc",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
   },
   {
     "game_title": "Spec Ops: Airborne Commando",
@@ -35058,6 +35890,14 @@
   {
     "game_title": "Star Wars Arcade",
     "series_name": "",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Star Wars Trilogy Arcade"
+  },
+  {
+    "game_title": "Star Wars Arcade",
+    "series_name": "",
     "system": "sega_32x",
     "series_order": null,
     "follows": "",
@@ -35482,14 +36322,6 @@
   {
     "game_title": "Street Fighter II",
     "series_name": "Street Fighter",
-    "system": "panasonic_3do",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Street Fighter II",
-    "series_name": "Street Fighter",
     "system": "sega_saturn",
     "series_order": null,
     "follows": "",
@@ -35796,14 +36628,6 @@
     "series_name": "Strikers 1945",
     "system": "arcade_fbneo",
     "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Stuntman",
-    "series_name": "Stuntman",
-    "system": "nintendo_gba",
-    "series_order": 1,
     "follows": "",
     "followed_by": ""
   },
@@ -36353,6 +37177,14 @@
   },
   {
     "game_title": "Super Mario Bros. 3",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_gba",
+    "series_order": 3,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario Bros. 3",
     "series_name": "Mario",
     "system": "nintendo_nes",
     "series_order": null,
@@ -36369,6 +37201,14 @@
   },
   {
     "game_title": "Super Mario Bros. 3",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_nes",
+    "series_order": 3,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario Bros. 3",
     "series_name": "Mario",
     "system": "nintendo_snes",
     "series_order": null,
@@ -36380,6 +37220,14 @@
     "series_name": "Super Mario",
     "system": "nintendo_snes",
     "series_order": 4,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario Bros. 3",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_snes",
+    "series_order": 3,
     "follows": "",
     "followed_by": ""
   },
@@ -36457,6 +37305,14 @@
   },
   {
     "game_title": "Super Mario World",
+    "series_name": "Super Mario Bros.",
+    "system": "arcade_fbneo",
+    "series_order": 4,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario World",
     "series_name": "Mario",
     "system": "nintendo_gba",
     "series_order": null,
@@ -36473,6 +37329,14 @@
   },
   {
     "game_title": "Super Mario World",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_gba",
+    "series_order": 4,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario World",
     "series_name": "Mario",
     "system": "nintendo_snes",
     "series_order": null,
@@ -36484,6 +37348,14 @@
     "series_name": "Super Mario",
     "system": "nintendo_snes",
     "series_order": 6,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario World",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_snes",
+    "series_order": 4,
     "follows": "",
     "followed_by": ""
   },
@@ -36492,6 +37364,14 @@
     "series_name": "Super Mario",
     "system": "nintendo_gba",
     "series_order": 8,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario World 2: Yoshi's Island",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_gba",
+    "series_order": 5,
     "follows": "",
     "followed_by": ""
   },
@@ -36516,6 +37396,14 @@
     "series_name": "Super Mario",
     "system": "nintendo_snes",
     "series_order": 8,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Super Mario World 2: Yoshi's Island",
+    "series_name": "Super Mario Bros.",
+    "system": "nintendo_snes",
+    "series_order": 5,
     "follows": "",
     "followed_by": ""
   },
@@ -37056,6 +37944,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "Superbike 2000",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "Superbike World Championship",
+    "followed_by": "Superbike 2001"
+  },
+  {
     "game_title": "Susume! Taisen Puzzle Dama: Tōkon! Marutama Chō",
     "series_name": "Taisen Puzzle-Dama",
     "system": "nintendo_n64",
@@ -37200,6 +38096,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "TX-1",
+    "series_name": "",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "TX-1 V.8"
+  },
+  {
+    "game_title": "TX-1 V.8",
+    "series_name": "",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "TX-1",
+    "followed_by": ""
+  },
+  {
     "game_title": "Tactics Ogre: Let Us Cling Together",
     "series_name": "Ogre Battle",
     "system": "nintendo_snes",
@@ -37304,7 +38216,7 @@
     "followed_by": ""
   },
   {
-    "game_title": "Taisen Puzzle Dama",
+    "game_title": "Taisen Puzzle-dama",
     "series_name": "Taisen Puzzle-Dama",
     "system": "arcade_fbneo",
     "series_order": null,
@@ -37445,14 +38357,6 @@
     "system": "sony_psx",
     "series_order": null,
     "follows": "Tall Unlimited",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Tamagotchi 64: Minna de Tamagotchi World",
-    "series_name": "Tamagotchi",
-    "system": "nintendo_n64",
-    "series_order": null,
-    "follows": "",
     "followed_by": ""
   },
   {
@@ -37992,6 +38896,22 @@
     "followed_by": "Tennis no Oujisama: Sweat & Tears 2"
   },
   {
+    "game_title": "Tentama",
+    "series_name": "",
+    "system": "sega_dc",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Tentama 2wins"
+  },
+  {
+    "game_title": "Tentama",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Tentama 2wins"
+  },
+  {
     "game_title": "Terminator 2",
     "series_name": "Terminator",
     "system": "nintendo_snes",
@@ -38360,6 +39280,30 @@
     "followed_by": "Tetris Plus 2"
   },
   {
+    "game_title": "Tetris Plus",
+    "series_name": "",
+    "system": "nintendo_gb",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Tetris Plus 2"
+  },
+  {
+    "game_title": "Tetris Plus",
+    "series_name": "",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Tetris Plus 2"
+  },
+  {
+    "game_title": "Tetris Plus",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Tetris Plus 2"
+  },
+  {
     "game_title": "Tetris Plus 2",
     "series_name": "",
     "system": "arcade_fbneo",
@@ -38484,16 +39428,16 @@
     "series_name": "",
     "system": "nintendo_nes",
     "series_order": null,
-    "follows": "",
-    "followed_by": "The Black Bass"
+    "follows": "The Black Bass",
+    "followed_by": ""
   },
   {
     "game_title": "The Black Bass",
     "series_name": "",
     "system": "nintendo_nes",
     "series_order": null,
-    "follows": "The Black Bass",
-    "followed_by": ""
+    "follows": "",
+    "followed_by": "The Black Bass"
   },
   {
     "game_title": "The Blue Crystal Rod",
@@ -38532,6 +39476,14 @@
     "series_name": "Crazy Castle",
     "system": "nintendo_gb",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Card",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 7,
     "follows": "",
     "followed_by": ""
   },
@@ -38592,6 +39544,30 @@
     "followed_by": "Test Drive III: The Passion"
   },
   {
+    "game_title": "The F.A. Premier League Stars",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "The F.A. Premier League Stars 2001"
+  },
+  {
+    "game_title": "The F.A. Premier League Stars 2001",
+    "series_name": "",
+    "system": "nintendo_gbc",
+    "series_order": null,
+    "follows": "The F.A. Premier League Stars",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The F.A. Premier League Stars 2001",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "The F.A. Premier League Stars",
+    "followed_by": ""
+  },
+  {
     "game_title": "The Fairly OddParents: Breakin' da Rules",
     "series_name": "The Fairly OddParents",
     "system": "nintendo_gba",
@@ -38632,6 +39608,22 @@
     "followed_by": ""
   },
   {
+    "game_title": "The Firemen",
+    "series_name": "The Firemen",
+    "system": "nintendo_snes",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Firemen 2: Pete & Danny",
+    "series_name": "The Firemen",
+    "system": "sony_psx",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "The G.G. Shinobi",
     "series_name": "Shinobi",
     "system": "sega_gg",
@@ -38644,6 +39636,14 @@
     "series_name": "Shinobi",
     "system": "sega_gg",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Gomoku Narabe",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 3,
     "follows": "",
     "followed_by": ""
   },
@@ -38669,6 +39669,22 @@
     "system": "nintendo_nes",
     "series_order": null,
     "follows": "The Goonies",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Great Battle IV",
+    "series_name": "Compati Hero Series",
+    "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Great Battle V",
+    "series_name": "Compati Hero Series",
+    "system": "nintendo_snes",
+    "series_order": null,
+    "follows": "The Great Battle IV",
     "followed_by": ""
   },
   {
@@ -38708,6 +39724,14 @@
     "series_name": "Giana Sisters",
     "system": "nintendo_ds",
     "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Hanafuda",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 6,
     "follows": "",
     "followed_by": ""
   },
@@ -38792,6 +39816,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "The Igo",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 5,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "The Incredible Machine",
     "series_name": "The Incredible Machine",
     "system": "panasonic_3do",
@@ -38835,6 +39867,14 @@
     "game_title": "The King of Fighters '95",
     "series_name": "The King of Fighters",
     "system": "arcade_fbneo",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The King of Fighters '95",
+    "series_name": "The King of Fighters",
+    "system": "sony_psx",
     "series_order": 2,
     "follows": "",
     "followed_by": ""
@@ -39059,6 +40099,22 @@
     "game_title": "The Last Ninja",
     "series_name": "The Last Ninja",
     "system": "nintendo_nes",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Legend of Heroes: A Tear of Vermillion",
+    "series_name": "Gagharv trilogy",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Legend of Heroes: A Tear of Vermillion",
+    "series_name": "The Legend of Heroes",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -39323,6 +40379,14 @@
     "game_title": "The Magical Quest starring Mickey Mouse",
     "series_name": "Disney's Magical Quest",
     "system": "nintendo_snes",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Mahjong",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
     "series_order": 1,
     "follows": "",
     "followed_by": ""
@@ -39648,6 +40712,14 @@
     "followed_by": ""
   },
   {
+    "game_title": "The Reversi",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
+    "series_order": 4,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "The Rumble Fish",
     "series_name": "The Rumble Fish",
     "system": "arcade_fbneo",
@@ -39691,6 +40763,14 @@
     "game_title": "The Settlers II",
     "series_name": "The Settlers",
     "system": "nintendo_ds",
+    "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "The Shogi",
+    "series_name": "Simple 1500",
+    "system": "sony_psx",
     "series_order": 2,
     "follows": "",
     "followed_by": ""
@@ -40560,7 +41640,7 @@
     "followed_by": ""
   },
   {
-    "game_title": "Tokimeki Memorial Taisen Puzzle-Dama",
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
     "series_name": "Taisen Puzzle-Dama",
     "system": "arcade_fbneo",
     "series_order": null,
@@ -40568,9 +41648,41 @@
     "followed_by": ""
   },
   {
-    "game_title": "Tokimeki Memorial Taisen Puzzle-Dama",
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
     "series_name": "Tokimeki Memorial",
     "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
+    "series_name": "Taisen Puzzle-Dama",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
+    "series_name": "Tokimeki Memorial",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
+    "series_name": "Taisen Puzzle-Dama",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Tokimeki Memorial taisen Puzzle-dama",
+    "series_name": "Tokimeki Memorial",
+    "system": "sony_psx",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -41529,7 +42641,7 @@
   },
   {
     "game_title": "TrackMania Turbo",
-    "series_name": "TrackMania",
+    "series_name": "Trackmania",
     "system": "nintendo_ds",
     "series_order": 7,
     "follows": "",
@@ -42218,18 +43330,18 @@
   {
     "game_title": "Ultimate Mortal Kombat 3",
     "series_name": "Mortal Kombat",
-    "system": "panasonic_3do",
+    "system": "sega_smd",
     "series_order": null,
     "follows": "Mortal Kombat 3",
     "followed_by": "Mortal Kombat Trilogy"
   },
   {
-    "game_title": "Ultimate Mortal Kombat 3",
-    "series_name": "Mortal Kombat",
-    "system": "sega_smd",
+    "game_title": "Ultra Street Fighter II: The Final Challengers",
+    "series_name": "Street Fighter",
+    "system": "arcade_fbneo",
     "series_order": null,
-    "follows": "Mortal Kombat 3",
-    "followed_by": "Mortal Kombat Trilogy"
+    "follows": "",
+    "followed_by": ""
   },
   {
     "game_title": "Ultraman Club: Chikyū Dakkan Sakusen",
@@ -42524,6 +43636,22 @@
     "series_name": "V-Tennis",
     "system": "sony_psx",
     "series_order": 2,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "VS. Super Mario Bros.",
+    "series_name": "Super Mario",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "VS. Super Mario Bros.",
+    "series_name": "Super Mario Bros.",
+    "system": "arcade_fbneo",
+    "series_order": null,
     "follows": "",
     "followed_by": ""
   },
@@ -43104,6 +44232,22 @@
     "followed_by": "Virtual Pool 2"
   },
   {
+    "game_title": "Virtual Pool",
+    "series_name": "Virtual Pool",
+    "system": "sony_psx",
+    "series_order": 1,
+    "follows": "",
+    "followed_by": "Virtual Pool 2"
+  },
+  {
+    "game_title": "Virtual Pool 3",
+    "series_name": "Virtual Pool",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
     "game_title": "Virtual Villagers: A New Home",
     "series_name": "Virtual Villagers",
     "system": "nintendo_ds",
@@ -43163,22 +44307,6 @@
     "game_title": "Vs. Excitebike",
     "series_name": "Excite",
     "system": "nintendo_nes",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Vs. Super Mario Bros.",
-    "series_name": "Super Mario",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Vs. Super Mario Bros.",
-    "series_name": "Super Mario Bros.",
-    "system": "arcade_fbneo",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -43286,14 +44414,6 @@
     "series_order": null,
     "follows": "",
     "followed_by": ""
-  },
-  {
-    "game_title": "Wacky Races: Dastardly and Muttley",
-    "series_name": "Wacky Races",
-    "system": "panasonic_3do",
-    "series_order": null,
-    "follows": "",
-    "followed_by": "Wacky Races"
   },
   {
     "game_title": "Wagan Land",
@@ -43754,6 +44874,14 @@
   {
     "game_title": "Winning Post",
     "series_name": "Winning Post",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Winning Post",
+    "series_name": "Winning Post",
     "system": "nintendo_snes",
     "series_order": null,
     "follows": "",
@@ -44122,6 +45250,14 @@
   {
     "game_title": "Wolfenstein 3D",
     "series_name": "Wolfenstein",
+    "system": "arcade_fbneo",
+    "series_order": 3,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Wolfenstein 3D",
+    "series_name": "Wolfenstein",
     "system": "atari_jaguar",
     "series_order": 3,
     "follows": "",
@@ -44155,6 +45291,14 @@
     "game_title": "Wonder Boy",
     "series_name": "Wonder Boy",
     "system": "arcade_fbneo",
+    "series_order": null,
+    "follows": "",
+    "followed_by": ""
+  },
+  {
+    "game_title": "Wonder Boy",
+    "series_name": "Wonder Boy",
+    "system": "sega_gg",
     "series_order": null,
     "follows": "",
     "followed_by": ""
@@ -44590,14 +45734,6 @@
     "series_order": 1,
     "follows": "",
     "followed_by": ""
-  },
-  {
-    "game_title": "X-COM: Terror from the Deep",
-    "series_name": "X-COM",
-    "system": "panasonic_3do",
-    "series_order": null,
-    "follows": "UFO: Enemy Unknown",
-    "followed_by": "X-COM: Apocalypse"
   },
   {
     "game_title": "X-COM: Terror from the Deep",
@@ -45544,38 +46680,6 @@
     "followed_by": ""
   },
   {
-    "game_title": "Zhong Er Jie Zou 2024",
-    "series_name": "Chunithm",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Zhong Er Jie Zou 2025",
-    "series_name": "Chunithm",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Zhong Er Jie Zou 2026",
-    "series_name": "Chunithm",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "Zhong Er Jie Zou 2027",
-    "series_name": "Chunithm",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
     "game_title": "Zoda's Revenge: StarTropics II",
     "series_name": "StarTropics",
     "system": "nintendo_nes",
@@ -45688,6 +46792,22 @@
     "followed_by": "Zork II"
   },
   {
+    "game_title": "Zork I",
+    "series_name": "Zork",
+    "system": "sega_saturn",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Zork II"
+  },
+  {
+    "game_title": "Zork I",
+    "series_name": "Zork",
+    "system": "sony_psx",
+    "series_order": null,
+    "follows": "",
+    "followed_by": "Zork II"
+  },
+  {
     "game_title": "Zork II",
     "series_name": "Zork",
     "system": "microsoft_msx",
@@ -45724,22 +46844,6 @@
     "series_name": "iCarly",
     "system": "nintendo_ds",
     "series_order": 1,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "jubeat",
-    "series_name": "jubeat",
-    "system": "arcade_fbneo",
-    "series_order": null,
-    "follows": "",
-    "followed_by": ""
-  },
-  {
-    "game_title": "jubeat ripples",
-    "series_name": "jubeat",
-    "system": "arcade_fbneo",
-    "series_order": null,
     "follows": "",
     "followed_by": ""
   },

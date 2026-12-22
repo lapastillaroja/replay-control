@@ -1,6 +1,14 @@
 [
  {
   "hashes": [
+   "64b60dedf389b7b08fc1cea3b4ed0acd"
+  ],
+  "num_achievements": 48,
+  "ra_id": "46263",
+  "title": "~Hack~ La-Mulana: One Hit Ruins"
+ },
+ {
+  "hashes": [
    "d1986e4378c6de7e8ea6510859dd6d5c"
   ],
   "num_achievements": 118,
@@ -137,6 +145,14 @@
   "num_achievements": 17,
   "ra_id": "35964",
   "title": "Art of Balance"
+ },
+ {
+  "hashes": [
+   "eb95b58873842dd610f4d5f239a698a2"
+  ],
+  "num_achievements": 51,
+  "ra_id": "35536",
+  "title": "Art Style: ROTOZOA"
  },
  {
   "hashes": [
@@ -502,6 +518,14 @@
  },
  {
   "hashes": [
+   "1185be1c51424f3e7c906ad840cfc03c"
+  ],
+  "num_achievements": 85,
+  "ra_id": "34567",
+  "title": "DJ Hero 2"
+ },
+ {
+  "hashes": [
    "904fffe4e4cc5daa96d76a7106d1bceb"
   ],
   "num_achievements": 7,
@@ -770,6 +794,14 @@
  },
  {
   "hashes": [
+   "11499eba4f42d3ddda1e4bbf1ae910d6"
+  ],
+  "num_achievements": 10,
+  "ra_id": "35725",
+  "title": "Gnömz"
+ },
+ {
+  "hashes": [
    "b28075bee6d4424dab167369c478e2c5"
   ],
   "num_achievements": 219,
@@ -824,12 +856,6 @@
   "num_achievements": 177,
   "ra_id": "35172",
   "title": "Guilty Gear XX Accent Core Plus"
- },
- {
-  "hashes": [],
-  "num_achievements": 25,
-  "ra_id": "42864",
-  "title": "Guilty Gear XX Accent Core Plus [Subset - Classic Survivalist]"
  },
  {
   "hashes": [
@@ -1221,6 +1247,14 @@
  },
  {
   "hashes": [
+   "311c5102f4486b2b8b5df539c58a8a8c"
+  ],
+  "num_achievements": 125,
+  "ra_id": "86",
+  "title": "MadWorld"
+ },
+ {
+  "hashes": [
    "1e98b8204e91b3d5d0462c0b09a0ee0b"
   ],
   "num_achievements": 61,
@@ -1470,6 +1504,15 @@
  },
  {
   "hashes": [
+   "1ce46062f1737c512308f70c174799d4",
+   "82a5cc35dab760fa342b693ffa21e163"
+  ],
+  "num_achievements": 100,
+  "ra_id": "35361",
+  "title": "Naruto Shippuden: Clash of Ninja Revolution III"
+ },
+ {
+  "hashes": [
    "30d5cca84dfc87b676720e775201e1f3",
    "9f0fa30d5a6b5fa1a1d317cda0075c6d"
   ],
@@ -1581,6 +1624,14 @@
   "num_achievements": 59,
   "ra_id": "34580",
   "title": "Octomania"
+ },
+ {
+  "hashes": [
+   "2ae752236fac47d7dad3e23a2abaa8a4"
+  ],
+  "num_achievements": 36,
+  "ra_id": "38204",
+  "title": "Oekaki Logic"
  },
  {
   "hashes": [
@@ -1841,6 +1892,14 @@
   "num_achievements": 51,
   "ra_id": "34615",
   "title": "Rhythm Heaven Fever"
+ },
+ {
+  "hashes": [
+   "6aa46280dcf5560f420548805a48e3a4"
+  ],
+  "num_achievements": 56,
+  "ra_id": "38062",
+  "title": "Rhythm Heaven Fever [Subset - Flow Perfects]"
  },
  {
   "hashes": [
@@ -2226,6 +2285,14 @@
  },
  {
   "hashes": [
+   "b3a051148a83b71bd93ec758b0571c79"
+  ],
+  "num_achievements": 121,
+  "ra_id": "202",
+  "title": "The Legend of Zelda: Skyward Sword"
+ },
+ {
+  "hashes": [
    "c6ea19732221b70bee2adafc31f39474"
   ],
   "num_achievements": 107,
@@ -2275,11 +2342,36 @@
  },
  {
   "hashes": [
+   "b18bd4a0b825b61c5e6cbdb878d20963",
+   "ec42afc9717a2dbc187bc9dde4b64edf"
+  ],
+  "num_achievements": 68,
+  "ra_id": "35499",
+  "title": "Tony Hawk's Downhill Jam"
+ },
+ {
+  "hashes": [
    "a3132d549b21aab7abea70c52d351e2e"
   ],
   "num_achievements": 363,
   "ra_id": "34619",
   "title": "TrackMania: Build to Race"
+ },
+ {
+  "hashes": [
+   "a5b7a3e88c87b5eef568eb04bc207273"
+  ],
+  "num_achievements": 77,
+  "ra_id": "57",
+  "title": "Trauma Center: New Blood"
+ },
+ {
+  "hashes": [
+   "e36a35bc1628208f282e419c390d4d84"
+  ],
+  "num_achievements": 36,
+  "ra_id": "45074",
+  "title": "Trauma Center: New Blood [Subset - Multiplayer]"
  },
  {
   "hashes": [
@@ -2403,6 +2495,14 @@
   "num_achievements": 19,
   "ra_id": "35523",
   "title": "Who Wants to Be a Millionaire: 2nd Edition"
+ },
+ {
+  "hashes": [
+   "d9be53705d71d78d86e7d2ae6238f16a"
+  ],
+  "num_achievements": 12,
+  "ra_id": "35966",
+  "title": "Wii Chess"
  },
  {
   "hashes": [

@@ -260,6 +260,14 @@
  },
  {
   "hashes": [
+   "4f1698ced7ad211a7a848bfbbe3b0e16"
+  ],
+  "num_achievements": 29,
+  "ra_id": "37161",
+  "title": "~Hack~ Banjo-Kazooie: The Lair Witch Project"
+ },
+ {
+  "hashes": [
    "61fee3dab424c57b4370019657ed3860",
    "8bb3ad1e07a3b302ba4930b9b121b8d6"
   ],
@@ -274,6 +282,14 @@
   "num_achievements": 61,
   "ra_id": "33246",
   "title": "~Hack~ BAZR"
+ },
+ {
+  "hashes": [
+   "2f1dbbe285d14c42026f673e03c8e096"
+  ],
+  "num_achievements": 20,
+  "ra_id": "49160",
+  "title": "~Hack~ Black Friday 64"
  },
  {
   "hashes": [
@@ -830,6 +846,14 @@
  },
  {
   "hashes": [
+   "5e89f9bc4f44af8a2fb3599515b08196"
+  ],
+  "num_achievements": 17,
+  "ra_id": "25996",
+  "title": "~Hack~ Motos Factory"
+ },
+ {
+  "hashes": [
    "dee1b8da62561daed3049e59cd7d019a"
   ],
   "num_achievements": 10,
@@ -926,6 +950,14 @@
   "num_achievements": 75,
   "ra_id": "10652",
   "title": "~Hack~ Paper Mario: Pro Mode"
+ },
+ {
+  "hashes": [
+   "714720e1f459b08113d9d86541818989"
+  ],
+  "num_achievements": 59,
+  "ra_id": "38482",
+  "title": "~Hack~ Paper Mario: Star Nova"
  },
  {
   "hashes": [
@@ -2204,6 +2236,14 @@
  },
  {
   "hashes": [
+   "0620302a59c0a7cc67588a0444a19835"
+  ],
+  "num_achievements": 60,
+  "ra_id": "36940",
+  "title": "~Hack~ The Legend of Zelda: New Master Quest"
+ },
+ {
+  "hashes": [
    "76a33b37deacd2b79ffdefa106cd9f08"
   ],
   "num_achievements": 16,
@@ -2310,6 +2350,14 @@
   "num_achievements": 8,
   "ra_id": "33306",
   "title": "~Hack~ The Legend of Zelda: Whomp's Fortress"
+ },
+ {
+  "hashes": [
+   "0364703ea861a5cf8beddb4a54ac3dac"
+  ],
+  "num_achievements": 20,
+  "ra_id": "27400",
+  "title": "~Hack~ The Legend of Zelda: Zelda Revival"
  },
  {
   "hashes": [
@@ -2479,6 +2527,14 @@
   "num_achievements": 20,
   "ra_id": "11645",
   "title": "~Hack~ Water Star Adventure"
+ },
+ {
+  "hashes": [
+   "9a79700de9615ead21ed47771514ceed"
+  ],
+  "num_achievements": 6,
+  "ra_id": "46668",
+  "title": "~Hack~ Wega's Challenge 64"
  },
  {
   "hashes": [
@@ -3015,7 +3071,8 @@
  },
  {
   "hashes": [
-   "c2166455e94e89e9e3ab612b4377c443"
+   "c2166455e94e89e9e3ab612b4377c443",
+   "d0201f843ed0cf529963c5e86b9dd9c3"
   ],
   "num_achievements": 45,
   "ra_id": "10593",
@@ -3025,7 +3082,7 @@
   "hashes": [
    "a4f7c57c180297b2e7ba5a5feb44fe0b"
   ],
-  "num_achievements": 72,
+  "num_achievements": 71,
   "ra_id": "10835",
   "title": "Doubutsu no Mori"
  },
@@ -3397,7 +3454,7 @@
   "hashes": [
    "8bc2712139fbf0c56c8ea835802c52dc"
   ],
-  "num_achievements": 56,
+  "num_achievements": 55,
   "ra_id": "10263",
   "title": "Mario Party"
  },
@@ -3619,7 +3676,8 @@
  },
  {
   "hashes": [
-   "c46e087d966a35095df96799b0b4ffae"
+   "c46e087d966a35095df96799b0b4ffae",
+   "ea34a784b0f6380aedda81ef4cd3ece5"
   ],
   "num_achievements": 19,
   "ra_id": "10650",
@@ -3664,6 +3722,14 @@
   "num_achievements": 109,
   "ra_id": "10258",
   "title": "Pokémon Stadium 2"
+ },
+ {
+  "hashes": [
+   "91d74621ddef6d37fb845b3bc7059a38"
+  ],
+  "num_achievements": 27,
+  "ra_id": "25403",
+  "title": "Power Rangers: Lightspeed Rescue"
  },
  {
   "hashes": [
