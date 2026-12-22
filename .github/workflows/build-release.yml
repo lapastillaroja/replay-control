@@ -47,10 +47,19 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y binaryen brotli mold p7zip-full unzip
+          sudo apt-get install -y brotli mold p7zip-full unzip
 
       - name: Install wasm-bindgen-cli
         run: cargo install wasm-bindgen-cli@0.2.130
+
+      # Ubuntu 22.04's wasm-opt corrupts wasm-bindgen's externref table.
+      - name: Install Binaryen 132
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz -o binaryen.tar.gz
+          echo '195ddc94f9bc89f45abdabb0b9eea86023d727ba90eac8b35b80f2544fc30572  binaryen.tar.gz' | sha256sum -c -
+          tar xzf binaryen.tar.gz binaryen-version_132/bin/wasm-opt
+          echo "$PWD/binaryen-version_132/bin" >> "$GITHUB_PATH"
 
       - name: Download TGDB lookup tables
         env:
@@ -59,6 +68,17 @@ jobs:
 
       - name: Build catalog and browser
         run: ./build.sh --site-only
+
+      - name: Verify optimized browser bundle starts
+        working-directory: target/site
+        run: |
+          js=$(sed -n 's/^js: //p' hash.txt)
+          wasm=$(sed -n 's/^wasm: //p' hash.txt)
+          node --input-type=module - "./pkg/replay_control_app.$js.js" "./pkg/replay_control_app.$wasm.wasm" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const { default: init } = await import(process.argv[2]);
+          await init({ module_or_path: readFileSync(process.argv[3]) });
+          JS
 
       - uses: actions/upload-artifact@v7
         with:
