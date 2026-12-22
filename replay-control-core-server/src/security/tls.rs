@@ -11,7 +11,7 @@ use rcgen::{
 };
 use replay_control_core::error::{Error, Result};
 use ring::digest;
-use rustls::crypto::ring::sign::any_supported_type;
+use rustls::crypto::aws_lc_rs::{default_provider, sign::any_supported_type};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::sign::CertifiedKey as RustlsCertifiedKey;
 use time::{Duration, OffsetDateTime};
@@ -32,7 +32,7 @@ const CERT_VALIDITY_DAYS: i64 = 397;
 const CERT_RENEW_BEFORE_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 pub fn install_default_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = default_provider().install_default();
 }
 
 #[derive(Debug, Clone)]

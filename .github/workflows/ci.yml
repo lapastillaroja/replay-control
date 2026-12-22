@@ -60,7 +60,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mold
 
       - name: Install wasm-bindgen-cli
-        run: cargo install wasm-bindgen-cli@0.2.129
+        run: cargo install wasm-bindgen-cli@0.2.130
 
       - name: Install WASM compression tools
         run: sudo apt-get install -y binaryen brotli
