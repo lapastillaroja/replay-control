@@ -15,6 +15,8 @@ Choose between two release channels:
 - **Stable** -- production-ready releases (default)
 - **Beta** -- pre-release builds with new features that may have rough edges
 
+Starting with Replay Control 1.3.1, both channels stay on your current major version. You can keep receiving 1.x maintenance and security updates on either channel.
+
 Switch channels from the dropdown in the Updates section. The app immediately checks for available updates when you change channels.
 
 ## Automatic Checks
@@ -39,9 +41,9 @@ When a new version is available, the banner shows the version number, a **What's
 
 ### What's new
 
-The banner lists the release notes for **every version released since the one you're running**, newest first -- not just the latest -- so you can see everything an update brings before installing it. Each version is collapsible (the newest is expanded); a link to the full release on GitHub is available under each one if you want it.
+The banner lists the release notes for **newer releases in your current major version**, newest first -- not just the latest -- so you can see everything an update brings before installing it. Each version is collapsible (the newest is expanded); a link to the full release on GitHub is available under each one if you want it.
 
-On the **Stable** channel, beta (pre-release) versions are hidden by default; tick **Show beta releases** to read them too. They stay informational -- Update Now still installs the latest stable version. On the **Beta** channel, all versions are shown.
+On the **Stable** channel, beta (pre-release) versions are hidden by default; tick **Show beta releases** to read them too. They stay informational -- Update Now still installs the latest stable version. On the **Beta** channel, both stable and beta releases are shown.
 
 ## Install Process
 
