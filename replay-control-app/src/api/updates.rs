@@ -8,6 +8,11 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use replay_control_core::update::{
+    UPDATE_DIR, UPDATE_LOCK, UPDATE_SCRIPT, UpdateChannel, UpdateCheck,
+};
+use replay_control_core_server::http::shared_client;
+use replay_control_core_server::settings::{read_github_api_key, read_update_channel};
 use replay_control_core_server::update as update_io;
 
 use super::AppState;
@@ -33,14 +38,12 @@ pub(crate) async fn update_check_loop(state: AppState) {
     // Delay first check to let WiFi come up on Pi.
     tokio::time::sleep(update_initial_delay()).await;
 
-    let analytics = super::analytics::AnalyticsClient::new(
-        replay_control_core_server::http::shared_client().clone(),
-        super::analytics::ENDPOINT,
-    );
+    let analytics =
+        super::analytics::AnalyticsClient::new(shared_client().clone(), super::analytics::ENDPOINT);
 
     loop {
         if state.has_storage() {
-            match perform_update_check_background(&state).await {
+            match perform_update_check(&state).await {
                 Ok(_) => {}
                 Err(e) => tracing::debug!("Background update check failed: {e}"),
             }
@@ -76,19 +79,16 @@ fn update_interval() -> Duration {
     )
 }
 
-/// Background check variant: does NOT nuke before checking (preserves existing
-/// available.json on error). On success: nuke then write. On no-update: nuke.
-async fn perform_update_check_background(
+pub async fn perform_update_check(
     state: &AppState,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<UpdateCheck, Box<dyn std::error::Error + Send + Sync>> {
     let settings = state.settings.load();
-    let channel =
-        replay_control_core::update::UpdateChannel::from_str_value(settings.update_channel());
+    let channel = UpdateChannel::from_str_value(settings.update_channel());
     let skipped = settings.skipped_version().map(|s| s.to_string());
     let github_key = settings.github_api_key().map(|s| s.to_string());
     drop(settings);
 
-    match update_io::check_github_update(
+    let updates = update_io::check_github_update(
         crate::VERSION,
         &update_io::github_api_base_url(),
         REPO,
@@ -96,75 +96,37 @@ async fn perform_update_check_background(
         skipped.as_deref(),
         github_key.as_deref(),
     )
-    .await?
-    .installable
-    {
-        Some(available) => {
-            // Race guard: verify channel still matches before writing.
-            let current_channel =
-                replay_control_core_server::settings::read_update_channel(&state.settings);
-            if current_channel != channel {
-                tracing::debug!(
-                    "Update channel changed during check ({} -> {}), discarding result",
-                    channel.as_str(),
-                    current_channel.as_str()
-                );
-                return Ok(());
-            }
-            if !update_install_active(state) {
-                update_io::nuke_update_dir();
-            }
-            update_io::write_available_update(&available).ok();
-            let _ = state
-                .events_tx
-                .send(super::ConfigEvent::UpdateAvailable { update: available });
-        }
-        None => {
-            // No update found — nuke stale state.
-            if !update_install_active(state) {
-                update_io::nuke_update_dir();
-            }
-        }
+    .await?;
+    if read_update_channel(&state.settings) != channel || update_install_active(state) {
+        return Ok(state.updates.read().expect("updates lock").clone());
     }
-    Ok(())
+    update_io::nuke_update_dir();
+    if let Some(available) = &updates.installable {
+        update_io::write_available_update(available)?;
+    }
+    publish_updates(state, &updates);
+    Ok(updates)
 }
 
-/// Manual check: nukes first, checks, writes if found, broadcasts SSE.
-pub async fn perform_update_check(
-    state: &AppState,
-) -> Result<
-    Option<replay_control_core::update::AvailableUpdate>,
-    Box<dyn std::error::Error + Send + Sync>,
-> {
-    if !update_install_active(state) {
-        update_io::nuke_update_dir();
-    }
+fn publish_updates(state: &AppState, updates: &UpdateCheck) {
+    *state.updates.write().expect("updates lock") = updates.clone();
+    let _ = state.events_tx.send(super::ConfigEvent::UpdatesChecked {
+        updates: updates.clone(),
+    });
+}
 
-    let settings = state.settings.load();
-    let channel =
-        replay_control_core::update::UpdateChannel::from_str_value(settings.update_channel());
-    let skipped = settings.skipped_version().map(|s| s.to_string());
-    let github_key = settings.github_api_key().map(|s| s.to_string());
-
-    match update_io::check_github_update(
-        crate::VERSION,
-        &update_io::github_api_base_url(),
-        REPO,
-        &channel,
-        skipped.as_deref(),
-        github_key.as_deref(),
-    )
-    .await?
-    .installable
+pub fn skip_update(state: &AppState, version: &str) {
+    let mut updates = state.updates.read().expect("updates lock").clone();
+    if updates
+        .installable
+        .as_ref()
+        .is_some_and(|update| update.version == version)
     {
-        Some(available) => {
-            update_io::write_available_update(&available).ok();
-            let _ = state.events_tx.send(super::ConfigEvent::UpdateAvailable {
-                update: available.clone(),
-            });
-            Ok(Some(available))
+        updates.installable = None;
+        if !update_install_active(state) {
+            update_io::nuke_update_dir();
         }
-        None => Ok(None),
+        publish_updates(state, &updates);
     }
 }
 
@@ -333,7 +295,7 @@ exit 1
         binary_src = binary_path.display(),
         site_src = site_path.display(),
         catalog_src = catalog_src,
-        update_dir = replay_control_core::update::UPDATE_DIR,
+        update_dir = UPDATE_DIR,
     )
 }
 
@@ -454,9 +416,8 @@ async fn start_update_download(
     start_time: std::time::Instant,
 ) -> Result<UpdateExecution, Box<dyn std::error::Error + Send + Sync>> {
     use super::activity::UpdatePhase;
-    use replay_control_core::update::{UPDATE_DIR, UPDATE_LOCK, UPDATE_SCRIPT};
 
-    let github_key = replay_control_core_server::settings::read_github_api_key(&state.settings);
+    let github_key = read_github_api_key(&state.settings);
     let base_url = update_io::github_api_base_url();
     let update_dir = std::path::PathBuf::from(UPDATE_DIR);
 

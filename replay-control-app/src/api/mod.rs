@@ -109,11 +109,13 @@ use std::sync::atomic::AtomicU64;
 use replay_control_core::error::Result as CoreResult;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core::skins::{SkinId, theme_css};
+use replay_control_core::update::UpdateCheck;
 use replay_control_core_server::auth::{AuthStore, LoginRateLimiter};
 use replay_control_core_server::config::{ReplayConfig, replay_config_path};
 use replay_control_core_server::data_dir::DataDir;
 use replay_control_core_server::roms::{StorageProbe, probe_storage_ready};
 use replay_control_core_server::storage::{StorageKind, StorageLocation};
+use replay_control_core_server::update::read_available_update;
 
 pub use crate::types::{RomWatcherStatus, StorageStatus, storage_kind_label};
 
@@ -128,8 +130,8 @@ pub enum ConfigEvent {
     StorageChanged {
         storage_kind: String,
     },
-    UpdateAvailable {
-        update: replay_control_core::update::AvailableUpdate,
+    UpdatesChecked {
+        updates: UpdateCheck,
     },
     CorruptionChanged {
         library_corrupt: bool,
@@ -210,6 +212,7 @@ pub struct AppState {
     /// in both cases, and `activity` can't disambiguate — see the ~2s pre-Startup
     /// idle window). Never reset; a later rescan only touches per-system state.
     pub(crate) initial_populate_done: Arc<std::sync::atomic::AtomicBool>,
+    pub updates: Arc<std::sync::RwLock<UpdateCheck>>,
     /// Broadcast channel for config change notifications (skin, storage).
     pub events_tx: tokio::sync::broadcast::Sender<ConfigEvent>,
     /// RePlayOS API integration (client + status machine). `None` in
@@ -827,6 +830,10 @@ impl AppState {
             activity,
             initial_populate_done,
             events_tx,
+            updates: Arc::new(std::sync::RwLock::new(UpdateCheck {
+                installable: read_available_update(),
+                newer_major: None,
+            })),
             replay_api,
             activity_tx,
             now_playing: Arc::new(std::sync::RwLock::new(

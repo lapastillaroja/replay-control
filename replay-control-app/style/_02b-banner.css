@@ -300,3 +300,22 @@
     font-size: var(--font-size-compact-default);
     color: var(--text-secondary);
 }
+
+.major-upgrade {
+    margin-bottom: var(--stack-gap-lg);
+    padding: var(--surface-inset-wide);
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    text-align: left;
+}
+
+.major-upgrade p {
+    margin: 0 0 var(--stack-gap-md);
+    line-height: 1.5;
+}
+
+.major-upgrade a {
+    color: var(--accent);
+    font-weight: 600;
+}

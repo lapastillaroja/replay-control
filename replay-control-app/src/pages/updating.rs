@@ -3,8 +3,10 @@ use leptos::prelude::*;
 use crate::i18n::{Key, t, use_i18n};
 #[cfg(feature = "hydrate")]
 use {
-    crate::hooks::use_update_state, crate::i18n::Locale, crate::server_fns,
-    replay_control_core::update::UpdateState,
+    crate::hooks::use_update_state,
+    crate::i18n::Locale,
+    crate::server_fns,
+    replay_control_core::update::{UpdateCheck, UpdateState},
 };
 
 #[cfg(feature = "hydrate")]
@@ -71,7 +73,10 @@ pub fn UpdatingPage() -> impl IntoView {
                         i18n.locale.get_untracked(),
                     );
                 }
-                UpdateState::Available(ref available) => {
+                UpdateState::Checked(UpdateCheck {
+                    installable: Some(available),
+                    ..
+                }) => {
                     let tag = available.tag.clone();
                     let expected_version = available.version.clone();
                     set_pending_version(&expected_version);
@@ -114,7 +119,7 @@ pub fn UpdatingPage() -> impl IntoView {
                         }
                     });
                 }
-                UpdateState::None => {
+                UpdateState::Checked(_) => {
                     if let Some(version) = pending_version() {
                         phase.set(UpdatingPhase::Restarting);
                         start_countdown(countdown, phase, version, i18n.locale.get_untracked());

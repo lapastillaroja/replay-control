@@ -71,7 +71,7 @@ use replay_control_core::skins::SkinId;
 #[cfg(target_arch = "wasm32")]
 use replay_control_core::skins::theme_color;
 #[cfg(target_arch = "wasm32")]
-use replay_control_core::update::AvailableUpdate;
+use replay_control_core::update::UpdateCheck;
 use replay_control_core::{asset_health::AssetHealthIssue, update::UpdateState};
 use server_fns::{Activity, CorruptionStatus};
 use types::{NowPlayingState, RomWatcherStatus, StorageStatus};
@@ -141,7 +141,7 @@ pub fn App() -> impl IntoView {
     provide_i18n();
     provide_confirm_dialog();
 
-    let update_state = RwSignal::new(UpdateState::None);
+    let update_state = RwSignal::new(UpdateState::default());
     provide_context(update_state);
 
     // Push-based status signals fed by SSE listeners below.
@@ -424,7 +424,7 @@ fn apply_skin_payload(payload: &serde_json::Value) -> Option<SkinId> {
 /// - `init`: records current skin/storage state and corruption flags from server
 /// - `SkinChanged`: updates the `<style id="skin-theme">` element in-place
 /// - `StorageChanged`: reloads the page so all data is re-fetched
-/// - `UpdateAvailable`: sets the update-state signal
+/// - `UpdatesChecked`: sets the update-state signal
 /// - `CorruptionChanged`: writes to the `RwSignal<CorruptionStatus>` context
 #[component]
 fn SseEventsListener() -> impl IntoView {
@@ -499,6 +499,15 @@ fn SseEventsListener() -> impl IntoView {
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
 
+                    if matches!(event_type, "init" | "UpdatesChecked")
+                        && let Some(signal) = update_state_signal
+                        && let Some(value) = payload.get("updates")
+                        && let Ok(updates) = serde_json::from_value::<UpdateCheck>(value.clone())
+                        && !matches!(*signal.read_untracked(), UpdateState::Restarting { .. })
+                    {
+                        signal.set(UpdateState::Checked(updates));
+                    }
+
                     match event_type {
                         "init" => {
                             // Reapply the server's skin on reconnect. The server may have
@@ -509,17 +518,6 @@ fn SseEventsListener() -> impl IntoView {
                             if let Some(kind) = payload.get("storage_kind").and_then(|v| v.as_str())
                             {
                                 last_storage_kind.set(kind.to_string());
-                            }
-                            // Set available update from init payload.
-                            if let Some(signal) = update_state_signal
-                                && let Some(update_val) = payload.get("available_update")
-                                && let Ok(available) =
-                                    serde_json::from_value::<AvailableUpdate>(update_val.clone())
-                            {
-                                let current = signal.get_untracked();
-                                if !matches!(current, UpdateState::Restarting { .. }) {
-                                    signal.set(UpdateState::Available(available));
-                                }
                             }
                             if let Some(sig) = corruption_signal {
                                 sig.set(corruption_status_from_payload(&payload));
@@ -567,18 +565,6 @@ fn SseEventsListener() -> impl IntoView {
                                     }
                                 }
                                 last_storage_kind.set(new_kind.to_string());
-                            }
-                        }
-                        "UpdateAvailable" => {
-                            if let Some(signal) = update_state_signal
-                                && let Some(update_val) = payload.get("update")
-                                && let Ok(available) =
-                                    serde_json::from_value::<AvailableUpdate>(update_val.clone())
-                            {
-                                let current = signal.get_untracked();
-                                if !matches!(current, UpdateState::Restarting { .. }) {
-                                    signal.set(UpdateState::Available(available));
-                                }
                             }
                         }
                         "CorruptionChanged" => {

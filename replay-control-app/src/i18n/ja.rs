@@ -912,6 +912,14 @@ pub fn translate(key: Key) -> &'static str {
 
         // Updates
         Key::MoreSectionUpdates => "アップデート",
+        Key::UpgradeAvailable => "Replay Control {0} がリリースされました",
+        Key::UpgradeFeatures => {
+            "新機能を使うにはアップグレードが必要です。1.x のメンテナンスとセキュリティ更新は、一定期間のみ継続します。"
+        }
+        Key::UpgradeReplayOs => {
+            "RePlayOS のメニューで Replay Control をアンインストールしてから、もう一度インストールしてください。設定とライブラリのデータは保持されます。"
+        }
+        Key::UpgradeGuide => "アップグレード方法",
         Key::UpdateAvailable => "バージョン {0} が利用可能です",
         Key::UpdateViewRelease => "GitHubで見る",
         Key::UpdateWhatsNew => "新着情報",

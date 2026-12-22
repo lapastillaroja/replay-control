@@ -52,17 +52,32 @@ pub struct UpdateCheck {
     pub newer_major: Option<String>,
 }
 
-/// Client-side update lifecycle state.
-/// Single source of truth for all update UI — provided as app-level context.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum UpdateState {
-    /// No update available.
-    #[default]
-    None,
-    /// A newer version was found.
-    Available(AvailableUpdate),
-    /// Update installed, service is restarting.
+    Checked(UpdateCheck),
     Restarting { expected_version: String },
+}
+
+impl Default for UpdateState {
+    fn default() -> Self {
+        Self::Checked(UpdateCheck::default())
+    }
+}
+
+impl UpdateState {
+    pub fn installable(&self) -> Option<&AvailableUpdate> {
+        match self {
+            Self::Checked(check) => check.installable.as_ref(),
+            Self::Restarting { .. } => None,
+        }
+    }
+
+    pub fn newer_major(&self) -> Option<&str> {
+        match self {
+            Self::Checked(check) => check.newer_major.as_deref(),
+            Self::Restarting { .. } => None,
+        }
+    }
 }
 
 /// Compare two semver version strings.
@@ -212,7 +227,7 @@ mod tests {
 
     #[test]
     fn update_state_default_is_none() {
-        assert_eq!(UpdateState::default(), UpdateState::None);
+        assert!(UpdateState::default().installable().is_none());
     }
 
     #[test]
@@ -252,16 +267,19 @@ mod tests {
     #[test]
     fn update_state_serialization_roundtrip() {
         let states = vec![
-            UpdateState::None,
-            UpdateState::Available(AvailableUpdate {
-                version: "0.3.0".to_string(),
-                tag: "v0.3.0".to_string(),
-                prerelease: false,
-                release_notes_url: String::new(),
-                published_at: String::new(),
-                binary_size: 10000,
-                site_size: 4000,
-                catalog_size: 8000,
+            UpdateState::default(),
+            UpdateState::Checked(UpdateCheck {
+                newer_major: Some("2.0.0".into()),
+                installable: Some(AvailableUpdate {
+                    version: "0.3.0".to_string(),
+                    tag: "v0.3.0".to_string(),
+                    prerelease: false,
+                    release_notes_url: String::new(),
+                    published_at: String::new(),
+                    binary_size: 10000,
+                    site_size: 4000,
+                    catalog_size: 8000,
+                }),
             }),
             UpdateState::Restarting {
                 expected_version: "0.3.0".to_string(),

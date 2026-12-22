@@ -28,7 +28,6 @@ mod ssr {
         ensure_self_signed_certificate, install_default_crypto_provider,
         regenerate_self_signed_certificate,
     };
-    use replay_control_core_server::update::read_available_update;
     use serde::Serialize;
     use std::net::SocketAddr;
     use tower_http::compression::CompressionLayer;
@@ -493,7 +492,6 @@ mod ssr {
         };
         let storage_status = state.storage_status();
         let rom_watcher_status = state.rom_watcher_status();
-        let available_update = read_available_update();
         let version = replay_control_app::VERSION;
         let (library_corrupt, user_data_corrupt, user_data_backup_exists) =
             state.corruption_status();
@@ -511,7 +509,7 @@ mod ssr {
             "storage_kind": storage_kind,
             "storage_status": storage_status,
             "rom_watcher_status": rom_watcher_status,
-            "available_update": available_update,
+            "updates": &*state.updates.read().expect("updates lock"),
             "version": version,
             "library_corrupt": library_corrupt,
             "user_data_corrupt": user_data_corrupt,

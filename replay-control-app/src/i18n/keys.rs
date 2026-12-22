@@ -776,6 +776,10 @@ pub enum Key {
     // Updates
     MoreSectionUpdates,
     UpdateAvailable,
+    UpgradeAvailable,
+    UpgradeFeatures,
+    UpgradeReplayOs,
+    UpgradeGuide,
     UpdateViewRelease,
     UpdateWhatsNew,
     UpdateShowBetas,

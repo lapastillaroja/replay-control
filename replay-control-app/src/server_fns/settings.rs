@@ -12,9 +12,9 @@ use replay_control_core::replay_api::{
 use replay_control_core::skins::SkinId;
 #[cfg(feature = "ssr")]
 use replay_control_core::skins::{SKINS, SkinDefinition, definition, theme_css};
-use replay_control_core::update::UpdateChangelog;
 #[cfg(feature = "ssr")]
 use replay_control_core::update::{ChangelogEntry, UpdateChannel};
+use replay_control_core::update::{UpdateChangelog, UpdateCheck};
 #[cfg(feature = "ssr")]
 use replay_control_core_server::auth::{PasswordSubject, verify_os_password};
 #[cfg(feature = "ssr")]
@@ -1135,10 +1135,8 @@ pub async fn save_analytics_preference(enabled: bool) -> Result<(), ServerFnErro
 }
 
 /// Trigger an immediate update check against GitHub API.
-/// Nukes the update dir first, checks, writes available.json if found.
 #[server(prefix = "/sfn")]
-pub async fn check_for_updates()
--> Result<Option<replay_control_core::update::AvailableUpdate>, ServerFnError> {
+pub async fn check_for_updates() -> Result<UpdateCheck, ServerFnError> {
     let state = super::app_state()?;
     crate::api::updates::perform_update_check(&state)
         .await
@@ -1179,7 +1177,9 @@ pub async fn save_update_channel(channel: String) -> Result<(), ServerFnError> {
 pub async fn skip_version(version: String) -> Result<(), ServerFnError> {
     let state = super::app_state()?;
     replay_control_core_server::settings::write_skipped_version(&state.settings, &version)
-        .map_err(|e| ServerFnError::new(e.to_string()))
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    crate::api::updates::skip_update(&state, &version);
+    Ok(())
 }
 
 #[cfg(feature = "ssr")]

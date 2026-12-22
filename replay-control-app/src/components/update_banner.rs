@@ -1,8 +1,6 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use replay_control_core::update::UpdateState;
-
 use crate::hooks::use_update_state;
 use crate::i18n::{Key, t, use_i18n};
 
@@ -16,9 +14,12 @@ pub fn UpdateAvailableBanner() -> impl IntoView {
     let i18n = use_i18n();
     let update_state = use_update_state();
 
-    let version = move || match update_state.get() {
-        UpdateState::Available(available) => Some(available.version),
-        _ => None,
+    let version = move || {
+        let state = update_state.read();
+        state
+            .installable()
+            .map(|update| update.version.clone())
+            .or_else(|| state.newer_major().map(str::to_owned))
     };
 
     view! {
