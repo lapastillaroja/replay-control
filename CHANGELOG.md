@@ -4,7 +4,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
-## [Unreleased]
+## [1.3.1]
 
 > Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
 
