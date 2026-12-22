@@ -4,6 +4,22 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
+## [Unreleased]
+
+> Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
+
+### Changed
+
+- **Update Now** stays on the 1.x release line. Both Stable and Beta find compatible updates and show their release notes even when newer major versions are available.
+- Refreshed the RetroAchievements game lists, Shmups Wiki index and Wikidata series catalog. (#184, #185, #186)
+- Updated application and website dependencies while keeping Leptos 0.7.
+
+### Fixed
+
+- On RePlayOS 2.1 and newer, running-game controls follow the active CRT or LCD display even in Automatic mode. When a game inherits settings from its immediate folder, adjustments start from those values and the System view explains when folder settings take priority.
+
+---
+
 ## [1.3.0]
 
 > Welcome to Replay Control 1.3.0: more systems, deeper game controls, and full RePlayOS 2.x support.
