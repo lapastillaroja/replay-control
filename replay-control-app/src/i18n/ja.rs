@@ -904,6 +904,7 @@ pub fn translate(key: Key) -> &'static str {
             "ランダムなインストールID（あなたやデバイスに紐付けられません）"
         }
         Key::AnalyticsFieldVersion => "アプリのバージョン",
+        Key::AnalyticsFieldReplayOsVersion => "RePlayOS のバージョン（取得できる場合）",
         Key::AnalyticsFieldArch => "CPUアーキテクチャ",
         Key::AnalyticsFieldChannel => "アップデートチャンネル",
         Key::AnalyticsNotCollected => {

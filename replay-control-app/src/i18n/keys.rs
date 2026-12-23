@@ -769,6 +769,7 @@ pub enum Key {
     AnalyticsWhatSent,
     AnalyticsFieldInstallId,
     AnalyticsFieldVersion,
+    AnalyticsFieldReplayOsVersion,
     AnalyticsFieldArch,
     AnalyticsFieldChannel,
     AnalyticsNotCollected,

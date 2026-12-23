@@ -918,6 +918,7 @@ pub fn translate(key: Key) -> &'static str {
             "ID de instalación aleatorio (no vinculado a ti ni a tu dispositivo)"
         }
         Key::AnalyticsFieldVersion => "Versión de la aplicación",
+        Key::AnalyticsFieldReplayOsVersion => "Versión de RePlayOS (si está disponible)",
         Key::AnalyticsFieldArch => "Arquitectura de CPU",
         Key::AnalyticsFieldChannel => "Canal de actualización",
         Key::AnalyticsNotCollected => {

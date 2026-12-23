@@ -174,7 +174,7 @@ All outbound HTTP requests use a shared `reqwest` client (`replay-control-core-s
 
 ## Analytics Infrastructure
 
-Optional anonymous usage analytics. When the user opts in via Settings, the app collects anonymous usage data (feature usage, library stats) to help improve the product. No personal information or game library contents are transmitted.
+When anonymous statistics are enabled, the update loop sends an install event for each new Replay Control version and a heartbeat on subsequent daily checks. Both include a random installation ID, app version, CPU architecture and update channel. The optional `replayos_version` field contains only the numeric release from the cached Net Control status, including a known unsupported release. Standalone installations and devices without a readable version omit it. Analytics never probes the device or sends status errors, build labels or library contents.
 
 ## Cross-Compilation
 

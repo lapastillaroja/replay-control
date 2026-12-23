@@ -1015,6 +1015,7 @@ fn AnalyticsInline(current: bool) -> impl IntoView {
                 <ul class="analytics-fields">
                     <li>{move || t(i18n.locale.get(), Key::AnalyticsFieldInstallId)}</li>
                     <li>{move || t(i18n.locale.get(), Key::AnalyticsFieldVersion)}</li>
+                    <li>{move || t(i18n.locale.get(), Key::AnalyticsFieldReplayOsVersion)}</li>
                     <li>{move || t(i18n.locale.get(), Key::AnalyticsFieldArch)}</li>
                     <li>{move || t(i18n.locale.get(), Key::AnalyticsFieldChannel)}</li>
                 </ul>

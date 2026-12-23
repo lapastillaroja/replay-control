@@ -50,7 +50,7 @@ pub(crate) async fn update_check_loop(state: AppState) {
 
             // Analytics ping — independent from update check, same 24h cadence.
             if let Some((ping, is_install)) =
-                super::analytics::build_analytics_ping(&state.settings)
+                super::analytics::build_analytics_ping(&state.settings, state.replay_api.as_deref())
             {
                 let success = analytics.send(&ping).await;
                 if is_install && success {

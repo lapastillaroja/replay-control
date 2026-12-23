@@ -900,6 +900,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::AnalyticsWhatSent => "What data is sent?",
         Key::AnalyticsFieldInstallId => "Random install ID (not tied to you or your device)",
         Key::AnalyticsFieldVersion => "App version",
+        Key::AnalyticsFieldReplayOsVersion => "RePlayOS version (when available)",
         Key::AnalyticsFieldArch => "CPU architecture",
         Key::AnalyticsFieldChannel => "Update channel",
         Key::AnalyticsNotCollected => {

@@ -138,7 +138,7 @@ Choose between **Stable** (default) and **Beta** release channels. See [Auto-Upd
 
 ## Analytics
 
-Optional anonymous usage analytics. Opt in or out from the Settings page. When enabled, the app collects anonymous usage data to help improve the product. No personal information or game library contents are transmitted.
+You can turn **Anonymous usage statistics** on or off in Settings. The daily report includes a random installation ID, Replay Control version, CPU architecture, update channel and the RePlayOS version when available. Standalone installations omit the RePlayOS version. Your games and library contents stay on your device.
 
 ## System Info
 
