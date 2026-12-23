@@ -22,7 +22,9 @@ pub fn HomePage() -> impl IntoView {
     let confirm_dialog = use_confirm_dialog();
     let info = Resource::new_blocking(|| (), |_| server_fns::get_info());
     let recents = Resource::new(|| (), |_| server_fns::get_recents());
-    let recents_signal: RwSignal<Vec<RecentWithArt>> = RwSignal::new(Vec::new());
+    let removed = RwSignal::new(Vec::<String>::new());
+    let visible =
+        move |entry: &&RecentWithArt| !removed.read().contains(&entry.entry.marker_filename);
     let systems = Resource::new_blocking(|| (), |_| server_fns::get_systems());
     // Freeze the recommendations snapshot client-side so browser Back resumes the
     // same set (see `client_cache` for the deliberate no-invalidation tradeoff:
@@ -45,25 +47,13 @@ pub fn HomePage() -> impl IntoView {
                 // mid-run (wasm "closure invoked recursively or after being
                 // dropped"). Running it after this returns avoids that.
                 leptos::task::spawn_local(async move {
-                    let idx = recents_signal
-                        .read_untracked()
-                        .iter()
-                        .position(|e| e.entry.marker_filename == marker_filename);
-                    let Some(idx) = idx else { return };
-                    let removed = recents_signal.read_untracked().get(idx).cloned();
-                    let Some(removed) = removed else { return };
-                    recents_signal.update(|v| {
-                        v.remove(idx);
-                    });
+                    removed.update(|markers| markers.push(marker_filename.clone()));
                     if server_fns::delete_recent(marker_filename.clone())
                         .await
                         .is_err()
                     {
-                        recents_signal.update(|v| {
-                            if !v.iter().any(|e| e.entry.marker_filename == marker_filename) {
-                                v.insert(idx.min(v.len()), removed);
-                            }
-                        });
+                        removed
+                            .try_update(|markers| markers.retain(|name| name != &marker_filename));
                     }
                 });
             }),
@@ -87,9 +77,8 @@ pub fn HomePage() -> impl IntoView {
                     {move || Suspend::new(async move {
                         let locale = i18n.locale.get();
                         let entries = recents.await?;
-                        recents_signal.set(entries);
                         Ok::<_, ServerFnError>(move || {
-                            if let Some(last) = recents_signal.read().first().cloned() {
+                            if let Some(last) = entries.iter().find(visible).cloned() {
                                 let name = last.entry.game.display_name.clone().unwrap_or_else(|| last.entry.game.rom_filename.clone());
                                 let sys = last.entry.game.system_display.clone();
                                 let sys_folder = last.entry.game.system.clone();
@@ -122,22 +111,8 @@ pub fn HomePage() -> impl IntoView {
                     {move || Suspend::new(async move {
                         let locale = i18n.locale.get();
                         let entries = recents.await?;
-                        // Populate the shared signal from this block's own await
-                        // rather than relying on the Last Played block above to
-                        // have set it first. The two Suspense blocks resolve in
-                        // an order that isn't guaranteed to match between SSR and
-                        // hydrate; if this reactive closure read an empty signal
-                        // it would render the empty-state <p> where SSR rendered
-                        // the scroll row, a structure mismatch that panics tachys
-                        // during hydration (intermittently). The signal still
-                        // drives the row so per-item deletes update it live.
-                        if recents_signal.read_untracked().is_empty() && !entries.is_empty() {
-                            recents_signal.set(entries);
-                        }
                         Ok::<_, ServerFnError>(move || {
-                            let entries = recents_signal.read();
-                            let items: Vec<_> = entries.iter().skip(1).take(crate::MAX_PICKS).cloned().collect();
-                            drop(entries);
+                            let items: Vec<_> = entries.iter().filter(visible).skip(1).take(crate::MAX_PICKS).cloned().collect();
                             if items.is_empty() {
                                 view! { <p class="empty-state">{t(locale, Key::HomeNoRecent)}</p> }.into_any()
                             } else {
