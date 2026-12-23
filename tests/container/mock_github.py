@@ -31,18 +31,12 @@ def _read_cargo_version() -> str:
 
 
 def _derive_mock_versions(version: str) -> tuple[str, str]:
-    """Derive stable and beta mock versions that are always newer than the app.
-
-    Stable = minor + 1 (e.g., 0.1.0 → 0.2.0)
-    Beta   = minor + 2 prerelease (e.g., 0.1.0 → 0.3.0-beta.1)
-    """
-    parts = version.split(".")
-    major, minor = int(parts[0]), int(parts[1])
-    return f"{major}.{minor + 1}.0", f"{major}.{minor + 2}.0-beta.1"
+    """Exercise updates across a major boundary on both channels."""
+    major = int(version.split(".")[0]) + 1
+    return f"{major}.0.0", f"{major}.1.0-beta.1"
 
 
 MOCK_STABLE_VERSION, MOCK_BETA_VERSION = _derive_mock_versions(_read_cargo_version())
-MOCK_MAJOR_VERSION = f"{int(MOCK_STABLE_VERSION.split('.')[0]) + 1}.0.0"
 # Keep MOCK_VERSION as alias for beta (backward compat with tests)
 MOCK_VERSION = MOCK_BETA_VERSION
 
@@ -179,7 +173,6 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
         path_no_query = self.path.split("?")[0]
         if path_no_query == f"/repos/{REPO}/releases":
             self._json_response([
-                release_json(f"v{MOCK_MAJOR_VERSION}", port),
                 release_json(MOCK_BETA_VERSION, port, prerelease=True),
                 release_json(MOCK_STABLE_VERSION, port, prerelease=False),
             ])

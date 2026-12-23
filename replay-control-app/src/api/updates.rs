@@ -481,7 +481,7 @@ async fn start_update_download(
     };
 
     // Use actual sizes from available.json for progress reporting.
-    let stored_update = update_io::read_available_update();
+    let stored_update = update_io::read_available_update(&state.settings);
     let binary_size = stored_update.as_ref().map(|u| u.binary_size).unwrap_or(0);
     let site_size = stored_update.as_ref().map(|u| u.site_size).unwrap_or(0);
     // Catalog may be absent on releases < v0.4.0-beta.3 — assets.catalog_url

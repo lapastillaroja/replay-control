@@ -16,10 +16,7 @@ pub fn UpdateAvailableBanner() -> impl IntoView {
 
     let version = move || {
         let state = update_state.read();
-        state
-            .installable()
-            .map(|update| update.version.clone())
-            .or_else(|| state.newer_major().map(str::to_owned))
+        state.installable().map(|update| update.version.clone())
     };
 
     view! {

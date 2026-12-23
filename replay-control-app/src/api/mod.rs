@@ -765,6 +765,7 @@ impl AppState {
 
         // Load all user preferences from settings.cfg once at startup.
         let prefs = replay_control_core_server::settings::UserPreferences::load(&settings);
+        let installable = read_available_update(&settings);
 
         // RePlayOS API integration: device-only by construction. The stored
         // Net Control code (if onboarding happened) seeds the client; the
@@ -830,10 +831,7 @@ impl AppState {
             activity,
             initial_populate_done,
             events_tx,
-            updates: Arc::new(std::sync::RwLock::new(UpdateCheck {
-                installable: read_available_update(),
-                newer_major: None,
-            })),
+            updates: Arc::new(std::sync::RwLock::new(UpdateCheck { installable })),
             replay_api,
             activity_tx,
             now_playing: Arc::new(std::sync::RwLock::new(

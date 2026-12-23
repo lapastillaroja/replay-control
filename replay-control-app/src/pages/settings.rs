@@ -617,7 +617,7 @@ fn UpdatesSection() -> impl IntoView {
                     {move || Suspend::new(async move {
                         match system_values.await {
                             Ok(values) => view! {
-                                <UpdatesSectionContent admin_unlocked=values.admin_unlocked on_replayos=values.on_replayos update_state />
+                                <UpdatesSectionContent admin_unlocked=values.admin_unlocked update_state />
                             }
                                 .into_any(),
                             Err(err) => view! { <p class="error">{err.to_string()}</p> }.into_any(),
@@ -631,7 +631,6 @@ fn UpdatesSection() -> impl IntoView {
 
 #[component]
 fn UpdatesSectionContent(
-    on_replayos: bool,
     admin_unlocked: bool,
     update_state: RwSignal<UpdateState>,
 ) -> impl IntoView {
@@ -713,10 +712,6 @@ fn UpdatesSectionContent(
             }
         }}
 
-        <Show when=move || update_state.read().newer_major().is_some()>
-            <MajorUpgradeNotice on_replayos update_state />
-        </Show>
-
         // Current version
         <div class="update-version">{version_text}</div>
 
@@ -727,42 +722,6 @@ fn UpdatesSectionContent(
                 view! { <p class="form-hint">{move || t(i18n.locale.get(), Key::SettingsAdminOnlyDisabled)}</p> }.into_any()
             }
         }}
-    }
-}
-
-#[component]
-fn MajorUpgradeNotice(on_replayos: bool, update_state: RwSignal<UpdateState>) -> impl IntoView {
-    let i18n = use_i18n();
-    let show_migration_steps = move || {
-        env!("CARGO_PKG_VERSION_MAJOR") == "1"
-            && update_state
-                .read()
-                .newer_major()
-                .is_some_and(|v| v.starts_with("2."))
-    };
-    let title = move || {
-        let state = update_state.read();
-        tf(
-            i18n.locale.get(),
-            Key::UpgradeAvailable,
-            &[state.newer_major().unwrap_or_default()],
-        )
-    };
-
-    view! {
-        <div class="major-upgrade" role="status">
-            <div class="update-banner-title">{title}</div>
-            <Show when=show_migration_steps>
-                <p>{move || t(i18n.locale.get(), Key::UpgradeFeatures)}</p>
-                <Show when=move || on_replayos>
-                    <p>{move || t(i18n.locale.get(), Key::UpgradeReplayOs)}</p>
-                </Show>
-            </Show>
-            <a href="https://replaycontrol.com/" target="_blank" rel="noopener noreferrer">
-                {move || t(i18n.locale.get(), Key::UpgradeGuide)}
-                <span aria-hidden="true">" ↗"</span>
-            </a>
-        </div>
     }
 }
 
@@ -792,7 +751,7 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
         leptos::task::spawn_local(async move {
             match server_fns::check_for_updates().await {
                 Ok(updates) => {
-                    up_to_date.set(updates.installable.is_none() && updates.newer_major.is_none());
+                    up_to_date.set(updates.installable.is_none());
                     update_state.set(UpdateState::Checked(updates));
                 }
                 Err(e) => {
@@ -858,7 +817,7 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
             </button>
         </div>
 
-        <Show when=move || up_to_date.get() && update_state.read().newer_major().is_none() && update_state.read().installable().is_none()>
+        <Show when=move || up_to_date.get() && update_state.read().installable().is_none()>
             <div class="status-msg status-ok">{move || t(i18n.locale.get(), Key::UpdateUpToDate)}</div>
         </Show>
         {move || check_error.get().map(|msg| view! {

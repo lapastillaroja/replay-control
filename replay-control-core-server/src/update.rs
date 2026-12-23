@@ -14,10 +14,11 @@ use tokio_stream::StreamExt;
 
 pub use replay_control_core::update::{
     AvailableUpdate, ChangelogEntry, UPDATE_DIR, UPDATE_LOCK, UPDATE_SCRIPT, UpdateChannel,
-    UpdateCheck, UpdateState, can_install_update, is_newer, maintenance_update, validate_version,
+    UpdateCheck, UpdateState, can_install_update, is_newer, newer_version, validate_version,
 };
 
 use crate::http::shared_client;
+use crate::settings::SettingsStore;
 
 /// Classification of a release asset by filename.
 /// Order of checks matters: `replay-control-app` and `replay-catalog` are
@@ -78,11 +79,23 @@ fn nuke_paths(dir: &Path, script: &Path) {
 }
 
 /// Read `available.json` from the update temp directory.
-pub fn read_available_update() -> Option<AvailableUpdate> {
-    read_available_in(Path::new(UPDATE_DIR)).filter(|update| {
-        maintenance_update(env!("CARGO_PKG_VERSION"), &update.version).is_some()
-            && update.tag.strip_prefix('v').unwrap_or(&update.tag) == update.version
-    })
+pub fn read_available_update(store: &SettingsStore) -> Option<AvailableUpdate> {
+    let update = read_available_in(Path::new(UPDATE_DIR))?;
+    let settings = store.load();
+    let channel = UpdateChannel::from_str_value(settings.update_channel());
+    cached_update(update, channel, settings.skipped_version())
+}
+
+fn cached_update(
+    update: AvailableUpdate,
+    channel: UpdateChannel,
+    skipped: Option<&str>,
+) -> Option<AvailableUpdate> {
+    let version = newer_version(env!("CARGO_PKG_VERSION"), &update.version)?;
+    (channel.accepts(&version, update.prerelease)
+        && skipped != Some(update.version.as_str())
+        && update.tag.strip_prefix('v').unwrap_or(&update.tag) == update.version)
+        .then_some(update)
 }
 
 fn read_available_in(dir: &Path) -> Option<AvailableUpdate> {
@@ -178,7 +191,6 @@ pub fn parse_release(json: &serde_json::Value) -> Option<AvailableUpdate> {
     })
 }
 
-// GitHub's latest release may belong to a newer major on either channel.
 async fn recent_releases(
     base_url: &str,
     repo: &str,
@@ -286,7 +298,7 @@ fn parse_changelog_entry(
 ) -> Option<ChangelogEntry> {
     let tag = json.get("tag_name")?.as_str()?;
     let version = tag.strip_prefix('v').unwrap_or(tag);
-    maintenance_update(current_version, version)?;
+    newer_version(current_version, version)?;
 
     // Skip GitHub draft releases: project policy publishes releases as draft
     // until artifacts are attached, so a draft has nothing to offer the user.
@@ -361,21 +373,13 @@ pub async fn check_github_update(
 ) -> Result<UpdateCheck, Box<dyn std::error::Error + Send + Sync>> {
     let current = Version::parse(current_version)?;
     let releases = recent_releases(base_url, repo, github_api_key).await?;
-    let mut newer_major = None;
     let mut best = None;
     for release in releases.iter().filter_map(parse_release) {
         let version = Version::parse(&release.version)?;
         if version <= current {
             continue;
         }
-        let stable = !release.prerelease && version.pre.is_empty();
-        if version.major > current.major {
-            if stable {
-                newer_major = newer_major.max(Some(version));
-            }
-            continue;
-        }
-        if (stable || *channel == UpdateChannel::Beta)
+        if channel.accepts(&version, release.prerelease)
             && best
                 .as_ref()
                 .is_none_or(|(previous, _)| version > *previous)
@@ -387,7 +391,6 @@ pub async fn check_github_update(
         installable: best
             .map(|(_, release)| release)
             .filter(|release| skipped_version != Some(release.version.as_str())),
-        newer_major: newer_major.map(|version| version.to_string()),
     })
 }
 
@@ -600,6 +603,22 @@ DEF456 *replay-catalog.tar.gz
             binary_size: 10_000_000,
             site_size: 4_000_000,
             catalog_size: 8_000_000,
+        }
+    }
+
+    #[test]
+    fn cached_offer_respects_channel_and_skip_after_restart() {
+        let current = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+        let next = format!("{}.0.0", current.major + 1);
+        let stable = sample_update(&next);
+        assert!(cached_update(stable.clone(), UpdateChannel::Stable, None).is_some());
+        assert!(cached_update(stable.clone(), UpdateChannel::Beta, Some(&next)).is_none());
+
+        let mut flagged = stable;
+        flagged.prerelease = true;
+        for beta in [flagged, sample_update(&format!("{next}-beta.1"))] {
+            assert!(cached_update(beta.clone(), UpdateChannel::Stable, None).is_none());
+            assert!(cached_update(beta, UpdateChannel::Beta, None).is_some());
         }
     }
 
@@ -907,7 +926,7 @@ DEF456 *replay-catalog.tar.gz
     // ── check_github_update ─────────────────────────────────────────
 
     #[tokio::test]
-    async fn maintenance_updates_survive_new_major_releases() {
+    async fn highest_version_wins_across_major_releases_on_each_channel() {
         let gh = mock_github(serde_json::json!([
             make_release_json("v2.0.0", false),
             make_release_json("v2.1.0-beta.1", true),
@@ -918,24 +937,23 @@ DEF456 *replay-catalog.tar.gz
         .await;
         let url = gh.server.url();
         for (channel, expected) in [
-            (UpdateChannel::Stable, "1.3.2"),
-            (UpdateChannel::Beta, "1.3.3-beta.1"),
+            (UpdateChannel::Stable, "2.0.0"),
+            (UpdateChannel::Beta, "2.1.0-beta.1"),
         ] {
             let update = check_github_update("1.3.1", &url, REPO, &channel, None, None)
                 .await
                 .unwrap();
-            assert_eq!(update.newer_major.as_deref(), Some("2.0.0"));
             assert_eq!(update.installable.unwrap().version, expected);
         }
         let notes = fetch_changelog("1.3.1", &url, REPO, None).await.unwrap();
         assert_eq!(
             notes.iter().map(|n| n.version.as_str()).collect::<Vec<_>>(),
-            ["1.3.3-beta.1", "1.3.2"]
+            ["2.1.0-beta.1", "2.0.0", "1.3.3-beta.1", "1.3.2"]
         );
     }
 
     #[tokio::test]
-    async fn next_major_beta_is_neither_announced_nor_installable() {
+    async fn stable_channel_does_not_offer_next_major_beta() {
         let gh = mock_github(serde_json::json!([make_release_json(
             "v2.0.0-beta.1",
             true
@@ -945,14 +963,13 @@ DEF456 *replay-catalog.tar.gz
             "1.3.1",
             &gh.server.url(),
             REPO,
-            &UpdateChannel::Beta,
+            &UpdateChannel::Stable,
             None,
             None,
         )
         .await
         .unwrap();
         assert!(result.installable.is_none());
-        assert!(result.newer_major.is_none());
     }
 
     #[tokio::test]

@@ -48,8 +48,6 @@ pub struct UpdateChangelog {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCheck {
     pub installable: Option<AvailableUpdate>,
-    /// Informational only. Major upgrades require a separate migration.
-    pub newer_major: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,36 +69,23 @@ impl UpdateState {
             Self::Restarting { .. } => None,
         }
     }
-
-    pub fn newer_major(&self) -> Option<&str> {
-        match self {
-            Self::Checked(check) => check.newer_major.as_deref(),
-            Self::Restarting { .. } => None,
-        }
-    }
 }
 
 /// Compare two semver version strings.
 /// Returns true if `candidate` is strictly newer than `current`.
 pub fn is_newer(current: &str, candidate: &str) -> bool {
-    let current = Version::parse(current).ok();
-    let candidate = Version::parse(candidate).ok();
-    match (current, candidate) {
-        (Some(c), Some(v)) => v > c,
-        _ => false,
-    }
+    newer_version(current, candidate).is_some()
 }
 
-/// Major upgrades require a separate migration, including their prereleases.
 pub fn can_install_update(current: &str, tag: &str) -> bool {
     let candidate = tag.strip_prefix('v').unwrap_or(tag);
-    current == candidate || maintenance_update(current, candidate).is_some()
+    current == candidate || is_newer(current, candidate)
 }
 
-pub fn maintenance_update(current: &str, candidate: &str) -> Option<Version> {
+pub fn newer_version(current: &str, candidate: &str) -> Option<Version> {
     let from = Version::parse(current).ok()?;
     let to = Version::parse(candidate).ok()?;
-    (from.major == to.major && to > from).then_some(to)
+    (to > from).then_some(to)
 }
 
 /// Validate that a version/tag string is safe for shell interpolation.
@@ -120,6 +105,10 @@ pub enum UpdateChannel {
 }
 
 impl UpdateChannel {
+    pub fn accepts(self, version: &Version, prerelease: bool) -> bool {
+        self == Self::Beta || (!prerelease && version.pre.is_empty())
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Stable => "stable",
@@ -147,11 +136,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maintenance_series_includes_reinstalls_but_excludes_next_major_betas() {
+    fn install_accepts_newer_releases_and_reinstalls_but_rejects_downgrades() {
         assert!(can_install_update("1.3.1", "v1.3.1"));
         assert!(can_install_update("1.3.1", "1.4.0-beta.1"));
-        assert!(!can_install_update("1.3.1", "v2.0.0-beta.1"));
-        assert!(!can_install_update("1.3.1", "2.0.0"));
+        assert!(can_install_update("1.3.1", "v2.0.0-beta.1"));
+        assert!(can_install_update("1.3.1", "2.0.0"));
+        assert!(!can_install_update("1.3.1", "v1.3.0"));
         assert!(!can_install_update("1.3.1", "vv1.4.0"));
     }
 
@@ -269,7 +259,6 @@ mod tests {
         let states = vec![
             UpdateState::default(),
             UpdateState::Checked(UpdateCheck {
-                newer_major: Some("2.0.0".into()),
                 installable: Some(AvailableUpdate {
                     version: "0.3.0".to_string(),
                     tag: "v0.3.0".to_string(),

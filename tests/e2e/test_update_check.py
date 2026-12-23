@@ -20,26 +20,9 @@ from conftest import (
     wait_for_banner,
     wait_for_banner_text,
 )
-from mock_github import MOCK_MAJOR_VERSION
 
 
 class TestUpdateBanner:
-
-    def test_major_upgrade_is_informational(self, clean_pi, page):
-        goto_settings(page)
-        click_check(page)
-        banner = wait_for_banner(page)
-        notice = page.locator(".major-upgrade")
-        expect(notice).to_contain_text(MOCK_MAJOR_VERSION)
-        if MOCK_MAJOR_VERSION == "2.0.0":
-            expect(notice).to_contain_text("Upgrade to get new features.")
-            expect(notice).to_contain_text("for a limited time.")
-        else:
-            expect(notice).not_to_contain_text("updates for 1.x")
-        expect(notice.locator("a")).to_have_attribute("href", "https://replaycontrol.com/")
-        expect(notice.locator("button")).to_have_count(0)
-        expect(banner).not_to_contain_text(MOCK_MAJOR_VERSION)
-        expect(banner.locator('a[href="/updating"]')).to_be_visible()
 
     def test_banner_appears_after_check(self, clean_pi, page):
         goto_settings(page)
@@ -80,9 +63,7 @@ class TestSkipVersion:
         page.locator(".update-skip-link").click()
         confirm_in_app_dialog(page, "Skip this version")
         expect(banner).not_to_be_visible(timeout=5000)
-        expect(page.locator(".major-upgrade")).to_contain_text(MOCK_MAJOR_VERSION)
         goto_settings(page)
-        expect(page.locator(".major-upgrade")).to_contain_text(MOCK_MAJOR_VERSION)
         expect(banner).not_to_be_visible()
 
 
@@ -104,8 +85,7 @@ class TestChannelSwitch:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
         page.locator(SEL_CHANNEL_SELECT).last.select_option("beta")
 
@@ -127,8 +107,7 @@ class TestCheckButton:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        banner = wait_for_banner_text(page, MOCK_STABLE_VERSION)
         # Betas are hidden behind a toggle on the stable channel, not absent
         # from the DOM — the toggle's own label ("Show beta releases") always
         # contains the word "beta", so assert the beta *version* is what's
@@ -149,15 +128,17 @@ class TestVersionDisplay:
 
 class TestStableUpdate:
 
-    def test_stable_banner_shows_version(self, clean_pi, page):
-        set_channel("stable")
+    def test_restart_on_stable_discards_cached_beta(self, clean_pi, page):
         goto_settings(page)
         click_check(page)
+        wait_for_banner_text(page, MOCK_BETA_VERSION)
 
-        banner = wait_for_banner(page)
-        text = banner.text_content()
-        assert MOCK_STABLE_VERSION in text
-        assert MOCK_BETA_VERSION not in text
+        set_channel("stable")
+        goto_settings(page)
+        title = page.locator(f"{SEL_BANNER} .update-banner-title")
+        expect(title.filter(has_text=MOCK_BETA_VERSION)).to_have_count(0)
+        click_check(page)
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
 
 class TestChannelDropdown:
