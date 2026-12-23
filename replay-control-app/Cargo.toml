@@ -35,7 +35,7 @@ replay-control-core-server = { path = "../replay-control-core-server", default-f
 # SSR-only
 # axum and leptos_axum are part of the exact-pinned Leptos set above.
 axum = { version = "=0.8.9", features = ["multipart"], optional = true }
-axum-server = { version = "0.8.0", features = ["tls-rustls"], optional = true }
+axum-server = { version = "0.9.2", features = ["tls-rustls"], optional = true }
 leptos_axum = { version = "=0.8.10", optional = true }
 tower-http = { version = "0.7.1", features = ["fs", "cors", "compression-gzip", "set-header", "limit"], optional = true }
 tower = { version = "0.5.3", optional = true }

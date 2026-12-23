@@ -1,6 +1,6 @@
 // replay-control-core-server — native (linux) server-side implementation.
 //
-// Holds everything that touches rusqlite, deadpool-sqlite, tokio, reqwest,
+// Holds everything that touches rusqlite, deadpool, tokio, reqwest,
 // std::fs, std::process, or quick-xml. Pure types + wire contracts live in
 // `replay-control-core` and are either re-exported at each module level here
 // or referenced directly via `replay_control_core::*`.

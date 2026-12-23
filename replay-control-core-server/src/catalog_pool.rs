@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use deadpool::Runtime;
 use deadpool::managed::{self, Metrics, Pool, PoolConfig, RecycleResult};
-use deadpool_sqlite::Runtime;
 use deadpool_sync::SyncWrapper;
 use replay_control_core::library::resource_kind;
 

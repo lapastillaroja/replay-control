@@ -1,4 +1,4 @@
-//! Async SQLite connection pool built on deadpool-sqlite.
+//! Async SQLite connection pool built on deadpool.
 //!
 //! Two pools per DB (read N, write 1), filesystem-aware journal-mode
 //! selection (WAL on POSIX, DELETE on exFAT/NFS), corruption flag, internal
@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
+use deadpool::Runtime;
 use deadpool::managed::{self, Metrics, RecycleError};
 use deadpool_sync::SyncWrapper;
 use thiserror::Error;
@@ -64,7 +65,7 @@ async fn create_managed_connection(
     read_cache_kib: i64,
     write_cache_kib: i64,
 ) -> Result<SyncWrapper<rusqlite::Connection>, rusqlite::Error> {
-    SyncWrapper::new(deadpool_sqlite::Runtime::Tokio1, move || {
+    SyncWrapper::new(Runtime::Tokio1, move || {
         let conn = sqlite::open_connection(&db_path, &label).map_err(|e| {
             rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(1), Some(e.to_string()))
         })?;
@@ -371,7 +372,7 @@ fn build_pool(
     let pool = managed::Pool::builder(mgr)
         .max_size(max_size)
         .wait_timeout(Some(std::time::Duration::from_secs(10)))
-        .runtime(deadpool_sqlite::Runtime::Tokio1)
+        .runtime(Runtime::Tokio1)
         .build()
         .map_err(|e| format!("{label}: failed to build pool: {e}"))?;
     Ok(pool)

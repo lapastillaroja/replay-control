@@ -25,6 +25,7 @@ pub use release_dates::{
     region_pref_to_db_region,
 };
 
+use rusqlite::types::Assign;
 use std::path::Path;
 
 use rusqlite::Connection;
@@ -77,8 +78,8 @@ pub use replay_control_core::DatePrecision;
 pub(crate) struct DpSql(pub DatePrecision);
 
 impl rusqlite::ToSql for DpSql {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
-        Ok(self.0.as_str().into())
+    fn to_sql(&self, output: Assign) -> rusqlite::Result<()> {
+        self.0.as_str().to_sql(output)
     }
 }
 

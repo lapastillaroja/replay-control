@@ -19,7 +19,7 @@ Each `DbPool` contains two internal deadpool pools, sized per-pool at constructi
 
 ## Custom SqliteManager
 
-Instead of deadpool-sqlite's default `Connection::open()`, the custom manager uses `sqlite::open_connection()` which handles WAL/nolock/PRAGMA configuration based on filesystem capabilities.
+The custom deadpool manager uses `sqlite::open_connection()` which handles WAL/nolock/PRAGMA configuration based on filesystem capabilities.
 
 ### Connection creation
 
