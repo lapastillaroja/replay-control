@@ -1,5 +1,6 @@
 pub mod asset_health;
 pub mod auth;
+pub mod collection;
 pub mod error;
 pub mod insiders;
 pub mod languages;

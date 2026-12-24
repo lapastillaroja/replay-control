@@ -5,6 +5,8 @@ third-party inputs live under `upstream/` and are gitignored; curated and
 monthly-refreshed snapshots under `community/`, `wikidata/`,
 `retroachievements/`, and `shmups-wiki/` are tracked.
 
+The server also embeds the tracked Wikipedia snapshot directly. To refresh it, review the topic mappings in `data/wikipedia/topics.tsv` and run `python3 scripts/download-wikipedia.py` from the repo root. Review the diff for unexpected redirects before accepting it. Matching translations use the English article’s Wikidata ID. See [notices](../NOTICES.md#wikipedia) for attribution.
+
 ## First-time setup
 
 After cloning the repo, run the download scripts before building:

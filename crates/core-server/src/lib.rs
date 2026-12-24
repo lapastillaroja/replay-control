@@ -7,6 +7,7 @@
 
 pub mod auth;
 pub mod catalog_pool;
+pub mod collection;
 pub mod data_dir;
 pub mod db_pool;
 pub mod external_metadata;

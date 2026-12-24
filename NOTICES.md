@@ -22,6 +22,10 @@ Game series relationships.
 Source: [Wikidata](https://www.wikidata.org/)
 License: CC0 (public domain)
 
+### Wikipedia
+
+The offline excerpts in [summaries.json](data/wikipedia/summaries.json) are by Wikipedia contributors and licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each entry lists the article URL and revision for attribution. Excerpts are shortened and whitespace is normalised. Spanish and Japanese entries linking to English articles are translations of those excerpts. The license applies to the excerpts.
+
 ### Shmups Wiki
 Page-title index used to deep-link the game-detail page to the canonical strategy article. Wiki prose is not embedded.
 Source: [shmups.wiki](https://shmups.wiki/library/)
