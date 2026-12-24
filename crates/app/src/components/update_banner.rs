@@ -27,7 +27,7 @@ pub fn UpdateAvailableBanner(#[prop(optional)] global: bool) -> impl IntoView {
 
     view! {
         <Show when=move || version().is_some() fallback=|| ()>
-            <A href=if modern { "/settings?section=settings-updates" } else { "/settings#settings-updates" } attr:class="update-notice-banner">
+            <A href="/settings#settings-updates" attr:class="update-notice-banner">
                 <span class="update-notice-banner-text">
                     {move || {
                         t(i18n.locale.get(), Key::UpdateAvailable)

@@ -150,8 +150,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::WifiConfigured => "Configured network",
         Key::ShowValue => "Show value",
         Key::HideValue => "Hide value",
-        Key::SettingsFocus => "Focus",
-        Key::SettingsOverview => "Overview",
         Key::SettingsFind => "Find a setting",
         Key::SettingsChannel => "Update channel",
         Key::SettingsSectionAppearance => "Appearance",

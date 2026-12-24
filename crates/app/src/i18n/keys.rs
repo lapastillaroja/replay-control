@@ -136,8 +136,6 @@ pub enum Key {
     WifiConfigured,
     ShowValue,
     HideValue,
-    SettingsFocus,
-    SettingsOverview,
     SettingsFind,
     SettingsChannel,
     SettingsSectionAppearance,

@@ -69,19 +69,8 @@ def test_shared_routes(page, interface):
 
 def test_preview_sections_and_recovery(page, browser):
     choose_preview(page)
-    expect(page.locator(".settings-section")).to_have_count(1)
-    for link in page.locator(".settings-sidebar-item").all():
-        target = link.get_attribute("href").split("=")[-1]
-        link.click()
-        expect(page.locator(f"#{target}")).to_be_visible(timeout=15000)
-        expect(page.locator('.settings-sidebar-item[aria-current="page"]')).to_have_count(1)
-        expect(link).to_have_attribute("aria-current", "page")
-        expect(page.locator(".settings-section")).to_have_count(1)
-
+    expect(page.locator(".settings-section")).to_have_count(8)
     page.set_viewport_size({"width": 375, "height": 750})
-    page.locator(".settings-directory-link").click()
-    expect(page.locator(".settings-sidebar")).to_be_visible()
-    page.locator(".settings-sidebar-item").first.click()
     expect(page.locator(".interface-picker")).to_be_visible()
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     switch(page, "classic")
@@ -165,8 +154,7 @@ def test_modern_home_controls(page):
 def test_modern_settings_overview_and_search(page):
     choose_preview(page)
     goto_hydrated(page, "/settings", timeout=60000)
-    views = page.locator(".settings-views a")
-    expect(views.last).to_have_attribute("aria-current", "page")
+    expect(page.locator(".settings-views")).to_have_count(0)
     expect(page.locator('#settings-library-games a[href="/settings/github"]')).to_have_count(1)
     expect(page.locator("#settings-access .analytics-section")).to_have_count(1)
     expect(page.locator("#settings-replayos .menu-item")).to_have_count(2)
@@ -186,12 +174,10 @@ def test_modern_settings_overview_and_search(page):
     expect(page.locator(".settings-section")).to_have_count(1)
     search.fill("no-such-setting")
     expect(page.locator(".settings-overview [role=status]")).to_be_visible()
-    views.first.click()
-    expect(search).to_have_value("")
-    expect(page.locator(".settings-sidebar")).to_be_visible()
     page.locator(".modern-insiders").click()
-    expect(page.locator("#settings-insiders")).to_be_visible()
-    expect(page.locator(".settings-section")).to_have_count(1)
+    expect(search).to_have_value("")
+    expect(page.locator("#settings-insiders")).to_be_in_viewport()
+    expect(page.locator(".settings-section")).to_have_count(8)
 
 
 def test_modern_update_shortcut(page):
@@ -225,7 +211,7 @@ def test_modern_update_shortcut(page):
     expect(page.locator(".settings-shortcuts")).to_contain_text("9.9.9")
     notice.click()
     expect(page.locator("#settings-updates .update-banner")).to_be_visible()
-    expect(notice).to_have_count(0)
+    expect(page.locator("#settings-updates")).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("interface", ["classic", "modern"])

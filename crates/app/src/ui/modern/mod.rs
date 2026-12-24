@@ -17,7 +17,7 @@ pub fn Layout(children: Children) -> impl IntoView {
                     <span class="app-logo" aria-label="Replay Control"></span>
                 </A>
                 <MainNav illustrated=true />
-                <A href="/settings?section=settings-insiders" attr:class="modern-insiders">
+                <A href="/settings#settings-insiders" attr:class="modern-insiders">
                     <span aria-hidden="true">"✦"</span>
                     {move || t(i18n.locale.get(), Key::RcInsiders)}
                 </A>

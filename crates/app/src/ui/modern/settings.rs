@@ -3,6 +3,7 @@ use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_query_map};
 
 use crate::components::update_banner::UpdateAvailableBanner;
+use crate::hooks::use_focus_scroll;
 use crate::i18n::{Key, Locale, t, use_i18n};
 use crate::pages::settings::SettingsAccess;
 use crate::pages::settings::{
@@ -129,7 +130,7 @@ fn SettingsShortcuts() -> impl IntoView {
 }
 
 #[component]
-fn Overview(term: Memo<String>) -> impl IntoView {
+fn Overview(term: Memo<String>, target: Memo<String>) -> impl IntoView {
     let i18n = use_i18n();
     let visible = Memo::new(move |_| {
         let locale = i18n.locale.get();
@@ -140,9 +141,13 @@ fn Overview(term: Memo<String>) -> impl IntoView {
         .into_iter()
         .enumerate()
         .map(|(index, (id, _))| {
+            let card = NodeRef::<leptos::html::Div>::new();
+            use_focus_scroll(card, move || {
+                target.read().as_str() == id && term.read().is_empty()
+            });
             view! {
                 <Show when=move || visible.read()[index]>
-                    <div class="settings-content">{panel(id)}</div>
+                    <div node_ref=card class="settings-content">{panel(id)}</div>
                 </Show>
             }
         })
@@ -160,64 +165,32 @@ fn Overview(term: Memo<String>) -> impl IntoView {
 #[component]
 pub fn Settings() -> impl IntoView {
     let i18n = use_i18n();
-    let query = use_query_map();
-    let hash = use_location().hash;
-    let fragment = RwSignal::new(String::new());
-    Effect::new(move |_| fragment.set(hash.get()));
-    let selected = Memo::new(move |_| {
-        let section = query
-            .read()
-            .get("section")
-            .unwrap_or_else(|| fragment.read().trim_start_matches('#').to_owned());
-        SECTIONS
-            .iter()
-            .find(|(id, _)| *id == section)
-            .map(|(id, _)| *id)
-    });
     let search = RwSignal::new(String::new());
     let term = Memo::new(move |_| normalized(&search.read()));
-    let overview = Memo::new(move |_| {
-        selected.get().is_none() && query.read().get("view").as_deref() != Some("focus")
-    });
-    let show_cards = move || overview.get() || !term.read().is_empty();
-    let reset = move |_| search.set(String::new());
-    let focus = move || selected.get().unwrap_or(SECTION_APPEARANCE);
     let placeholder = move || t(i18n.locale.get(), Key::SettingsFind);
+    let query = use_query_map();
+    let hash = use_location().hash;
+    let target = Memo::new(move |_| {
+        hash.read()
+            .strip_prefix('#')
+            .map(str::to_owned)
+            .or_else(|| query.read().get("section"))
+            .unwrap_or_default()
+    });
+    Effect::new(move || {
+        target.track();
+        search.set(String::new());
+    });
     view! {
-        <div class="page settings-page modern-settings" class:editing=move || selected.get().is_some() && !show_cards()>
+        <div class="page settings-page modern-settings">
             <div class="settings-heading">
                 <h2 class="page-title">{move || t(i18n.locale.get(), Key::SettingsTitle)}</h2>
-                <A href="/settings?view=focus" attr:class="settings-directory-link">
-                    "← " {move || t(i18n.locale.get(), Key::SettingsTitle)}
-                </A>
                 <input type="search" class="form-input settings-find" placeholder=placeholder aria-label=placeholder bind:value=search />
-                <div class="settings-views">
-                    <a href="/settings?view=focus" on:click=reset aria-current=move || (!show_cards()).then_some("page")>
-                        {move || t(i18n.locale.get(), Key::SettingsFocus)}
-                    </a>
-                    <a href="/settings?view=overview" on:click=reset aria-current=move || show_cards().then_some("page")>
-                        {move || t(i18n.locale.get(), Key::SettingsOverview)}
-                    </a>
-                </div>
             </div>
-            <Show when=move || overview.get() && term.read().is_empty()>
+            <Show when=move || term.read().is_empty()>
                 <SettingsShortcuts />
             </Show>
-            <Show when=show_cards fallback=move || view! {
-                <div class="settings-layout">
-                    <nav class="settings-sidebar">
-                        {SECTIONS.into_iter().map(|(id,label)| view! {
-                            <a href=format!("/settings?section={id}") class="settings-sidebar-item"
-                                aria-current=move || (focus()==id).then_some("page")>
-                                {move || t(i18n.locale.get(), if id == SECTION_ACCESS { Key::SettingsPrivacy } else { label })}
-                            </a>
-                        }).collect_view()}
-                    </nav>
-                    <div class="settings-content">{move || panel(focus())}</div>
-                </div>
-            }>
-                <Overview term />
-            </Show>
+            <Overview term target />
         </div>
     }
 }

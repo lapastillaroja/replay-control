@@ -148,8 +148,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::WifiConfigured => "設定済みのネットワーク",
         Key::ShowValue => "値を表示",
         Key::HideValue => "値を隠す",
-        Key::SettingsFocus => "項目別",
-        Key::SettingsOverview => "一覧",
         Key::SettingsFind => "設定を検索",
         Key::SettingsChannel => "更新チャンネル",
         Key::SettingsSectionAppearance => "外観",
