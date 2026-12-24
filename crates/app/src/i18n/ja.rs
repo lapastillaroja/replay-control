@@ -110,6 +110,8 @@ pub fn translate(key: Key) -> &'static str {
         }
 
         // Settings page
+        Key::ShowValue => "値を表示",
+        Key::HideValue => "値を隠す",
         Key::SettingsTitle => "設定",
         Key::SettingsSectionAppearance => "外観",
         Key::SettingsSectionLibraryGames => "ライブラリとゲーム",

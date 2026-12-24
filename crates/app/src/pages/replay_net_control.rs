@@ -6,6 +6,7 @@
 //! TV, type the code it shows). The status card is driven live by the
 //! SSE-fed `RwSignal<ReplayApiStatus>` context.
 
+use crate::components::visibility_toggle::VisibilityToggle;
 use crate::hooks::use_replay_capabilities;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -811,13 +812,7 @@ fn InsiderForm(
                             maxlength="512"
                             placeholder=move || t(i18n.locale.get(), Key::SettingsPasswordEnter)
                         />
-                        <button
-                            type="button"
-                            class="toggle-password"
-                            on:click=move |_| show_insider_token.update(|shown| *shown = !*shown)
-                        >
-                            {move || if show_insider_token.get() { "\u{1F648}" } else { "\u{1F441}" }}
-                        </button>
+                        <VisibilityToggle visible=show_insider_token />
                     </div>
                     <p class="form-hint">
                         {move || {

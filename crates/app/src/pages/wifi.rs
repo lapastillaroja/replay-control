@@ -1,4 +1,5 @@
 use crate::components::status_message::StatusMessage;
+use crate::components::visibility_toggle::VisibilityToggle;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use server_fn::ServerFnError;
@@ -76,37 +77,31 @@ fn WifiForm(config: server_fns::WifiConfig) -> impl IntoView {
     view! {
         <div class="settings-form">
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::WifiSsid)}</label>
+                <label for="wifi-ssid" class="form-label">{move || t(i18n.locale.get(), Key::WifiSsid)}</label>
                 <input type="text"
-                    class="form-input"
+                    id="wifi-ssid" class="form-input"
                     bind:value=ssid
-                    placeholder="Network name"
+                    autocomplete="off" spellcheck="false"
                 />
             </div>
 
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::WifiPassword)}</label>
+                <label for="wifi-password" class="form-label">{move || t(i18n.locale.get(), Key::WifiPassword)}</label>
                 <div class="input-with-toggle">
                     <input
                         type=move || if show_password.get() { "text" } else { "password" }
-                        class="form-input"
+                        id="wifi-password" autocomplete="new-password" class="form-input"
                         bind:value=password
                         placeholder=move || t(i18n.locale.get(), Key::SettingsPasswordEnter)
                     />
-                    <button
-                        type="button"
-                        class="toggle-password"
-                        on:click=move |_| show_password.update(|v| *v = !*v)
-                    >
-                        {move || if show_password.get() { "\u{1F648}" } else { "\u{1F441}" }}
-                    </button>
+                    <VisibilityToggle visible=show_password />
                 </div>
             </div>
 
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::WifiCountry)}</label>
+                <label for="wifi-country" class="form-label">{move || t(i18n.locale.get(), Key::WifiCountry)}</label>
                 <input type="text"
-                    class="form-input"
+                    id="wifi-country" class="form-input"
                     bind:value=country
                     placeholder="US, GB, ES, DE..."
                     maxlength=2
@@ -114,9 +109,9 @@ fn WifiForm(config: server_fns::WifiConfig) -> impl IntoView {
             </div>
 
             <div class="form-field form-field-check">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::WifiHidden)}</label>
+                <label for="wifi-hidden" class="form-label">{move || t(i18n.locale.get(), Key::WifiHidden)}</label>
                 <input type="checkbox"
-                    class="form-checkbox"
+                    id="wifi-hidden" class="form-checkbox"
                     bind:checked=hidden
                 />
             </div>

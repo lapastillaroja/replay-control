@@ -73,26 +73,26 @@ fn NfsForm(config: server_fns::NfsConfig) -> impl IntoView {
     view! {
         <div class="settings-form">
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::NfsServer)}</label>
+                <label for="nfs-server" class="form-label">{move || t(i18n.locale.get(), Key::NfsServer)}</label>
                 <input type="text"
-                    class="form-input"
+                    id="nfs-server" class="form-input"
                     bind:value=server
                     placeholder="192.168.1.100 or hostname"
                 />
             </div>
 
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::NfsShare)}</label>
+                <label for="nfs-share" class="form-label">{move || t(i18n.locale.get(), Key::NfsShare)}</label>
                 <input type="text"
-                    class="form-input"
+                    id="nfs-share" class="form-input"
                     bind:value=share
                     placeholder="/export/share"
                 />
             </div>
 
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::NfsVersion)}</label>
-                <select class="form-input" bind:value=version>
+                <label for="nfs-version" class="form-label">{move || t(i18n.locale.get(), Key::NfsVersion)}</label>
+                <select id="nfs-version" class="form-input" bind:value=version>
                     <option value="4">"NFSv4"</option>
                     <option value="3">"NFSv3"</option>
                 </select>

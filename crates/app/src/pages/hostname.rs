@@ -72,9 +72,9 @@ fn HostnameForm(current: String) -> impl IntoView {
     view! {
         <div class="settings-form">
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::HostnameLabel)}</label>
+                <label for="device-hostname" class="form-label">{move || t(i18n.locale.get(), Key::HostnameLabel)}</label>
                 <input type="text"
-                    class="form-input"
+                    id="device-hostname" class="form-input"
                     bind:value=hostname
                     placeholder="replay"
                     maxlength=63

@@ -60,9 +60,9 @@ fn ApiKeyForm(current: String) -> impl IntoView {
     view! {
         <div class="settings-form">
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::GithubLabel)}</label>
+                <label for="github-key" class="form-label">{move || t(i18n.locale.get(), Key::GithubLabel)}</label>
                 <input type="password"
-                    class="form-input"
+                    id="github-key" class="form-input"
                     bind:value=key
                     placeholder="ghp_..."
                     autocomplete="off"

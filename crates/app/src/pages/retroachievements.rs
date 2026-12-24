@@ -1,4 +1,5 @@
 use crate::components::status_message::StatusMessage;
+use crate::components::visibility_toggle::VisibilityToggle;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use server_fn::ServerFnError;
@@ -105,32 +106,26 @@ fn RetroAchievementsForm(config: server_fns::RetroAchievementsConfig) -> impl In
     view! {
         <div class="settings-form">
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::RetroAchievementsUsername)}</label>
+                <label for="retroachievements-username" class="form-label">{move || t(i18n.locale.get(), Key::RetroAchievementsUsername)}</label>
                 <input
                     type="text"
-                    class="form-input"
+                    id="retroachievements-username" class="form-input"
                     bind:value=username
                     autocomplete="username"
                 />
             </div>
 
             <div class="form-field">
-                <label class="form-label">{move || t(i18n.locale.get(), Key::RetroAchievementsPassword)}</label>
+                <label for="retroachievements-password" class="form-label">{move || t(i18n.locale.get(), Key::RetroAchievementsPassword)}</label>
                 <div class="input-with-toggle">
                     <input
                         type=move || if show_password.get() { "text" } else { "password" }
-                        class="form-input"
+                        id="retroachievements-password" class="form-input"
                         bind:value=password
                         autocomplete="current-password"
                         placeholder=move || t(i18n.locale.get(), Key::SettingsPasswordEnter)
                     />
-                    <button
-                        type="button"
-                        class="toggle-password"
-                        on:click=move |_| show_password.update(|v| *v = !*v)
-                    >
-                        {move || if show_password.get() { "\u{1F648}" } else { "\u{1F441}" }}
-                    </button>
+                    <VisibilityToggle visible=show_password />
                 </div>
                 <p class="form-hint">
                     {move || {

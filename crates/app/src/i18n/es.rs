@@ -110,6 +110,8 @@ pub fn translate(key: Key) -> &'static str {
         }
 
         // Settings page
+        Key::ShowValue => "Mostrar valor",
+        Key::HideValue => "Ocultar valor",
         Key::SettingsTitle => "Ajustes",
         Key::SettingsSectionAppearance => "Apariencia",
         Key::SettingsSectionLibraryGames => "Biblioteca y juegos",

@@ -102,6 +102,8 @@ pub enum Key {
     GithubHint,
 
     // Settings page
+    ShowValue,
+    HideValue,
     SettingsTitle,
     SettingsSectionAppearance,
     SettingsSectionLibraryGames,
