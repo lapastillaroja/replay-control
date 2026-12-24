@@ -56,4 +56,4 @@ Results include games from any selected system that match all the other filters.
 
 ## Saved searches
 
-RC Insiders can select **Save search**, keep the suggested name or type a new one. Saved searches appear on Home as Discover links. They stay in the current browser. Edit or remove them under **Settings → Library & Games → Saved searches**.
+RC Insiders can select **Save search**, keep the suggested name or type a new one. Saved searches appear on Home as Discover links. Open Search with no filters or search text to see the five newest links. Select **Manage searches** to see the full list. They stay in the current browser. Edit or remove them under **Settings → Library & Games → Saved searches**.

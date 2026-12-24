@@ -9,7 +9,7 @@ use server_fn::ServerFnError;
 use crate::components::filter_chips::FilterState;
 use crate::components::game_list_item::GameListItem;
 use crate::components::genre_dropdown::GenreDropdown;
-use crate::components::saved_searches::{SaveSearch, Scope, SearchParams};
+use crate::components::saved_searches::{SaveSearch, SavedLinks, Scope, SearchParams};
 use crate::components::search_controls::{RandomGameButton, SearchControls};
 use crate::hooks::use_debounced;
 use crate::hooks::use_infinite_scroll;
@@ -95,6 +95,9 @@ pub fn SearchPage() -> impl IntoView {
     // Debounce the search input (400ms).
     let debounced_query = use_debounced(search_input, 400);
 
+    let load = Callback::new(move |params: SearchParams| {
+        params.apply(filters, scope, search_input, debounced_query);
+    });
     let current = Memo::new(move |_| SearchParams::read(search_input.get(), filters, scope.get()));
     let submitted =
         Memo::new(move |_| SearchParams::read(debounced_query.get(), filters, scope.get()));
@@ -183,7 +186,7 @@ pub fn SearchPage() -> impl IntoView {
         <Suspense>
             {move || Suspend::new(async move {
                 let genre_list = genres_resource.await?;
-                Ok::<_, server_fn::ServerFnError>(if genre_list.is_empty() {
+                Ok::<_, ServerFnError>(if genre_list.is_empty() {
                     None
                 } else {
                     Some(view! { <GenreDropdown genre=filters.genre genre_list /> })
@@ -206,12 +209,13 @@ pub fn SearchPage() -> impl IntoView {
                 />
 
                 <SearchScope scope />
-                <SaveSearch current editing query=search_input filters scope />
+                <SaveSearch current editing load />
             </div>
 
             // Empty state panel: recent searches + random game.
             <Show when=show_empty_panel>
                 <div class="search-empty-panel">
+                    <SavedLinks load />
                     <RecentSearches
                         searches=recent_searches
                         on_click=on_recent_click
@@ -227,7 +231,7 @@ pub fn SearchPage() -> impl IntoView {
                     let locale = i18n.locale.get();
                     let query = debounced_query.get();
                     let dev = developer_results.await?;
-                    Ok::<_, server_fn::ServerFnError>(dev.map(|data| {
+                    Ok::<_, ServerFnError>(dev.map(|data| {
                         let more=data.other_developers.into_iter().map(|dev|(dev.name.clone(),dev.game_count,SearchMatch::Developer(dev.name))).collect::<Vec<_>>();
                         view! { <MatchPreview title=Key::SearchGamesBy others=Key::SearchOtherDevelopers
                             name=data.developer_name.clone() filter=SearchMatch::Developer(data.developer_name)
@@ -243,7 +247,7 @@ pub fn SearchPage() -> impl IntoView {
                     let locale = i18n.locale.get();
                     let query = debounced_query.get();
                     let board = board_results.await?;
-                    Ok::<_, server_fn::ServerFnError>(board.map(|data| {
+                    Ok::<_, ServerFnError>(board.map(|data| {
                         let more=data.other_boards.into_iter().map(|board|(board.display_name,board.game_count,SearchMatch::Board(board.tag))).collect::<Vec<_>>();
                         view! { <MatchPreview title=Key::SearchGamesOn others=Key::SearchOtherBoards
                             name=data.board_display_name filter=SearchMatch::Board(data.board_tag)
@@ -260,7 +264,7 @@ pub fn SearchPage() -> impl IntoView {
                     let locale = i18n.locale.get();
                     let data = results.await?;
                     let params = submitted.get_untracked();
-                    Ok::<_, server_fn::ServerFnError>(view! {
+                    Ok::<_, ServerFnError>(view! {
                         <SearchResults data locale params scope />
                     })
                 })}

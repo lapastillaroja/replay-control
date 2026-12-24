@@ -898,6 +898,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchGamesOn => "基板のゲーム",
         Key::SearchRandomGame => "おまかせゲーム",
         Key::ShowFeaturedSaves => "最後に遊んだゲームと最新のお気に入りのセーブスロットを表示",
+        Key::ManageSearches => "検索を管理",
         Key::SavedSearches => "保存した検索",
         Key::SaveSearch => "検索を保存",
         Key::SearchName => "検索名",

@@ -88,6 +88,29 @@ impl SearchParams {
         }
     }
 
+    pub fn apply(
+        self,
+        filters: FilterState,
+        scope: RwSignal<Scope>,
+        query: RwSignal<String>,
+        debounced: RwSignal<String>,
+    ) {
+        scope.set(self.scope);
+        query.set(self.query.clone());
+        debounced.set(self.query);
+        filters.hide_hacks.set(self.hide_hacks);
+        filters.hide_translations.set(self.hide_translations);
+        filters.hide_betas.set(self.hide_betas);
+        filters.hide_clones.set(self.hide_clones);
+        filters.multiplayer_only.set(self.multiplayer_only);
+        filters.coop_only.set(self.coop_only);
+        filters.has_achievements.set(self.has_achievements);
+        filters.genre.set(self.genre);
+        filters.min_rating.set(self.min_rating);
+        filters.min_year.set(self.min_year);
+        filters.max_year.set(self.max_year);
+    }
+
     pub fn searchable(&self) -> bool {
         self.scope.active()
             || !self.query.trim().is_empty()
@@ -279,26 +302,44 @@ impl SavedSearches {
 }
 
 #[component]
-pub(crate) fn SavedLinks() -> impl IntoView {
+pub(crate) fn SavedLinks(#[prop(optional)] load: Option<Callback<SearchParams>>) -> impl IntoView {
     let saved = expect_context::<SavedSearches>();
     let i18n = use_i18n();
     let links = move || {
         saved
             .items
-            .get()
-            .into_iter()
+            .read()
+            .iter()
+            .rev()
+            .take(if load.is_some() { 5 } else { usize::MAX })
             .map(|entry| {
                 let href = entry.params.href();
-                view! {
-                    <A href=href attr:class="discover-link">{entry.name}</A>
-                }
+                let name = entry.name.clone();
+                let params = entry.params.clone();
+                let open = move |event: leptos::ev::MouseEvent| {
+                    if let Some(load) = load
+                        && !event.ctrl_key()
+                        && !event.meta_key()
+                        && !event.shift_key()
+                        && !event.alt_key()
+                    {
+                        event.prevent_default();
+                        load.run(params.clone());
+                    }
+                };
+                view! { <a href=href class="discover-link" on:click=open>{name}</a> }
             })
             .collect_view()
     };
     view! {
         <Show when=move || saved.visible()>
             <section class="section saved-searches">
-                <h2 class="section-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h2>
+                <div class="section-header">
+                    <h2 class="section-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h2>
+                    {load.map(move |_| view! {
+                        <A href="/settings/searches" attr:class="section-link">{move || t(i18n.locale.get(),Key::ManageSearches)}</A>
+                    })}
+                </div>
                 <div class="discover-links">{links}</div>
             </section>
         </Show>
@@ -309,9 +350,7 @@ pub(crate) fn SavedLinks() -> impl IntoView {
 pub(crate) fn SaveSearch(
     current: Memo<SearchParams>,
     editing: bool,
-    scope: RwSignal<Scope>,
-    query: RwSignal<String>,
-    filters: FilterState,
+    load: Callback<SearchParams>,
 ) -> impl IntoView {
     let saved = expect_context::<SavedSearches>();
     let i18n = use_i18n();
@@ -375,23 +414,9 @@ pub(crate) fn SaveSearch(
         }
     };
     let reset = move |_| {
-        query.set(String::new());
-        scope.set(Scope::default());
-        for flag in [
-            filters.hide_hacks,
-            filters.hide_translations,
-            filters.hide_betas,
-            filters.hide_clones,
-            filters.multiplayer_only,
-            filters.coop_only,
-            filters.has_achievements,
-        ] {
-            flag.set(false);
-        }
-        filters.genre.set(String::new());
-        filters.min_rating.set(None);
-        filters.min_year.set(None);
-        filters.max_year.set(None);
+        open.set(false);
+        original.set(None);
+        load.run(SearchParams::default());
     };
     let cancel = move |_| {
         open.set(false);
@@ -428,24 +453,49 @@ pub(crate) fn SaveSearch(
 pub(crate) fn SavedSearchSettings() -> impl IntoView {
     let saved = expect_context::<SavedSearches>();
     let i18n = use_i18n();
+    view! {
+        <Show when=move || saved.visible()>
+            <div class="menu-list">
+                <A href="/settings/searches" attr:class="menu-item">
+                    <span class="menu-label">{move || t(i18n.locale.get(),Key::SavedSearches)}</span>
+                    <span>{move || saved.items.read().len()}</span>
+                    <span class="menu-chevron">"›"</span>
+                </A>
+            </div>
+        </Show>
+    }
+}
+
+#[component]
+pub(crate) fn SavedSearchPage() -> impl IntoView {
+    let saved = expect_context::<SavedSearches>();
+    let i18n = use_i18n();
     let deleting = RwSignal::new(None::<SearchParams>);
     let rows = move || {
         saved
             .items
             .get()
             .into_iter()
+            .rev()
             .map(|item| saved_row(item, saved, deleting))
             .collect_view()
     };
     view! {
-        <Show when=move || saved.visible()>
+        <div class="page settings-page">
+            <div class="rom-header">
+                <A href="/settings#settings-library-games" attr:class="back-btn">{move || t(i18n.locale.get(),Key::GamesBack)}</A>
+                <h2 class="page-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h2>
+            </div>
+            <Show when=move || saved.visible() fallback=move || view! {
+                <A href="/search" attr:class="section-link">{move || t(i18n.locale.get(),Key::NavSearch)}</A>
+            }>
             <section class="saved-search-settings">
-                <h4 class="settings-setting-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h4>
                 <p class="form-hint">{move || t(i18n.locale.get(),Key::SearchLocalHint)}</p>
                 {rows}
                 <Show when=move || saved.error.get()><span role="alert">{move || t(i18n.locale.get(),Key::SearchStorageError)}</span></Show>
             </section>
-        </Show>
+            </Show>
+        </div>
     }
 }
 

@@ -912,6 +912,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::ShowFeaturedSaves => {
             "Mostrar partidas guardadas del último juego y del último favorito"
         }
+        Key::ManageSearches => "Gestionar búsquedas",
         Key::SavedSearches => "Búsquedas guardadas",
         Key::SaveSearch => "Guardar búsqueda",
         Key::SearchName => "Nombre de la búsqueda",

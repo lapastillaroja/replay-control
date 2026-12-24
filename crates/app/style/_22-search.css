@@ -44,7 +44,10 @@
 .search-tools .save-search { background: var(--accent); color: var(--text-on-accent); }
 .search-tools button:disabled { opacity: .5; cursor: default; }
 .search-tools .search-reset { margin-right: auto; }
+.saved-searches .section-header { flex-wrap: wrap; gap: .5rem; }
+.search-empty-panel .saved-searches { margin-bottom: 0; }
 .saved-search-settings { padding-block: .75rem; }
+.saved-search-settings .saved-row { padding-block: .75rem; border-bottom: var(--divider-border); }
 .saved-row a:first-child { margin-right: auto; color: var(--text); }
 .saved-row .delete-search { color: var(--error); }
 .saved-row, .saved-searches .discover-link { overflow-wrap: anywhere; white-space: normal; max-width: 100%; }
