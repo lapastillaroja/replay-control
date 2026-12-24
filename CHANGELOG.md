@@ -4,6 +4,33 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
+## [Unreleased]
+
+> The next release requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
+
+### Added
+
+- **Modern interface preview** for RC Insiders. Choose Classic or Modern for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and searchable Settings with Overview and Focus layouts.
+- **Favourites** in Modern now includes quick launch and recent saves for the latest addition. Browse by system or folder and preview new groups before applying them.
+- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported.
+- **Saved searches** for RC Insiders. Save a search and its filters as a Discover link on Home, then edit or remove it in Settings. Searches stay in this browser.
+- **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
+- **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.
+
+### Changed
+
+- RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.
+- When anonymous analytics are enabled, reports include the RePlayOS version when available.
+- The project now uses Leptos and Axum 0.8. The [Rust workspace](README.md#project-structure) lives under `crates/` and uses Cargo resolver 3.
+
+### Fixed
+
+- Signing in works when the browser sends the session and interface cookies separately.
+- Opening a game directly no longer leaves controls unresponsive when recommended games have missing artwork.
+- Removing a game from **Recently Played** while the home page loads no longer causes conflicting updates.
+
+---
+
 ## [1.3.2]
 
 > Keep your favorites and recently played games in sync with RePlayOS.
