@@ -194,12 +194,13 @@ bash install.sh --local --ip <pi-address>
 
 ## Project Structure
 
-See [README.md](README.md) for a full overview. The key crates:
+The [workspace](Cargo.toml) discovers Rust packages under `crates/*`. Run Cargo commands from the repository root and select a package by name, for example `cargo test -p replay-control-core`.
 
-- **`replay-control-core/`** — shared library (game databases, ROM parsing, metadata, settings). Native only.
-- **`replay-control-app/`** — Leptos 0.8 SSR web app with WASM hydration. Has two feature flags: `ssr` (server) and `hydrate` (browser).
-- **`replay-control-libretro/`** — standalone libretro core for TV display (.so). Separate workspace, not part of the main Cargo workspace.
-
+- `crates/core/` shares domain logic and types between native and WebAssembly builds.
+- `crates/core-server/` handles SQLite, files, networking and device access.
+- `crates/app/` uses `ssr` for the server and `hydrate` for the browser.
+- `crates/build-catalog/` and `crates/generate-test-fixtures/` build the catalog and test data.
+- `crates/libretro/` has its own workspace, lockfile and release profile.
 
 ## Pull Requests
 

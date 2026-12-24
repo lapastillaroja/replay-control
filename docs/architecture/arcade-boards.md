@@ -26,7 +26,7 @@ Invariants are test-pinned: every spelling round-trips to its board, and no spel
 
 ## Catalog-build attribution
 
-`tools/build-catalog` resolves a board per arcade ROM **per source** and stores it in `arcade_game.board`. The four arcade sources differ in how they carry the driver:
+`crates/build-catalog` resolves a board per arcade ROM **per source** and stores it in `arcade_game.board`. The four arcade sources differ in how they carry the driver:
 
 | Source | Carries sourcefile? | Shape |
 |--------|--------------------|-------|

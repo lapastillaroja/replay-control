@@ -12,7 +12,7 @@ The standalone storage ID combines the filesystem identity with the canonical se
 
 ## Crates
 
-The codebase is split into four crates inside a Cargo workspace.
+The Rust 2024 workspace under `crates/` contains the app, two libraries and two command-line tools. The libretro core has a separate workspace and release profile.
 
 ### replay-control-core (pure library)
 
@@ -63,23 +63,23 @@ Standalone cdylib (not in the workspace) that implements the libretro API. Runs 
 
 | Concern | Path |
 |---------|------|
-| App entry point | `replay-control-app/src/main.rs` |
-| AppState (owns pool instances) | `replay-control-app/src/api/mod.rs` |
-| DbPool / SqliteManager | `replay-control-core-server/src/db_pool.rs` |
-| Storage id (`<kind>-<8 hex>`) | `replay-control-core-server/src/storage_id.rs` |
-| Central data dir resolver | `replay-control-core-server/src/data_dir.rs` |
-| Background pipeline + watchers | `replay-control-app/src/api/background.rs` |
-| Update polling + asset download (HTTP/fs) | `replay-control-core-server/src/update.rs` |
-| Activity system | `replay-control-app/src/api/activity.rs` |
-| App-side enrichment orchestration | `replay-control-app/src/api/library/enrichment.rs` |
-| Image resolution | `replay-control-core-server/src/library/thumbnails/resolution.rs` |
-| DB schema | `replay-control-core-server/src/library/db/mod.rs` |
-| User data DB | `replay-control-core-server/src/user_data/db.rs` |
-| Catalog pool | `replay-control-core-server/src/catalog_pool.rs` |
-| ROM tag parsing | `replay-control-core/src/game/rom_tags.rs` |
-| Image matching | `replay-control-core-server/src/library/thumbnails/matching.rs` |
-| HTTP client | `replay-control-core-server/src/http.rs` |
-| Shared test fixtures | `replay-control-core-server/src/test_utils.rs` |
+| App entry point | `crates/app/src/main.rs` |
+| AppState (owns pool instances) | `crates/app/src/api/mod.rs` |
+| DbPool / SqliteManager | `crates/core-server/src/db_pool.rs` |
+| Storage id (`<kind>-<8 hex>`) | `crates/core/src/storage_id.rs` |
+| Central data dir resolver | `crates/core-server/src/data_dir.rs` |
+| Background pipeline + watchers | `crates/app/src/api/background/mod.rs` |
+| Update polling + asset download (HTTP/fs) | `crates/core-server/src/update.rs` |
+| Activity system | `crates/app/src/api/activity.rs` |
+| App-side enrichment orchestration | `crates/app/src/api/library/enrichment.rs` |
+| Image resolution | `crates/core-server/src/library/thumbnails/resolution.rs` |
+| DB schema | `crates/core-server/src/library/db/mod.rs` |
+| User data DB | `crates/core-server/src/user_data/db.rs` |
+| Catalog pool | `crates/core-server/src/catalog_pool.rs` |
+| ROM tag parsing | `crates/core/src/game/rom_tags.rs` |
+| Image matching | `crates/core-server/src/library/thumbnails/matching.rs` |
+| HTTP client | `crates/core-server/src/http.rs` |
+| Shared test fixtures | `crates/core-server/src/test_utils.rs` |
 
 ## Stack
 
@@ -111,13 +111,13 @@ Systems with bundled data include SG-1000, 32X, and all major consoles from the 
 
 See [Design Decisions #10](design-decisions.md) for the trade-offs and the migration from the older PHF-based design.
 
-**Files**: `tools/build-catalog/src/main.rs`, `replay-control-core-server/src/catalog_pool.rs`, `replay-control-core-server/src/game/arcade_db.rs`, `replay-control-core-server/src/game/game_db.rs`
+**Files**: `crates/build-catalog/src/main.rs`, `crates/core-server/src/catalog_pool.rs`, `crates/core-server/src/game/arcade_db.rs`, `crates/core-server/src/game/game_db.rs`
 
 ## Embedded Series Database
 
 ~5,720 Wikidata series entries compiled at build time. Provides game franchise identification, sequel/prequel chains (P155/P156), and ordinals. Bidirectional links are filled at build time so both forward and backward navigation work even when Wikidata only has one direction.
 
-**Files**: `replay-control-core-server/src/game/series_db.rs`
+**Files**: `crates/core-server/src/game/series_db.rs`
 
 ## CRC32 ROM Identification
 
@@ -170,7 +170,7 @@ The ID value is intentionally open so future custom-skin support does not requir
 
 ## Shared HTTP Client
 
-All outbound HTTP requests use a shared `reqwest` client (`replay-control-core-server/src/http.rs`, `shared_client()`). The client is initialized once with sensible defaults (timeouts, connection pooling) and reused across the app. This replaced earlier curl subprocess calls, reducing overhead and enabling connection reuse for GitHub API, LaunchBox downloads, and thumbnail fetches.
+All outbound HTTP requests use a shared `reqwest` client (`crates/core-server/src/http.rs`, `shared_client()`). The client is initialized once with sensible defaults (timeouts, connection pooling) and reused across the app. This replaced earlier curl subprocess calls, reducing overhead and enabling connection reuse for GitHub API, LaunchBox downloads, and thumbnail fetches.
 
 ## Analytics Infrastructure
 
@@ -206,11 +206,11 @@ The app checks GitHub releases for new versions and handles the full download-in
 
 **Configuration**: `UpdateChannel` (stable/beta) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
 
-Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `replay-control-core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `replay-control-core-server/src/update.rs` (gated on `http`). Server functions in `replay-control-app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `replay-control-app/src/api/background.rs`. UI in `replay-control-app/src/pages/updating.rs` and `replay-control-app/src/pages/settings.rs`.
+Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `crates/core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `crates/core-server/src/update.rs` (gated on `http`). Server functions in `crates/app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `crates/app/src/api/background/mod.rs`. UI in `crates/app/src/pages/updating.rs` and `crates/app/src/pages/settings.rs`.
 
 ## Internationalization
 
-Full UI available in English, Spanish, and Japanese. Translation keys are defined as an enum in `replay-control-app/src/i18n/keys.rs` with per-language match arms. Locale is auto-detected from the browser or manually selected in Settings. SSR renders in the correct language from the first byte — the `<html lang>` attribute is set server-side.
+Full UI available in English, Spanish, and Japanese. Translation keys are defined as an enum in `crates/app/src/i18n/keys.rs` with per-language match arms. Locale is auto-detected from the browser or manually selected in Settings. SSR renders in the correct language from the first byte — the `<html lang>` attribute is set server-side.
 
 ## PWA and Service Worker
 

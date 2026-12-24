@@ -32,7 +32,7 @@ install -m755 packaging/switch-storage "$payload/usr/lib/replay-control/switch-s
 install -m755 packaging/package-update-rpm "$payload/usr/lib/replay-control/package-update-rpm"
 install -m644 packaging/replay-control.service "$payload/usr/lib/systemd/system/replay-control.service"
 install -m644 packaging/replay-control.desktop "$payload/usr/share/applications/replay-control.desktop"
-install -m644 replay-control-app/static/icons/icon-192.png \
+install -m644 crates/app/static/icons/icon-192.png \
     "$payload/usr/share/icons/hicolor/192x192/apps/replay-control.png"
 rpmbuild -bb packaging/replay-control-rpm.spec \
     --define "_topdir $work" --define "payload $payload" \

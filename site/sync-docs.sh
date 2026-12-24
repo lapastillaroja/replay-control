@@ -69,6 +69,17 @@ done
 ARCH_DIR="$CONTENT/architecture"
 mkdir -p "$ARCH_DIR"
 
+cat > "$ARCH_DIR/_index.md" << EOF
+---
+title: "Architecture"
+description: "Replay Control architecture and implementation details."
+weight: 100
+toc: true
+layout: single
+---
+EOF
+tail -n +2 "$REPO_ROOT/docs/architecture/index.md" >> "$ARCH_DIR/_index.md"
+
 declare -A ARCH_WEIGHTS=(
     ["technical-foundation"]=101 ["design-decisions"]=102 ["startup-pipeline"]=103
     ["library-build-pipeline"]=104 ["database-schema"]=105 ["server-functions"]=106

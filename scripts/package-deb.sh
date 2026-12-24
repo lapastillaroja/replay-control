@@ -52,7 +52,7 @@ install -m755 packaging/switch-storage "$stage/usr/lib/replay-control/switch-sto
 install -m755 packaging/package-update-deb "$stage/usr/lib/replay-control/package-update-deb"
 install -m644 packaging/replay-control.service "$stage/lib/systemd/system/replay-control.service"
 install -m644 packaging/replay-control.desktop "$stage/usr/share/applications/replay-control.desktop"
-install -m644 replay-control-app/static/icons/icon-192.png \
+install -m644 crates/app/static/icons/icon-192.png \
     "$stage/usr/share/icons/hicolor/192x192/apps/replay-control.png"
 install -m755 packaging/postinst-deb "$stage/DEBIAN/postinst"
 install -m755 packaging/preinst-deb "$stage/DEBIAN/preinst"

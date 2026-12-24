@@ -212,16 +212,16 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
     MOCK_BUILD_CONTEXT="$(mktemp -d "${TMPDIR:-/tmp}/replay-control-mock.XXXXXX")"
     mkdir -p \
         "$MOCK_BUILD_CONTEXT/tests/container" \
-        "$MOCK_BUILD_CONTEXT/replay-control-app"
+        "$MOCK_BUILD_CONTEXT/crates/app"
     cp "$PROJECT_ROOT/tests/container/mock_github.py" \
         "$MOCK_BUILD_CONTEXT/tests/container/mock_github.py"
-    cp "$PROJECT_ROOT/replay-control-app/Cargo.toml" \
-        "$MOCK_BUILD_CONTEXT/replay-control-app/Cargo.toml"
+    cp "$PROJECT_ROOT/crates/app/Cargo.toml" \
+        "$MOCK_BUILD_CONTEXT/crates/app/Cargo.toml"
     {
         printf 'FROM %s\n' "$MOCK_BASE_IMAGE"
         printf 'WORKDIR /work\n'
         printf 'COPY tests/container/mock_github.py tests/container/mock_github.py\n'
-        printf 'COPY replay-control-app/Cargo.toml replay-control-app/Cargo.toml\n'
+        printf 'COPY crates/app/Cargo.toml crates/app/Cargo.toml\n'
         printf 'ENTRYPOINT ["python3", "tests/container/mock_github.py"]\n'
     } > "$MOCK_BUILD_CONTEXT/Containerfile"
     $ENGINE build "${PLATFORM_ARGS[@]}" -f "$MOCK_BUILD_CONTEXT/Containerfile" \

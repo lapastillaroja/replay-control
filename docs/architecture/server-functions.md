@@ -1,6 +1,6 @@
 # Server Functions and SSR
 
-Defined across `replay-control-app/src/main.rs`, `src/pages/`, and `src/server_fns/`.
+Defined across `crates/app/src/main.rs`, `src/pages/`, and `src/server_fns/`.
 
 ## Leptos 0.8 SSR with WASM Hydration
 
@@ -108,7 +108,7 @@ Non-blocking resources use `<Suspense>` with skeleton fallbacks. The pattern:
 
 ## Response Cache
 
-Defined in `replay-control-app/src/api/response_cache.rs`.
+Defined in `crates/app/src/api/response_cache.rs`.
 
 A `ResponseCache` on `AppState` caches fully assembled server function responses with a 10-second TTL:
 
@@ -133,7 +133,7 @@ Do not wrap the route body in an empty `Suspense` only to satisfy now-playing re
 
 ## Now-Playing Runtime Model
 
-The detector lives in `replay-control-app/src/api/now_playing.rs` and polls the official RePlayOS `get_status` endpoint through `ReplayApi`. It only polls when both conditions are true:
+The detector lives in `crates/app/src/api/now_playing.rs` and polls the official RePlayOS `get_status` endpoint through `ReplayApi`. It only polls when both conditions are true:
 
 - `ReplayApiStatus` is `Active`, which means Net Control is reachable and authorized.
 - At least one browser is subscribed to the now-playing SSE stream.

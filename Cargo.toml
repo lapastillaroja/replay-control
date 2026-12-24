@@ -1,14 +1,10 @@
 [workspace]
-resolver = "2"
-members = [
-    "replay-control-core",
-    "replay-control-core-server",
-    "replay-control-app",
-    "tools/generate-test-fixtures",
-    "tools/build-catalog",
-]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["crates/libretro"]
 
 [workspace.package]
+edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/lapastillaroja/replay-control"
 

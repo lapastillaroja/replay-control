@@ -106,10 +106,10 @@ build_wasm() {
     js_hash=$(sha256sum "$js_file" | cut -c1-16)
     mv "$js_file" "$SITE_DIR/pkg/replay_control_app.$js_hash.js"
     printf 'js: %s\nwasm: %s\n' "$js_hash" "$wasm_hash" > "$SITE_DIR/hash.txt"
-    cat replay-control-app/style/_*.css > "$SITE_DIR/style.css"
+    cat crates/app/style/_*.css > "$SITE_DIR/style.css"
     rm -rf "$SITE_DIR/icons" "$SITE_DIR/branding"
-    cp -r replay-control-app/static/icons "$SITE_DIR/icons"
-    cp -r replay-control-app/static/branding "$SITE_DIR/branding"
+    cp -r crates/app/static/icons "$SITE_DIR/icons"
+    cp -r crates/app/static/branding "$SITE_DIR/branding"
 }
 
 check_cross_sysroot() {

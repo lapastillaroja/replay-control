@@ -1,6 +1,6 @@
 # ROM Classification
 
-Defined in `replay-control-core/src/game/rom_tags.rs`.
+Defined in `crates/core/src/game/rom_tags.rs`.
 
 ## RomTier Enum
 

@@ -1,6 +1,6 @@
 # Connection Pooling
 
-`DbPool`, the private `WriteGate`, and the custom `SqliteManager` live in `replay-control-core-server/src/db_pool.rs` as a generic, app-agnostic utility. `replay-control-app/src/api/mod.rs` constructs the app-specific pool instances and stores them on `AppState`.
+`DbPool`, the private `WriteGate`, and the custom `SqliteManager` live in `crates/core-server/src/db_pool.rs` as a generic, app-agnostic utility. `crates/app/src/api/mod.rs` constructs the app-specific pool instances and stores them on `AppState`.
 
 ## Pool Architecture
 

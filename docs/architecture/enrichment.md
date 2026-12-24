@@ -1,7 +1,7 @@
 # Enrichment Pipeline
 
-Pure data logic in `replay-control-core-server/src/library/enrichment.rs` plus image resolution in `replay-control-core-server/src/library/thumbnails/resolution.rs`.
-App orchestration in `replay-control-app/src/api/library/enrichment.rs`.
+Pure data logic in `crates/core-server/src/library/enrichment.rs` plus image resolution in `crates/core-server/src/library/thumbnails/resolution.rs`.
+App orchestration in `crates/app/src/api/library/enrichment.rs`.
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Pure data + native I/O — no web server state, no broadcast channels:
 - **`build_image_index()`** — pure filesystem walk + libretro manifest fold. Takes pre-loaded `Vec<(url_name, branch, Vec<ThumbnailManifestEntry>)>`; doesn't acquire any pool.
 - **`format_box_art_url()`** — converts a relative path to a URL path (`/media/{system}/...`).
 
-### App (`replay-control-app/src/api/library/`)
+### App (`crates/app/src/api/library/`)
 
 Thin orchestration wrapper that handles AppState, pool access, and side effects:
 

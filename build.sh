@@ -58,12 +58,12 @@ else
     catalog_args=(--output catalog.sqlite)
 
     if [[ "${BUILD_CATALOG_STUB:-}" == "1" ]]; then
-        # Build from the committed replay-control-core/fixtures/ tree instead
+        # Build from the committed crates/core/fixtures/ tree instead
         # of data/upstream — no downloads, no third-party hosts, no TGDB key.
         # Only a handful of games, so this validates that the build pipeline
         # itself works (compiles, links, wasm-opts); it does not validate real
         # catalog coverage. See test-full.yml for the full-data build that does.
-        echo "==> BUILD_CATALOG_STUB=1: building catalog from replay-control-core/fixtures (no downloads)."
+        echo "==> BUILD_CATALOG_STUB=1: building catalog from crates/core/fixtures (no downloads)."
         catalog_args+=(--stub)
     else
         # Probe every downloaded input the catalog's preflight requires (mirror of
@@ -201,10 +201,10 @@ BR_SIZE=$(stat -c%s "${HASHED_WASM}.br" 2>/dev/null || echo 0)
 echo "    ${HASHED_WASM}.br: ${BR_SIZE} bytes"
 
 # Copy static assets
-cat replay-control-app/style/_*.css > "$OUT_DIR/style.css"
+cat crates/app/style/_*.css > "$OUT_DIR/style.css"
 rm -rf "$OUT_DIR/icons" "$OUT_DIR/branding"
-cp -r "replay-control-app/static/icons" "$OUT_DIR/icons" 2>/dev/null || true
-cp -r "replay-control-app/static/branding" "$OUT_DIR/branding" 2>/dev/null || true
+cp -r "crates/app/static/icons" "$OUT_DIR/icons" 2>/dev/null || true
+cp -r "crates/app/static/branding" "$OUT_DIR/branding" 2>/dev/null || true
 
 fi
 

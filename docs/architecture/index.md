@@ -1,6 +1,6 @@
 # Architecture
 
-Replay Control is a Leptos 0.8 SSR web application for managing retro game libraries on RePlayOS. The codebase is split into three crates inside a Cargo workspace.
+Replay Control is a Leptos 0.8 SSR web application for managing retro game libraries on RePlayOS. The Cargo workspace groups the app, two libraries and two build tools under `crates/`. The libretro TV core uses a separate workspace.
 
 ---
 

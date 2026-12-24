@@ -14,7 +14,7 @@ data/community/nintendo_snes.json     ← SNES
 data/community/sony_psx.json          ← PlayStation
 ```
 
-Find your system's folder name by looking at existing ROM directories on the device or grepping `replay-control-core/src/platform/systems.rs`.
+Find your system's folder name by looking at existing ROM directories on the device or grepping `crates/core/src/platform/systems.rs`.
 
 ## Entry schema
 

@@ -25,7 +25,7 @@ MOCK_COMMIT = "abc1234"
 
 def _read_cargo_version() -> str:
     """Read the app version from Cargo.toml."""
-    cargo_toml = Path(__file__).resolve().parents[2] / "replay-control-app" / "Cargo.toml"
+    cargo_toml = Path(__file__).resolve().parents[2] / "crates" / "app" / "Cargo.toml"
     match = re.search(r'^version\s*=\s*"([^"]+)"', cargo_toml.read_text(), re.MULTILINE)
     return match.group(1) if match else "0.1.0"
 

@@ -44,7 +44,7 @@ import pytest
 from conftest import PI_URL, goto_hydrated
 
 
-# Real routes from `replay-control-app/src/lib.rs`. /system/<x> is NOT a
+# Real routes from `crates/app/src/lib.rs`. /system/<x> is NOT a
 # valid route — it falls through to the router fallback.
 #
 # Marker text is the literal in the SSR HTML. Two requirements:
@@ -102,7 +102,7 @@ class TestRoutesRenderRealContent:
         assert "Page not found" not in body, (
             f"{path} fell through to the router fallback "
             f"— almost certainly a wrong URL in the test or a route rename. "
-            f"Real routes are listed in `replay-control-app/src/lib.rs`."
+            f"Real routes are listed in `crates/app/src/lib.rs`."
         )
         for marker in markers:
             assert marker in body, f"{path} should contain {marker!r} but does not"

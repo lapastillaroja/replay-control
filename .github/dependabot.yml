@@ -27,7 +27,7 @@ updates:
 
   # Standalone libretro core Cargo dependencies
   - package-ecosystem: "cargo"
-    directory: "/replay-control-libretro"
+    directory: "/crates/libretro"
     schedule:
       interval: "weekly"
     groups:

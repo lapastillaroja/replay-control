@@ -97,7 +97,7 @@ SKIP_BUILD=1 BUILD_PROFILE=debug PODMAN_DIRECT_BRIDGE=1 \
 ## Test Requirements
 
 For update tests to work, the Pi must be running a version lower than the
-available release. Set `version = "0.0.1"` in `replay-control-app/Cargo.toml`
+available release. Set `version = "0.0.1"` in `crates/app/Cargo.toml`
 and deploy before running install tests.
 
 The update channel is set to `beta` by the test fixtures (the only release

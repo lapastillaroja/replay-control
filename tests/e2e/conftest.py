@@ -319,7 +319,7 @@ def clean_pi():
 # wait for the background scan to make the seeded ROM queryable.
 #
 # Paths mirror `StorageLocation` in
-# replay-control-core-server/src/platform/storage.rs:
+# crates/core-server/src/platform/storage.rs:
 #   roms      -> /media/usb/roms/<system>/<file>
 #   captures  -> /media/usb/captures/<system>/<rom>_<ts>.png
 #   recents   -> /media/usb/roms/_recent/<system>@<rom>.rec   (content = rom path)

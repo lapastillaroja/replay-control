@@ -7,11 +7,11 @@ Four SQLite databases:
 - **external_metadata.db** — host-global at `/var/lib/replay-control/external_metadata.db`. Holds source-derived data that's identical across storages (provider metadata/resources, libretro thumbnail manifests, source-version stamps). Read **only by enrichment** — never at request time.
 - **user_data.db** — persistent user customizations at `<storage>/.replay-control/user_data.db`. Stays on the ROM storage so it travels with the ROMs; never auto-deleted.
 
-Schema defined in `tools/build-catalog/src/main.rs` (catalog), `replay-control-core-server/src/library/db/mod.rs` (library), `replay-control-core-server/src/external_metadata.rs` (external metadata), and `replay-control-core-server/src/user_data/db.rs` (user data).
+Schema defined in `crates/build-catalog/src/main.rs` (catalog), `crates/core-server/src/library/db/mod.rs` (library), `crates/core-server/src/external_metadata.rs` (external metadata), and `crates/core-server/src/user_data/db.rs` (user data).
 
 ## catalog.sqlite
 
-Read-only, mounted via the catalog pool (`replay-control-core-server/src/catalog_pool.rs`). Lives next to the binary on disk; auto-update swaps it atomically alongside the binary on each release.
+Read-only, mounted via the catalog pool (`crates/core-server/src/catalog_pool.rs`). Lives next to the binary on disk; auto-update swaps it atomically alongside the binary on each release.
 
 ### arcade_game
 
@@ -37,7 +37,7 @@ One row per `(rom_name, source)`. Each upstream curates ROMs in its own style �
 
 #### Per-system arcade merge
 
-`replay-control-core-server/src/game/arcade_db.rs` exposes `lookup_arcade_game(system, rom_name)` and `lookup_arcade_games_batch(system, &[rom_names])`. Both return a single merged `ArcadeGameInfo` per ROM, built from the up-to-four source rows for that ROM.
+`crates/core-server/src/game/arcade_db.rs` exposes `lookup_arcade_game(system, rom_name)` and `lookup_arcade_games_batch(system, &[rom_names])`. Both return a single merged `ArcadeGameInfo` per ROM, built from the up-to-four source rows for that ROM.
 
 The priority order per system lives in `replay_control_core::systems::arcade_source_priority`:
 
@@ -216,7 +216,7 @@ Rationale: an earlier read-time L3 fallback wrote the result of a silent walker 
 
 The strict reconcile rule (`scan_and_reconcile_system`) closes the matching writer-side vector: a successful filesystem read replaces stored rows for that system, but a failed read returns `Err` and preserves stored state. Rebuild and watcher paths additionally **do not pre-clear durable rows** — strict reconcile is only safe when there are stored rows to fall back on. The SQL-level zero-overwrite guard in `save_system_meta` is belt-and-suspenders.
 
-The type-level split between `LibraryReadPool` and `LibraryWritePool` makes the rule a compile-time invariant for SSR/HTTP handlers (they only see the read pool). The regression suite at `replay-control-app/tests/cold_nfs_tests.rs` plus the per-system reconcile tests in `replay-control-app/src/api/library/mod.rs` lock in the runtime invariants.
+The type-level split between `LibraryReadPool` and `LibraryWritePool` makes the rule a compile-time invariant for SSR/HTTP handlers (they only see the read pool). The regression suite at `crates/app/tests/cold_nfs_tests.rs` plus the per-system reconcile tests in `crates/app/src/api/library/mod.rs` lock in the runtime invariants.
 
 ### game_library
 
@@ -546,7 +546,7 @@ Records the applied schema version. Used by the downgrade guard: `LibraryDb::ope
 
 ## external_metadata.db
 
-Host-global. Lives at `/var/lib/replay-control/external_metadata.db`. Holds source-derived metadata that doesn't depend on which storage is mounted (provider metadata/resources + libretro thumbnail manifests + source-version stamps). Schema in `replay-control-core-server/src/external_metadata.rs`.
+Host-global. Lives at `/var/lib/replay-control/external_metadata.db`. Holds source-derived metadata that doesn't depend on which storage is mounted (provider metadata/resources + libretro thumbnail manifests + source-version stamps). Schema in `crates/core-server/src/external_metadata.rs`.
 
 Read mostly by enrichment, metadata maintenance, thumbnail planning, and box-art variant lookups. Normal game-detail/list request paths read `library.db`. Exposed on `AppState::external_metadata_pool` with a 2-reader / 1-writer pool.
 
@@ -657,7 +657,7 @@ Known keys:
 
 ## user_data.db
 
-Defined in `replay-control-core-server/src/user_data/db.rs`. Separate from library.db so user choices survive metadata clears and rebuilds.
+Defined in `crates/core-server/src/user_data/db.rs`. Separate from library.db so user choices survive metadata clears and rebuilds.
 
 ### box_art_overrides
 

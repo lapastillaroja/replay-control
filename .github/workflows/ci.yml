@@ -75,7 +75,7 @@ jobs:
           echo "$PWD/binaryen-version_132/bin" >> "$GITHUB_PATH"
 
       - name: Build (x86_64)
-        # Builds the catalog from replay-control-core/fixtures/ (BUILD_CATALOG_STUB=1)
+        # Builds the catalog from crates/core/fixtures/ (BUILD_CATALOG_STUB=1)
         # instead of downloading real data — this job validates that the build
         # pipeline itself works, not catalog coverage, so it doesn't need live
         # third-party hosts or a TGDB key. test-full.yml builds from real data
@@ -128,7 +128,7 @@ jobs:
       - name: Generate CSS for integration tests
         run: |
           mkdir -p target/site
-          cat replay-control-app/style/_*.css > target/site/style.css
+          cat crates/app/style/_*.css > target/site/style.css
 
       - name: Unit tests (core)
         run: cargo test -p replay-control-core
@@ -218,7 +218,7 @@ jobs:
 
       - name: Read package version
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("replay-control-app/Cargo.toml", "rb"))["package"]["version"])')
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/app/Cargo.toml", "rb"))["package"]["version"])')
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build Debian package

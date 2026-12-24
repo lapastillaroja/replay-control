@@ -1,7 +1,7 @@
 # Replay Control
 
 <p align="center">
-  <img src="replay-control-app/static/branding/logo-oneline-transparent.png" alt="Replay Control" width="400">
+  <img src="crates/app/static/branding/logo-oneline-transparent.png" alt="Replay Control" width="400">
 </p>
 
 <p align="center">
@@ -181,9 +181,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, cross-compilation setu
 
 ```
 replay-control/
-├── replay-control-core/    — shared library (game DBs, ROM parsing, metadata, settings)
-├── replay-control-app/     — web app (Leptos SSR + WASM hydration, Axum server)
-├── replay-control-libretro/ — libretro core for TV display (.so)
+├── crates/
+│   ├── app/                         — Leptos web app and Axum server
+│   ├── core/                        — shared types and logic for server and browser
+│   ├── core-server/                 — storage, databases and device integration
+│   ├── build-catalog/               — metadata catalog builder
+│   ├── generate-test-fixtures/      — integration test data
+│   └── libretro/                    — independent TV core
 ├── scripts/                — data download scripts (No-Intro, TGDB, Wikidata)
 ├── tools/                  — analysis scripts, benchmarks, icon generation
 ├── docs/                   — feature and architecture documentation

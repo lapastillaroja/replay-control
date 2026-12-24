@@ -10,7 +10,7 @@ Usage:
     source_dir: directory containing the 300x300 PNGs (default: /tmp/arcade-icons/png-options)
     Generated PS2/GameCube/Wii/Triforce sources: private repo design/assets/system-icons/
 
-Output: replay-control-app/static/icons/systems/ (112x112 PNGs, trimmed + centered)
+Output: crates/app/static/icons/systems/ (112x112 PNGs, trimmed + centered)
 
 Requires: ImageMagick 7 (`magick` command)
 """
@@ -103,7 +103,7 @@ def main():
     args = parser.parse_args()
     src_dir = args.source_dir
     dest = os.path.join(os.path.dirname(__file__), "..",
-                        "replay-control-app", "static", "icons", "systems")
+                        "crates", "app", "static", "icons", "systems")
     dest = os.path.normpath(dest)
     os.makedirs(dest, exist_ok=True)
 

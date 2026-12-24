@@ -87,7 +87,7 @@ VERSION="${REPLAY_CONTROL_VERSION:-latest}"
 TMPDIR_WORK=""
 
 # Candidate storage roots that may hold the .replay-control/ data dir.
-# Mirrors replay-control-core-server/src/platform/storage.rs.
+# Mirrors crates/core-server/src/platform/storage.rs.
 REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd /media/nfs)
 
 # ── Cleanup ─────────────────────────────────────────────────────────────────
