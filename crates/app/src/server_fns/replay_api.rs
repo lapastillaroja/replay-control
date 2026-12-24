@@ -1067,7 +1067,7 @@ fn normalize_adopted_replay_api_token(token: String) -> Result<String, ServerFnE
 }
 
 #[cfg(feature = "ssr")]
-fn require_active_replay_api(
+pub(super) fn require_active_replay_api(
     state: &AppState,
     action: &str,
 ) -> Result<Arc<ReplayApi>, ServerFnError> {

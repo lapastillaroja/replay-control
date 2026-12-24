@@ -1043,3 +1043,73 @@ async fn sfn_get_rom_detail_still_errors_for_missing_real_game() {
         "missing real game should still error"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn resume_launches_then_waits_for_the_right_game_before_loading() {
+    use axum::{Router, http::Uri, routing::get};
+    use replay_control_app::api::replay_api::ReplayApi;
+    use replay_control_core::{replay_api::ReplayApiStatus, runtime_env::HostKind};
+    use replay_control_core_server::replay_api::ReplayApiClient;
+    use std::{
+        fs,
+        sync::{Arc, Mutex},
+    };
+    use tokio::{net::TcpListener, sync::broadcast};
+
+    setup();
+    let mut env = TestEnv::new().await;
+    env.state.host = HostKind::ReplayOs;
+    let system = "nintendo_nes";
+    let saves = env.state.replay_data_storage().saves_dir().join(system);
+    let roms = env.state.storage().roms_dir().join(system);
+    fs::create_dir_all(&saves).unwrap();
+    fs::create_dir_all(&roms).unwrap();
+    fs::write(saves.join("game.sst2"), b"save").unwrap();
+    fs::write(roms.join("game.nes"), b"rom").unwrap();
+
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let requests = calls.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = Router::new().fallback(get(move |uri: Uri| {
+        let requests = requests.clone();
+        async move {
+            let mut log = requests.lock().unwrap();
+            log.push(uri.to_string());
+            match uri.path() {
+                "/get_status" if log.len() >= 4 => r#"{"system":"nintendo_nes","game_file":"/media/sd/roms/nintendo_nes/game.nes"}"#,
+                "/get_status" => r#"{"system":"nintendo_nes","game_file":"/media/sd/roms/nintendo_nes/other.nes"}"#,
+                _ => "{}",
+            }
+        }
+    }));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let api = ReplayApi::from_client(
+        ReplayApiClient::new(url, Some("123456".into())),
+        broadcast::channel(4).0,
+    );
+    api.set_status(ReplayApiStatus::Active {
+        version: "RePlayOS v2.5.2".into(),
+    });
+    env.state.replay_api = Some(Arc::new(api));
+    let app = test_router(env.state.clone());
+    let request = |slot| form_body(&[("rom_path", "/roms/nintendo_nes/game.nes"), ("slot", slot)]);
+    let (status, _) =
+        invoke_server_fn_response::<server_fns::ResumeGame>(app.clone(), request("1")).await;
+    assert_ne!(status, StatusCode::OK);
+    assert!(calls.lock().unwrap().is_empty());
+    let (status, body) =
+        invoke_server_fn_response::<server_fns::ResumeGame>(app, request("2")).await;
+    server.abort();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            "/get_status",
+            "/load_game?system=nintendo_nes&game_file=game.nes",
+            "/get_status",
+            "/get_status",
+            "/load_state?slot=2"
+        ]
+    );
+}

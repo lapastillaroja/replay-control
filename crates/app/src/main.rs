@@ -43,7 +43,7 @@ mod ssr {
         GetSaveStateSlots, GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode,
         Logout, LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
         RemoveActiveOverrideSettings, RemoveGameResourceLink, ReprobeReplayApi,
-        RestartReplayosGame, SaveActiveOverrideConfig, SaveLinkPlayConfig,
+        RestartReplayosGame, ResumeGame, SaveActiveOverrideConfig, SaveLinkPlayConfig,
         SaveReplayInsiderTokenAndRestart, SaveReplayosKioskMode, SaveReplayosMessageDuration,
         SendReplayPlayerCommand, SendReplayosMessage, SetAdminSessionTimeout,
         StartSetupMetadataDownloads, VerifyReplayApiToken,
@@ -936,6 +936,7 @@ mod ssr {
         server_fn::axum::register_explicit::<replay_control_app::server_fns::RenameRom>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::GetRomFileGroup>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::LaunchGame>();
+        server_fn::axum::register_explicit::<ResumeGame>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::GetRomDetail>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::RefreshStorage>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::GetWifiConfig>();

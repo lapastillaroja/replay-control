@@ -200,6 +200,7 @@ pub fn register_server_fns() {
     server_fn::axum::register_explicit::<server_fns::RenameRom>();
     server_fn::axum::register_explicit::<server_fns::GetRomFileGroup>();
     server_fn::axum::register_explicit::<server_fns::LaunchGame>();
+    server_fn::axum::register_explicit::<server_fns::ResumeGame>();
     server_fn::axum::register_explicit::<server_fns::RefreshStorage>();
     server_fn::axum::register_explicit::<server_fns::GetWifiConfig>();
     server_fn::axum::register_explicit::<server_fns::SaveWifiConfig>();
