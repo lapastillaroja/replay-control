@@ -154,7 +154,30 @@
     .modern .top-bar-icon { width: 30px; height: 30px; }
     .modern-insiders { padding: .35rem .6rem; font-size: .8rem; gap: .3rem; }
     .modern-shortcuts { display: flex; gap: .6rem; margin-bottom: 1rem; flex-wrap: wrap; }
-    .modern .nav-tab.active { color: var(--text); }
+    .modern {
+        --dock-inset: max(12px, env(safe-area-inset-bottom));
+        --nav-height: 68px;
+    }
+    .modern .content { padding-bottom: calc(var(--nav-height) + var(--dock-inset) + 12px); }
+    .modern .bottom-nav {
+        bottom: var(--dock-inset);
+        margin-inline: auto;
+        width: min(28rem, calc(100% - 24px));
+        height: var(--nav-height);
+        padding: 5px;
+        border-radius: 999px;
+        border: var(--control-border);
+        background: color-mix(in srgb, var(--surface) 96%, transparent);
+        box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
+    }
+    .modern .nav-tab { border-radius: inherit; gap: 2px; min-width: 0; }
+    .modern .nav-label { font-size: clamp(.69rem, 3vw, .8rem); line-height: 1.2; }
+    .modern .nav-tab.active {
+        color: var(--text);
+        background: color-mix(in srgb, var(--accent) 19%, var(--surface));
+    }
+    .modern .nav-tab.active::before { display: none; }
+    .modern .nav-tab.active .nav-label { font-weight: 700; }
 }
 
 .modern .back-btn { white-space: nowrap; }
@@ -340,6 +363,10 @@
     .modern-header .nav-label { font-size: .9rem; }
     .modern-header .nav-icon { width: 23px; height: 23px; }
     .modern-insiders { padding: .45rem .65rem; font-size: .85rem; }
+}
+@media (max-width: 374px) {
+    .modern .now-playing-controls-row .compact-control-icon { flex: 1 1 0; min-width: 0; }
+    .modern .now-playing-controls-row { gap: 3px; }
 }
 @media (max-width: 420px) {
     .modern-header { gap: 8px; }

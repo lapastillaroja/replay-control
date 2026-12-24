@@ -65,6 +65,11 @@ def test_shared_routes(page, interface):
         expect(page.locator(".bottom-nav")).to_have_count(1)
         expect(page.locator(".now-playing-bar")).to_contain_text("Fixture")
         assert page.evaluate("window.streams.length === 1")
+    if interface == "modern":
+        page.set_viewport_size({"width": 320, "height": 844})
+        controls = page.locator(".now-playing-controls-row button")
+        expect(controls).to_have_count(7)
+        assert controls.evaluate_all("buttons => new Set(buttons.map(b => b.offsetTop)).size === 1")
 
 
 def test_preview_sections_and_recovery(page, browser):
@@ -164,9 +169,17 @@ def test_modern_settings_overview_and_search(page):
     page.reload(wait_until="domcontentloaded")
     wait_hydrated(page, timeout=60000)
     expect(page.locator(".settings-overview .settings-section")).to_have_count(8)
-    for width in (1536, 900, 390):
+    for width in (1536, 900, 768, 390, 320):
         page.set_viewport_size({"width": width, "height": 900})
         expect(page.locator(".nav-tab img.nav-icon")).to_have_count(4)
+        nav = page.locator(".bottom-nav")
+        box = nav.bounding_box()
+        if width < 900:
+            assert 0 < box["x"] and box["x"] + box["width"] < width
+            assert 0 < 900 - box["y"] - box["height"] < 50
+            assert nav.evaluate("el => parseFloat(getComputedStyle(el).borderRadius) >= el.offsetHeight / 2")
+        else:
+            assert box["y"] < 80
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
     search = page.locator(".settings-find")
     search.fill("wifi")
