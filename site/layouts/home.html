@@ -1,138 +1,155 @@
-{{/* OVERRIDE: @thulite/doks-core home.html — completely custom home page with
-     screenshot gallery, lightbox, feature pills, and install commands.
-     The theme's default home page is generic Doks boilerplate. */}}
-{{ define "main" }}
-<section class="section container-fluid mt-n3 pb-3">
-  <div class="row justify-content-center">
-    <div class="col-lg-12 text-center">
-      <img src="{{ "logo-oneline-transparent.png" | relURL }}" alt="Replay Control" style="max-width: 400px; width: 100%; height: auto; margin-bottom: 1rem;" />
-    </div>
-    <div class="col-lg-9 col-xl-8 text-center">
-      <p class="lead">{{ .Params.lead | safeHTML }}</p>
-      <p class="meta">Manage your retro game library, browse metadata, and launch games &mdash; all from your phone, tablet, or desktop.</p>
-      <a class="btn btn-primary btn-cta rounded-pill btn-lg my-3" href="{{ "docs/features/" | relURL }}" role="button">{{ i18n "get_started" }}</a>
-      {{ .Content }}
-    </div>
-  </div>
-</section>
-{{ end }}
-
-{{ define "sidebar-prefooter" }}
-  {{ if site.Params.doks.backgroundDots -}}
-  <div class="d-flex justify-content-start">
-    <div class="bg-dots"></div>
-  </div>
-  {{ end -}}
-
-  <!-- Screenshots -->
-  <section class="section section-md">
-    <div class="container">
-      
-      {{ $screenshots := slice
-        (dict "src" "screenshots/now-playing-megatech-mobile.png" "alt" "Now Playing player bar with controls" "caption" "Now Playing")
-        (dict "src" "screenshots/detail-sonic2-mobile.png" "alt" "Game detail - Sonic the Hedgehog 2" "caption" "Game detail")
-        (dict "src" "screenshots/recommendations-mobile.png" "alt" "Personalized recommendations" "caption" "Recommendations")
-        (dict "src" "screenshots/home.png" "alt" "Home page" "caption" "Home page")
-        (dict "src" "screenshots/search-zelda.png" "alt" "Search results - Zelda" "caption" "Search")
-        (dict "src" "screenshots/system-megadrive-mobile.png" "alt" "System browser - Mega Drive" "caption" "System browser")
-        (dict "src" "screenshots/favorites-grouped-mobile.png" "alt" "Favorites organized by system" "caption" "Favorites")
-        (dict "src" "screenshots/home-mobile-es.png" "alt" "Home page - Spanish" "caption" "Spanish")
-        (dict "src" "screenshots/home-mobile-ja.png" "alt" "Home page - Japanese" "caption" "Japanese")
-      }}
-      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; padding: 1rem 0;">
-        {{ range $screenshots }}
-        <figure class="screenshot-thumb" data-src="{{ .src | relURL }}" data-caption="{{ .caption }}" style="margin: 0; cursor: pointer;">
-          <img src="{{ .src | relURL }}" alt="{{ .alt }}" style="height: 280px; object-fit: cover; border-radius: 8px; border: 1px solid #333;" loading="lazy" />
-          <figcaption style="text-align: center; color: #888; font-size: 0.85rem; margin-top: 0.5rem;">{{ .caption }}</figcaption>
-        </figure>
+<!doctype html>
+<html lang="{{ site.Language.Locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{ partial "head/seo" . }}
+  {{ $language := resources.Get "js/language.js" | minify | fingerprint }}
+  <script src="{{ $language.RelPermalink }}"></script>
+  {{ $css := resources.Get "css/landing.css" | minify | fingerprint }}
+  {{ $js := resources.Get "js/landing.js" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}">
+  <script defer src="{{ $js.RelPermalink }}"></script>
+</head>
+<body id="top">
+  {{ $en := index .AllTranslations 0 }}
+  {{ $docs := relref $en "docs/features/_index.md" }}
+  {{ $text := .Params }}
+  {{ $repo := site.Params.doks.docsRepo }}
+  {{ $logo := "logo-oneline-transparent.png" | relURL }}
+  <header>
+    <div class="wrap row">
+      <a href="#top" class="brand"><img src="{{ $logo }}" alt="Replay Control"></a>
+      <button id="menu" aria-expanded="false" aria-controls="nav">{{ .Params.menu }} <span aria-hidden="true">☰</span></button>
+      <nav id="nav">
+        <a href="#tour">{{ .Params.features }}</a>
+        <a href="#preview">{{ .Params.previewLink }}</a>
+        <a href="{{ $docs }}">{{ .Params.docs }}</a>
+        <a href="#support">{{ .Params.support }}</a>
+      </nav>
+      <div class="languages" role="group" aria-label="{{ .Params.language }}">
+        {{ range .AllTranslations }}
+          <a href="{{ .RelPermalink }}" lang="{{ .Lang }}" hreflang="{{ .Lang }}"
+             aria-label="{{ .Language.LanguageName }}" title="{{ .Language.LanguageName }}"
+             {{ if eq .Lang $.Lang }}aria-current="page"{{ end }}>{{ if eq .Lang "ja" }}日本語{{ else }}{{ upper .Lang }}{{ end }}</a>
         {{ end }}
       </div>
-
-      <!-- Lightbox overlay (no Bootstrap dependency) -->
-      <div id="lightbox" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.9); cursor:pointer; align-items:center; justify-content:center; flex-direction:column;" onclick="this.style.display='none'">
-        <img id="lightbox-img" src="" alt="" style="max-width:90vw; max-height:85vh; border-radius:8px;" />
-        <p id="lightbox-caption" style="color:#ccc; font-size:0.9rem; margin-top:0.5rem; text-align:center;"></p>
-      </div>
-      <script>
-        document.querySelectorAll('.screenshot-thumb').forEach(function(thumb) {
-          thumb.addEventListener('click', function() {
-            document.getElementById('lightbox-img').src = this.dataset.src;
-            document.getElementById('lightbox-caption').textContent = this.dataset.caption;
-            document.getElementById('lightbox').style.display = 'flex';
-          });
-        });
-      </script>
+      <a class="btn ink" href="{{ relref $en "docs/features/getting-started.md" }}">{{ .Params.start }} <span>→</span></a>
     </div>
-  </section>
+  </header>
+  <main>
+    <section class="wrap hero">
+      <div class="pitch">
+        <div class="label"><i></i> {{ .Params.tagline }}</div>
+        <h1>{{ .Params.headline }}<br>{{ .Params.secondLine }}<em>{{ .Params.accent }}</em></h1>
+        <p>{{ .Params.intro }}</p>
+        <div class="actions">
+          <a class="btn fire" href="{{ relref $en "docs/features/install.md" }}">{{ .Params.install }} <span>→</span></a>
+          <a class="link" href="#tour">{{ .Params.takeTour }} ↓</a>
+        </div>
+        <small>{{ .Params.free }}</small>
+      </div>
+      <div class="stage">
+        <div class="dots"></div><div class="sun"></div><div class="shade"></div>
+        <div class="tv">
+          <div class="bezel"><div class="screen">
+            <img src="{{ "landing/tv.png" | relURL }}" alt="{{ .Params.tvAlt }}">
+          </div></div>
+          <div class="hardware" aria-hidden="true"><b></b><strong>REPLAY</strong><span></span><span></span><i></i></div>
+        </div>
+        <div class="phone">
+          <img src="{{ "screenshots/detail-sonic2-mobile.png" | relURL }}" alt="{{ .Params.phoneAlt }}">
+        </div>
+        {{ range slice "spark" "spark small" }}
+          <svg class="{{ . }}" viewBox="0 0 50 50" aria-hidden="true">
+            <path d="M21 0h8v13h7v7h14v9H36v7h-7v14h-8V36h-7v-7H0v-9h14v-7h7Z"/>
+          </svg>
+        {{ end }}
+      </div>
+    </section>
 
-  <!-- Key Features -->
-  <section class="section section-md">
-    <div class="container">
-      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; max-width: 800px; margin: 0 auto;">
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">📚 Metadata for 49K+ Games</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">🔍 Instant Search</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">⭐ Smart Recommendations</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">🎮 Launch Games from Phone</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">🖼️ Auto Box Art</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">📡 WiFi & NFS Setup</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">🎨 11 Skins</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">🌐 English, Español, 日本語</span>
-        <span style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 999px; padding: 0.4rem 1rem; font-size: 0.9rem; color: #ccc;">⚡ Built with Rust</span>
+    <div class="systems">
+      <div class="wrap row">
+        <div><b>{{ .Params.systemsTitle }}</b><a href="https://www.replayos.com/systems/">{{ .Params.systemsLink }} ↗</a></div>
+        {{ range $i, $system := $en.Params.systems }}
+          <figure><img src="{{ printf "landing/%s.png" . | relURL }}" alt="">{{ index $text.systemnames $i }}</figure>
+        {{ end }}
       </div>
     </div>
-  </section>
 
-  <!-- Quick Install -->
-  <section class="section section-md">
-    <div class="container">
-      <h2 class="text-center mb-4">Quick Install</h2>
-      <div class="row justify-content-center">
-        <div class="col-lg-10 col-xl-9">
-          <p class="text-center mb-3" style="color: #ccc;">Open PowerShell, Terminal, or any shell. Connect to the Pi first, then paste the installer:</p>
-          {{ highlight "ssh root@replay.local\n# default password: replayos\ncurl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash" "bash" "" }}
-          <p class="mt-3 text-center" style="color: #888; font-size: 0.85rem;">If <code>replay.local</code> doesn't resolve (common on Windows and in VMs), find the Pi's IP in your router and use <code>ssh root@&lt;ip&gt;</code> instead.</p>
-          <p class="mt-2 text-center">Then open <code>https://replay.local:8443</code> in your browser.</p>
-          <p class="mt-2 text-center" style="color: #888; font-size: 0.85rem;">Your browser will show a security warning for the local self-signed certificate. Approve the exception for your Pi to continue.</p>
-          <p class="mt-4 text-center" style="color: #888; font-size: 0.85rem;">See the <a href="{{ relref . "docs/features/install.md" }}">install guide</a> for beta builds, SD-card install, and other options.</p>
+    <section class="wrap tour" id="tour">
+      <div class="demo">
+        <div class="halo"></div>
+        {{ with index $en.Params.images 0 }}
+          <div class="phone"><img loading="lazy" id="current" src="{{ . | relURL }}" alt="{{ (index $text.tour 0).title }}"></div>
+        {{ end }}
+      </div>
+      <div>
+        <div class="label">{{ .Params.inside }}</div>
+        <h2>{{ .Params.tourHeading }}</h2>
+        <div id="steps">
+          {{ range $i, $step := .Params.tour }}
+            <details name="tour" data-src="{{ index $en.Params.images $i | relURL }}" {{ if not $i }}open{{ end }}>
+              <summary><b aria-hidden="true">{{ printf "%02d" (add $i 1) }}</b>{{ .title }}</summary>
+              <p>{{ .description }}</p>
+            </details>
+          {{ end }}
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Roadmap -->
-  <section class="section section-md">
-    <div class="container">
-      <h2 class="text-center mb-2">Roadmap</h2>
-      <p class="text-center mb-4" style="color: #888; font-size: 0.9rem;">On the horizon &mdash; planned, not yet available (in no particular order).</p>
-      <div class="row justify-content-center">
-        <div class="col-lg-9 col-xl-8">
-          <ul style="list-style: none; padding: 0; max-width: 640px; margin: 0 auto;">
-            {{ $roadmap := slice
-              "🏆 RetroAchievements achievement and progress display"
-              "✏️ ROM rename suggestions for better metadata and box-art matches"
-              "📤 Game upload from the UI"
-              "🔄 Favorites export and import for sharing"
-              `🟧 <a href="https://www.dmdos.net/">DMDos</a> integration`
-            }}
-            {{ range $roadmap }}
-            <li style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0.7rem 1rem; margin-bottom: 0.6rem; color: #ccc;">{{ . | safeHTML }}</li>
-            {{ end }}
-          </ul>
+    <section id="preview">
+      <div class="wrap">
+        <div class="label"><i></i> {{ .Params.wip }}</div>
+        <h2>{{ .Params.previewTitle }}</h2>
+        <p>{{ .Params.previewText }}</p>
+        <div class="tabs" role="group" aria-label="{{ .Params.previewLink }}">
+          {{ range $i, $screen := $en.Params.previews }}
+            <a aria-current="{{ eq $i 0 }}" href="{{ printf "landing/preview-%s-1440.png" . | relURL }}"
+               data-mobile="{{ printf "landing/preview-%s-390.png" . | relURL }}">{{ index $text.previewnames $i }}</a>
+          {{ end }}
         </div>
+        {{ with index $en.Params.previews 0 }}
+          {{ $large := printf "landing/preview-%s-1440.png" . | relURL }}
+          <a class="window" href="{{ $large }}" aria-haspopup="dialog">
+            <picture>
+              <source media="(max-width:600px)" srcset="{{ printf "landing/preview-%s-390.png" . | relURL }}">
+              <img loading="lazy" src="{{ $large }}" alt="{{ index $text.previewnames 0 }}" id="study">
+            </picture>
+            <b>{{ $text.enlarge }} ⤢</b>
+          </a>
+        {{ end }}
       </div>
-    </div>
-  </section>
-{{ end }}
+    </section>
 
-{{ define "sidebar-footer" }}
-{{ if site.Params.doks.sectionFooter -}}
-<section class="section section-md container-fluid bg-light">
-  <div class="row justify-content-center text-center">
-    <div class="col-lg-7">
-      <h2 class="mt-2">Start exploring the docs</h2>
-      <a class="btn btn-primary rounded-pill px-4 my-2" href="{{ "docs/features/" | relURL }}" role="button">{{ i18n "get_started" }}</a>
+    <section class="wrap support" id="support">
+      <div>
+        <div class="label">{{ .Params.supportTitle }}</div>
+        <h2>{{ .Params.supportHeading }}</h2>
+        <p>{{ .Params.supportText }}</p>
+        <a class="link" href="{{ $repo }}">{{ .Params.github }} ↗</a>
+      </div>
+      <div id="insiders">
+        <h3>RC Insiders</h3>
+        <p>{{ .Params.insiderText }}</p>
+        {{ range .Params.questions }}
+          <details><summary>{{ .question }}</summary><p>{{ .answer }}</p></details>
+        {{ end }}
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap row">
+      <a class="brand" href="#top"><img src="{{ $logo }}" alt="Replay Control"></a>
+      <a href="{{ $docs }}">{{ .Params.docs }}</a>
+      <a href="{{ relref $en "privacy.md" }}">{{ .Params.privacy }}</a>
+      <a href="{{ $repo }}/releases">{{ .Params.releases }} ↗</a>
+      <a href="#top">{{ .Params.top }} ↑</a>
     </div>
-  </div>
-</section>
-{{ end -}}
-{{ end }}
+  </footer>
+  <dialog aria-label="{{ .Params.previewTitle }}">
+    <div>{{ .Params.wip }} <button autofocus>{{ .Params.close }} ×</button></div>
+    <img alt="">
+  </dialog>
+</body>
+</html>

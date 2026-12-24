@@ -7,3 +7,15 @@
     languageTag = "en-US"
     footer = 'Built with <a class="text-muted" href="https://getdoks.org/">Doks</a>'
     alertText = ''
+
+[es]
+  languageName = "Español"
+  languageCode = "es"
+  weight = 20
+  disableKinds = ["taxonomy", "term", "RSS", "404"]
+
+[ja]
+  languageName = "日本語"
+  languageCode = "ja"
+  weight = 30
+  disableKinds = ["taxonomy", "term", "RSS", "404"]
