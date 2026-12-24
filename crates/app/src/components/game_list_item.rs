@@ -8,6 +8,9 @@ use crate::hooks::{LaunchControl, use_launch_control};
 use crate::i18n::{Key, t, tf, use_i18n};
 use crate::server_fns;
 
+#[derive(Clone, Copy)]
+pub struct FavoriteChanges(pub Trigger);
+
 /// Unified game list row component used across search results, developer pages,
 /// system ROM lists, and other game lists. Shows box art, game name, optional
 /// system badge, genre/rating badges, a favorite toggle, and a launch button.
@@ -61,6 +64,12 @@ pub fn GameListItem(
     let confirm_dialog = use_confirm_dialog();
 
     // Favorite toggle.
+    let changes = use_context::<FavoriteChanges>();
+    let complete = move |success: bool| {
+        if success && let Some(changes) = changes {
+            changes.0.notify();
+        }
+    };
     let is_fav = RwSignal::new(is_favorite);
     let on_toggle_fav = move |_| {
         if is_fav.get() {
@@ -79,15 +88,15 @@ pub fn GameListItem(
                     let fav_filename =
                         format!("{}@{}.fav", system.get_value(), rom_filename.get_value());
                     leptos::task::spawn_local(async move {
-                        is_fav.set(
-                            server_fns::remove_favorite(
-                                crate::page_library_key(),
-                                fav_filename,
-                                None,
-                            )
-                            .await
-                            .is_err(),
-                        );
+                        let removed = server_fns::remove_favorite(
+                            crate::page_library_key(),
+                            fav_filename,
+                            None,
+                        )
+                        .await
+                        .is_ok();
+                        is_fav.try_set(!removed);
+                        complete(removed);
                     });
                 }),
             );
@@ -97,11 +106,11 @@ pub fn GameListItem(
         let sys = system.get_value();
         let rp = rom_path.get_value();
         leptos::task::spawn_local(async move {
-            is_fav.set(
-                server_fns::add_favorite(crate::page_library_key(), sys, rp, false)
-                    .await
-                    .is_ok(),
-            );
+            let added = server_fns::add_favorite(crate::page_library_key(), sys, rp, false)
+                .await
+                .is_ok();
+            is_fav.try_set(added);
+            complete(added);
         });
     };
 

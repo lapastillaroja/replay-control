@@ -14,6 +14,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
 - **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported.
 - **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
+- **Modern collection overviews** bring system, developer and arcade board browsing into Search, with library statistics, related collections and offline Wikipedia excerpts in English, Spanish and Japanese. Filter by decade or year range and choose whether to hide hacks, betas, clones and translations by default.
 - **Saved searches** for RC Insiders. Save a search and its filters as a Discover link on Home. Open Search for the five newest links and a shortcut to manage the full list. Searches stay in this browser.
 - **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
 - **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.

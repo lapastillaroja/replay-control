@@ -17,7 +17,7 @@ It is the console-by-console and arcade-system browsing path, with quick access 
 
 The library home shows every known system as a card with its display name, manufacturer, game count, and total storage size. Systems with no games are dimmed so you can still see what Replay Control understands without mistaking those systems for active libraries.
 
-Tap a system to open its game list.
+Tap a system to open its game list. In Modern, this opens [Search](search.md) with that system selected. Remove the system filter to search your whole library. Classic keeps the dedicated system list.
 
 ## Native Games
 

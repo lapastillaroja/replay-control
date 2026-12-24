@@ -54,6 +54,18 @@ Try searching for **Capcom**. Choose **Add filter** beside the developer match t
 
 Results include games from any selected system that match all the other filters. Remove an individual filter with **×** or choose **Clear all** to start again.
 
+## Browsing in Modern
+
+Choose **Release year** for a decade shortcut or enter your own range. Use the same year twice for a single year, or leave one end blank for an open range.
+
+Under **Settings → Library & Games**, you can hide hacks, betas, clones and translations by default in new searches. This starts off and applies to this browser. Tap an active filter to include those games again. Saved searches keep the filters you chose.
+
+Choose one system, developer or arcade board to see its game and favourite totals, play time when available and related filters. Select a **+** suggestion to narrow the search while keeping your current filters. These totals describe the whole collection. The result count below the filters reflects your current search.
+
+On small screens, tap **About** to read a short Wikipedia excerpt where available. The excerpts work offline. Only opening the original article requires an internet connection.
+
+Adding another system, developer or board hides the overview so you can focus on the matching games. Genre, year and other game filters keep it visible.
+
 ## Saved searches
 
 RC Insiders can select **Save search**, keep the suggested name or type a new one. Saved searches appear on Home as Discover links. Open Search with no filters or search text to see the five newest links. Select **Manage searches** to see the full list. They stay in the current browser. Edit or remove them under **Settings → Library & Games → Saved searches**.

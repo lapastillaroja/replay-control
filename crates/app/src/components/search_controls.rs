@@ -1,6 +1,7 @@
+use crate::ui::modern::search::YearFilter;
 use leptos::prelude::*;
 
-use crate::components::filter_chips::{FilterChips, FilterState};
+use crate::components::filter_chips::{ExclusionChips, FilterChips, FilterState};
 use crate::i18n::{Key, t, use_i18n};
 
 #[component]
@@ -9,6 +10,7 @@ pub fn SearchControls(
     filters: FilterState,
     #[prop(into)] placeholder: Signal<String>,
     #[prop(into)] show_clones: Signal<bool>,
+    #[prop(optional)] modern: bool,
     #[prop(optional)] autofocus: bool,
     #[prop(default = String::new())] filters_class: String,
     #[prop(optional)] genre_dropdown: Option<AnyView>,
@@ -41,8 +43,13 @@ pub fn SearchControls(
             />
         </div>
         <div class=filter_classes>
-            <FilterChips filters show_clones />
+            {(!modern).then(|| view! { <ExclusionChips filters show_clones /> })}
+            <FilterChips filters />
             {genre_dropdown}
+            {modern.then(|| view! {
+                <YearFilter filters />
+                <ExclusionChips filters show_clones />
+            })}
             {extra_action.map(|action| view! {
                 <div class="search-controls-action">{action}</div>
             })}

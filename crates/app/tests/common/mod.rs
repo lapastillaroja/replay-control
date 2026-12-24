@@ -237,6 +237,7 @@ pub fn register_server_fns() {
     server_fn::axum::register_explicit::<server_fns::GetGameResourceLinks>();
     server_fn::axum::register_explicit::<server_fns::AddGameResourceLink>();
     server_fn::axum::register_explicit::<server_fns::RemoveGameResourceLink>();
+    server_fn::axum::register_explicit::<server_fns::GetCollection>();
     server_fn::axum::register_explicit::<server_fns::GlobalSearch>();
     server_fn::axum::register_explicit::<server_fns::GetAllGenres>();
     server_fn::axum::register_explicit::<server_fns::GetSystemGenres>();

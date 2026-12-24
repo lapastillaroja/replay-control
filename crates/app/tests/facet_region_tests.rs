@@ -11,7 +11,9 @@ use server_fn::ServerFn;
 use tower::ServiceExt;
 
 use common::{TestEnv, init_executor, nes_entry, register_server_fns, seed_system, test_router};
-use replay_control_app::server_fns::{GetRelatedGames, GlobalSearch, SearchByDeveloper};
+use replay_control_app::server_fns::{
+    GetCollection, GetRelatedGames, GlobalSearch, SearchByDeveloper,
+};
 use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core_server::library_db::GameEntry;
@@ -332,4 +334,47 @@ async fn empty_secondary_does_not_rank_unknown_region_above_world() {
         "Super C (World).nes",
         "a 'world' release should outrank an unknown-region dump when no secondary is set"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn collection_counts_and_recognition_use_the_local_library() {
+    setup();
+    let env = TestEnv::new().await;
+    let one = GameEntry {
+        board: Some(ArcadeBoard::Cps2),
+        ..dev_entry("one.zip", "Street", "Capcom", false)
+    };
+    let two = GameEntry {
+        is_mature: true,
+        ..dev_entry("two.zip", "Other", "Other", false)
+    };
+    seed_system(&env.state, "nintendo_nes", vec![one, two]).await;
+    let app = test_router(env.state.clone());
+    let context = post_form::<GetCollection>(
+        app.clone(),
+        "system=&developer=capcom&board=&language=es".into(),
+    )
+    .await;
+    assert_eq!(context["games"], 1);
+    assert_eq!(context["favorites"], 0);
+    assert!(context["playtime"].is_null());
+    assert!(
+        context["article"]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://es.wikipedia.org/")
+    );
+    assert!(
+        context["related"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["Board"] == "Cps2")
+    );
+    let results=post_form::<GlobalSearch>(app.clone(),"query=cps2+street&hide_hacks=false&hide_translations=false&hide_betas=false&hide_clones=false&genre=&per_system_limit=3&systems=nintendo_nes&recognize_board=true".into()).await;
+    assert_eq!(results["total_results"], 1);
+    assert_eq!(results["recognized"]["remaining_query"], "street");
+    let audit = filtered(app, "systems=nintendo_nes&only_mature=true".into()).await;
+    assert_eq!(audit["total_results"], 1);
+    assert_eq!(audit["games"][0]["rom_filename"], "two.zip");
 }

@@ -10,7 +10,10 @@ use super::*;
 #[cfg(feature = "ssr")]
 use replay_control_core::{arcade_board::ArcadeBoard, title_utils::filename_stem};
 #[cfg(feature = "ssr")]
-use replay_control_core_server::library_db::{LibraryDb, SearchFilter};
+use replay_control_core_server::{
+    library::search_recognizer,
+    library_db::{LibraryDb, SearchFilter},
+};
 
 /// Developer search result: a matched developer with their games.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +92,7 @@ pub struct BoardSearchResult {
 pub struct GlobalSearchResults {
     pub games: Vec<RomListEntry>,
     pub groups: Vec<SystemSearchGroup>,
+    pub recognized: RecognizedFilter,
     pub total_results: usize,
     pub total_systems: usize,
 }
@@ -148,6 +152,8 @@ pub async fn global_search(
     #[server(default)] developer: String,
     #[server(default)] board: String,
     #[server(default)] offset: usize,
+    #[server(default)] only_mature: bool,
+    #[server(default)] recognize_board: bool,
 ) -> Result<GlobalSearchResults, ServerFnError> {
     use replay_control_core::systems::{self as sys_db};
     use replay_control_core_server::library_db::{GameEntry, LibraryDb};
@@ -156,15 +162,27 @@ pub async fn global_search(
     let region_pref = state.region_preference();
     let region_secondary = state.region_preference_secondary();
 
-    let q = query.trim().to_lowercase();
+    let mut q = query.trim().to_lowercase();
 
-    let board = if board.is_empty() {
+    let mut board = if board.is_empty() {
         None
     } else if let Some(value) = ArcadeBoard::from_tag(&board) {
         Some(value)
     } else {
         return Ok(GlobalSearchResults::default());
     };
+    let mut recognized = RecognizedFilter::default();
+    if recognize_board && board.is_none() && !systems.is_empty() {
+        let parsed = search_recognizer::recognize(&query);
+        if let Some(value) = parsed.filters.board {
+            board = Some(value);
+            q = parsed.remaining_text.to_lowercase();
+            recognized = RecognizedFilter {
+                board: Some(value.display_label()),
+                remaining_query: parsed.remaining_text,
+            };
+        }
+    }
     let scoped = !systems.is_empty() || !developer.is_empty() || board.is_some();
     let per_system_limit = per_system_limit.clamp(1, 20);
     if !scoped
@@ -199,7 +217,7 @@ pub async fn global_search(
                 developer: (!developer.is_empty()).then_some(developer.as_str()),
                 board,
                 has_achievements,
-                only_mature: false,
+                only_mature,
             };
             LibraryDb::search_game_library_ranked(
                 conn,
@@ -218,6 +236,7 @@ pub async fn global_search(
 
     if scoped {
         return Ok(GlobalSearchResults {
+            recognized,
             games: super::enrich_game_entries(&state, candidates).await,
             total_results,
             ..Default::default()
@@ -284,6 +303,7 @@ pub async fn global_search(
         total_results,
         total_systems,
         games: Vec::new(),
+        recognized,
     })
 }
 

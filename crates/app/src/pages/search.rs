@@ -1,13 +1,15 @@
+use crate::ui::modern::collection::CollectionHeader;
 use leptos::prelude::*;
 use leptos_router::components::Redirect;
 #[cfg(feature = "hydrate")]
 use leptos_router::hooks::use_navigate;
-use leptos_router::hooks::{use_params_map, use_query_map};
+use leptos_router::hooks::{use_location, use_params_map, use_query_map};
 use replay_control_core::systems::system_display_name;
+use replay_control_core::{collection::Collection, insiders::Interface, systems::is_arcade_system};
 use server_fn::ServerFnError;
 
 use crate::components::filter_chips::FilterState;
-use crate::components::game_list_item::GameListItem;
+use crate::components::game_list_item::{FavoriteChanges, GameListItem};
 use crate::components::genre_dropdown::GenreDropdown;
 use crate::components::saved_searches::{SaveSearch, SavedLinks, Scope, SearchParams};
 use crate::components::search_controls::{RandomGameButton, SearchControls};
@@ -27,7 +29,11 @@ pub fn SearchRedirect(key: &'static str, filter: &'static str) -> impl IntoView 
     view! { <Redirect path=format!("/search{}",query.to_query_string()) /> }
 }
 
-async fn search(p: SearchParams, offset: usize) -> Result<GlobalSearchResults, ServerFnError> {
+async fn search(
+    p: SearchParams,
+    offset: usize,
+    modern: bool,
+) -> Result<GlobalSearchResults, ServerFnError> {
     server_fns::global_search(
         p.query,
         p.hide_hacks,
@@ -46,6 +52,8 @@ async fn search(p: SearchParams, offset: usize) -> Result<GlobalSearchResults, S
         p.scope.developer,
         p.scope.board,
         offset,
+        p.only_mature,
+        modern,
     )
     .await
 }
@@ -57,7 +65,21 @@ const MAX_RECENT_SEARCHES: usize = 8;
 
 #[component]
 pub fn SearchPage() -> impl IntoView {
+    let location = use_location();
+    let modern = expect_context::<Interface>() == Interface::Modern;
+    view! {
+        <For each=move || [location.search.get()] key=String::clone let:_query>
+            <SearchForm modern />
+        </For>
+    }
+}
+
+#[component]
+fn SearchForm(modern: bool) -> impl IntoView {
     let i18n = use_i18n();
+    if modern {
+        provide_context(FavoriteChanges(Trigger::new()));
+    }
     let query_map = use_query_map();
     #[cfg(feature = "hydrate")]
     let navigate = StoredValue::new(use_navigate());
@@ -67,7 +89,13 @@ pub fn SearchPage() -> impl IntoView {
     let initial_query = qm.get("q").unwrap_or_default();
     let filters = FilterState::from_query_map(&qm);
     let scope = RwSignal::new(Scope::from_query(&qm));
+    let autofocus = !modern || !scope.read_untracked().active();
     let editing = qm.get("edit").as_deref() == Some("true");
+    #[cfg(feature = "hydrate")]
+    if modern {
+        use crate::ui::modern::search::apply_defaults;
+        apply_defaults(&qm, filters);
+    }
     drop(qm);
 
     // Signals for user input.
@@ -82,7 +110,19 @@ pub fn SearchPage() -> impl IntoView {
     let random_loading = RwSignal::new(false);
 
     // Genre list resource.
-    let genres_resource = Resource::new_blocking(|| (), |_| server_fns::get_all_genres());
+    let system = Memo::new(move |_| match scope.read().collection() {
+        Some(Collection::System(id)) if modern => Some(id),
+        _ => None,
+    });
+    let genres_resource = Resource::new_blocking(
+        move || (system.get(), filters.only_mature.get()),
+        |(system, mature)| async move {
+            match system {
+                Some(id) => server_fns::get_system_genres(id, mature).await,
+                None => server_fns::get_all_genres().await,
+            }
+        },
+    );
 
     // Load recent searches from localStorage after hydration.
     // This runs as a one-shot effect so SSR and hydration both see an empty
@@ -108,7 +148,7 @@ pub fn SearchPage() -> impl IntoView {
         Effect::watch(
             move || submitted.get(),
             move |params, _, _| {
-                let url = params.href();
+                let url = params.exact_href();
                 let _ = window().history().and_then(|history| {
                     history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
                 });
@@ -127,7 +167,10 @@ pub fn SearchPage() -> impl IntoView {
         );
     }
 
-    let results = Resource::new(move || submitted.get(), |params| search(params, 0));
+    let results = Resource::new(
+        move || submitted.get(),
+        move |params| search(params, 0, modern),
+    );
     let developer_results = Resource::new(
         move || debounced_query.get(),
         |q| server_fns::search_by_developer(q, 3),
@@ -167,8 +210,13 @@ pub fn SearchPage() -> impl IntoView {
         #[cfg(feature = "hydrate")]
         {
             let navigate = navigate.get_value();
+            let target = system.get_untracked();
             leptos::task::spawn_local(async move {
-                match server_fns::random_game().await {
+                let result = match target {
+                    Some(id) => server_fns::random_game_for_system(id).await,
+                    None => server_fns::random_game().await,
+                };
+                match result {
                     Ok((system, rom_filename)) => {
                         let href =
                             format!("/games/{}/{}", system, urlencoding::encode(&rom_filename));
@@ -182,6 +230,15 @@ pub fn SearchPage() -> impl IntoView {
         }
     };
 
+    let expanded = RwSignal::new(false);
+    let placeholder = Signal::derive(move || {
+        let key = if modern && scope.read().active() {
+            Key::GamesSearchPlaceholder
+        } else {
+            Key::SearchPlaceholder
+        };
+        t(i18n.locale.get(), key)
+    });
     let genre_dropdown = view! {
         <Suspense>
             {move || Suspend::new(async move {
@@ -198,17 +255,33 @@ pub fn SearchPage() -> impl IntoView {
 
     view! {
         <div class="page search-page">
-            <div class="global-search-controls">
+            {modern.then(||view!{<CollectionHeader scope />})}
+            <div class="global-search-controls" class:filters-expanded=move ||expanded.get()>
+                {modern.then(move ||view!{
+                    <button class="collection-filters filter-chip" aria-expanded=move ||expanded.get().to_string()
+                        on:click=move |_| expanded.update(|value| *value = !*value)>
+                        {move ||t(i18n.locale.get(), Key::CollectionFilters)}
+                        {move ||if expanded.get() {" ▴"} else {" ▾"}}
+                    </button>
+                })}
                 <SearchControls
+                    modern
                     query=search_input
                     filters
-                    placeholder=Signal::derive(move || t(i18n.locale.get(), Key::SearchPlaceholder))
-                    show_clones=Signal::derive(|| true)
-                    autofocus=true
+                    placeholder
+                    show_clones=Signal::derive(move || filters.hide_clones.get() || system.read().as_deref().is_none_or(is_arcade_system))
+                    autofocus
                     genre_dropdown=genre_dropdown
                 />
 
-                <SearchScope scope />
+                <SearchScope scope>
+                    <Show when=move ||system.read().is_some()>
+                        <RandomGameButton loading=random_loading on_click=on_random_game />
+                    </Show>
+                </SearchScope>
+                <Show when=move ||filters.only_mature.get()>
+                    <button class="filter-chip filter-chip-active" on:click=move |_|filters.only_mature.set(false)>{move ||t(i18n.locale.get(),Key::GameDetailMatureCategory)}" ×"</button>
+                </Show>
                 <SaveSearch current editing load />
             </div>
 
@@ -264,8 +337,17 @@ pub fn SearchPage() -> impl IntoView {
                     let locale = i18n.locale.get();
                     let data = results.await?;
                     let params = submitted.get_untracked();
+                    let recognized=data.recognized.board.clone().map(|label|{
+                        let rest=data.recognized.remaining_query.clone();
+                        let remove=move |_|{
+                            search_input.set(rest.clone());
+                            debounced_query.set(rest.clone());
+                        };
+                        view!{<button class="filter-chip filter-chip-active recognized-board" on:click=remove>{label}" ×"</button>}
+                    });
                     Ok::<_, ServerFnError>(view! {
-                        <SearchResults data locale params scope />
+                        {recognized}
+                        <SearchResults data locale params scope modern />
                     })
                 })}
             </Suspense>
@@ -327,7 +409,7 @@ fn RecentSearches(
 }
 
 #[component]
-fn SearchScope(scope: RwSignal<Scope>) -> impl IntoView {
+fn SearchScope(scope: RwSignal<Scope>, children: Children) -> impl IntoView {
     let i18n = use_i18n();
     let systems = Resource::new_blocking(|| (), |_| server_fns::get_systems());
     let open = RwSignal::new(false);
@@ -360,6 +442,7 @@ fn SearchScope(scope: RwSignal<Scope>) -> impl IntoView {
                 {move || t(i18n.locale.get(),Key::CommonSystems)}{move || if open.get() {" ▴"} else {" ▾"}}
             </button>
             {chips}
+            {children()}
         </div>
         <Suspense>
             {move || Suspend::new(async move {
@@ -460,6 +543,7 @@ fn SearchResults(
     locale: Locale,
     params: SearchParams,
     scope: RwSignal<Scope>,
+    modern: bool,
 ) -> impl IntoView {
     if !params.searchable() {
         return ().into_any();
@@ -468,7 +552,7 @@ fn SearchResults(
         return view! { <p class="empty-state">{t(locale,Key::SearchNoResults)}</p> }.into_any();
     }
     if params.scope.active() {
-        return view! { <ScopedGames data params locale /> }.into_any();
+        return view! { <ScopedGames data params locale modern /> }.into_any();
     }
     let summary = format!(
         "{} {} {} {}",
@@ -500,14 +584,20 @@ fn SearchResults(
 }
 
 #[component]
-fn ScopedGames(data: GlobalSearchResults, params: SearchParams, locale: Locale) -> impl IntoView {
+fn ScopedGames(
+    data: GlobalSearchResults,
+    params: SearchParams,
+    locale: Locale,
+    modern: bool,
+) -> impl IntoView {
+    let show_system = !modern || params.scope.systems.len() != 1;
     let total = data.total_results;
     let summary = tf(locale, Key::CountGames, &[&total.to_string()]);
     let rows = RwSignal::new(data.games);
     let sentinel = NodeRef::new();
     let finished = RwSignal::new(false);
     let more = Action::new(move |offset: &usize| {
-        let next = search(params.clone(), *offset);
+        let next = search(params.clone(), *offset, modern);
         async move {
             let result = next.await?;
             if result.games.is_empty() {
@@ -531,7 +621,7 @@ fn ScopedGames(data: GlobalSearchResults, params: SearchParams, locale: Locale) 
         <p class="search-summary">{summary}</p>
         <div class="search-group-results scoped-games">
             <For each=move ||rows.get() key=|row|row.rom_path.clone() let:result>
-                <SearchResultItem result show_system=true />
+                <SearchResultItem result show_system />
             </For>
         </div>
         <Show when=move || !finished.get() && rows.read().len()<total>

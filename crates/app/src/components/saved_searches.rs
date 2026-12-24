@@ -1,12 +1,13 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::params::ParamsMap;
+use replay_control_core::collection::Collection;
 use replay_control_core::insiders::Access;
 use replay_control_core::{arcade_board::ArcadeBoard, systems::system_display_name};
 use serde::{Deserialize, Serialize};
 
 use crate::components::filter_chips::FilterState;
-use crate::i18n::{Key, Locale, t, use_i18n};
+use crate::i18n::{Key, Locale, t, tf, use_i18n};
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,6 +34,9 @@ impl Scope {
             board: map.get("board").unwrap_or_default(),
         }
     }
+    pub fn collection(&self) -> Option<Collection> {
+        Collection::single(&self.systems, &self.developer, &self.board)
+    }
     pub fn active(&self) -> bool {
         !self.systems.is_empty() || !self.developer.is_empty() || !self.board.is_empty()
     }
@@ -41,6 +45,18 @@ impl Scope {
             .map(|board| board.display_label())
             .unwrap_or_else(|| self.board.clone())
     }
+    pub fn add_collection(&mut self, topic: &Collection) {
+        match topic {
+            Collection::System(id) => {
+                if let Err(index) = self.systems.binary_search(id) {
+                    self.systems.insert(index, id.clone());
+                }
+            }
+            Collection::Developer(name) => self.developer.clone_from(name),
+            Collection::Board(board) => self.board = board.as_tag().into(),
+        }
+    }
+
     pub fn toggle_system(&mut self, id: &str) {
         match self.systems.binary_search_by(|v| v.as_str().cmp(id)) {
             Ok(index) => {
@@ -56,6 +72,7 @@ impl Scope {
 pub struct SearchParams {
     pub scope: Scope,
     pub query: String,
+    pub only_mature: bool,
     pub hide_hacks: bool,
     pub hide_translations: bool,
     pub hide_betas: bool,
@@ -74,6 +91,7 @@ impl SearchParams {
         Self {
             query,
             scope,
+            only_mature: filters.only_mature.get(),
             hide_hacks: filters.hide_hacks.get(),
             hide_translations: filters.hide_translations.get(),
             hide_betas: filters.hide_betas.get(),
@@ -98,6 +116,7 @@ impl SearchParams {
         scope.set(self.scope);
         query.set(self.query.clone());
         debounced.set(self.query);
+        filters.only_mature.set(self.only_mature);
         filters.hide_hacks.set(self.hide_hacks);
         filters.hide_translations.set(self.hide_translations);
         filters.hide_betas.set(self.hide_betas);
@@ -123,15 +142,8 @@ impl SearchParams {
             || self.max_year.is_some()
     }
 
-    fn flags(&self) -> [(bool, &'static str, Key); 7] {
+    fn exclusions(&self) -> [(bool, &'static str, Key); 4] {
         [
-            (self.multiplayer_only, "multiplayer", Key::FilterMultiplayer),
-            (self.coop_only, "coop", Key::FilterCoOp),
-            (
-                self.has_achievements,
-                "has_achievements",
-                Key::FilterHasAchievements,
-            ),
             (self.hide_hacks, "hide_hacks", Key::FilterHideHacks),
             (
                 self.hide_translations,
@@ -156,7 +168,16 @@ impl SearchParams {
                 params.push(format!("{key}={}", urlencoding::encode(value)));
             }
         }
-        for (enabled, key, _) in self.flags() {
+        let flags = [
+            (self.only_mature, "only_mature"),
+            (self.multiplayer_only, "multiplayer"),
+            (self.coop_only, "coop"),
+            (self.has_achievements, "has_achievements"),
+        ];
+        for (enabled, key) in flags
+            .into_iter()
+            .chain(self.exclusions().map(|(value, key, _)| (value, key)))
+        {
             if enabled {
                 params.push(format!("{key}=true"));
             }
@@ -181,6 +202,21 @@ impl SearchParams {
         format!("/search{}", self.query_string())
     }
 
+    pub fn exact_href(&self) -> String {
+        let href = self.href();
+        #[cfg(feature = "hydrate")]
+        {
+            use crate::ui::modern::search::hide_variants;
+            if self.searchable()
+                && !self.exclusions().iter().any(|(hidden, _, _)| *hidden)
+                && hide_variants()
+            {
+                return format!("{href}&variants=all");
+            }
+        }
+        href
+    }
+
     fn suggestion(&self, locale: Locale) -> String {
         let mut parts = Vec::new();
         for text in [self.query.trim(), self.genre.trim()] {
@@ -194,24 +230,67 @@ impl SearchParams {
         if !self.scope.board.is_empty() {
             parts.push(self.scope.board_label());
         }
-        parts.extend(self.scope.systems.iter().map(|id| system_display_name(id)));
-        match (self.min_year, self.max_year) {
-            (Some(a), Some(b)) if a != b => parts.push(format!("{a}–{b}")),
-            (Some(a), Some(_)) => parts.push(a.to_string()),
-            (Some(a), None) => parts.push(format!("{a}+")),
-            (None, Some(b)) => parts.push(format!("≤ {b}")),
-            _ => (),
+        if let Some(first) = self.scope.systems.first() {
+            let mut system = system_display_name(first);
+            if self.scope.systems.len() > 1 {
+                system.push_str(&format!(" +{}", self.scope.systems.len() - 1));
+            }
+            parts.push(system);
+        }
+        if let Some(period) = year_label(locale, self.min_year, self.max_year) {
+            parts.push(period);
         }
         if let Some(rating) = self.min_rating {
             parts.push(format!("★ {rating}+"));
         }
-        for (enabled, _, key) in self.flags() {
-            if enabled {
-                parts.push(t(locale, key).to_owned());
+        let icon = if self.coop_only {
+            parts.push(t(locale, Key::SearchDuo).into());
+            "🤝"
+        } else if self.multiplayer_only {
+            parts.push(t(locale, Key::SearchParty).into());
+            "🕹️"
+        } else if self.has_achievements {
+            "🏆"
+        } else if self.min_year.is_some() || self.max_year.is_some() {
+            "📼"
+        } else {
+            "🎮"
+        };
+        if self.has_achievements {
+            parts.push(t(locale, Key::SearchHunt).into());
+        }
+        if self.only_mature {
+            parts.push(t(locale, Key::GameDetailMatureCategory).into());
+        }
+        if self.hide_hacks && self.hide_translations && self.hide_betas && self.hide_clones {
+            parts.push(t(locale, Key::SearchOriginals).into());
+        } else {
+            for (enabled, _, key) in self.exclusions() {
+                if enabled {
+                    parts.push(t(locale, key).into());
+                }
             }
         }
-        parts.join(" · ").chars().take(80).collect()
+        let name = format!("{icon} {}", parts.join(" · "));
+        if name.chars().count() > 80 {
+            name.chars().take(79).chain(['…']).collect()
+        } else {
+            name
+        }
     }
+}
+
+pub fn year_label(locale: Locale, start: Option<u16>, end: Option<u16>) -> Option<String> {
+    Some(match (start, end) {
+        (Some(a), Some(b)) if a.is_multiple_of(10) && b.checked_sub(a) == Some(9) => {
+            tf(locale, Key::YearDecade, &[&a.to_string()])
+        }
+        (Some(a), Some(b)) if a == b => a.to_string(),
+        (Some(a), Some(b)) => format!("{a}–{b}"),
+        (Some(a), None) => format!("{a}+"),
+        (None, Some(b)) => format!("≤ {b}"),
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -313,7 +392,7 @@ pub(crate) fn SavedLinks(#[prop(optional)] load: Option<Callback<SearchParams>>)
             .rev()
             .take(if load.is_some() { 5 } else { usize::MAX })
             .map(|entry| {
-                let href = entry.params.href();
+                let href = entry.params.exact_href();
                 let name = entry.name.clone();
                 let params = entry.params.clone();
                 let open = move |event: leptos::ev::MouseEvent| {
@@ -454,7 +533,7 @@ pub(crate) fn SavedSearchSettings() -> impl IntoView {
     let saved = expect_context::<SavedSearches>();
     let i18n = use_i18n();
     view! {
-        <Show when=move || saved.visible()>
+        <Show when=move || saved.access.get().preview_enabled()>
             <div class="menu-list">
                 <A href="/settings/searches" attr:class="menu-item">
                     <span class="menu-label">{move || t(i18n.locale.get(),Key::SavedSearches)}</span>
@@ -486,11 +565,14 @@ pub(crate) fn SavedSearchPage() -> impl IntoView {
                 <A href="/settings#settings-library-games" attr:class="back-btn">{move || t(i18n.locale.get(),Key::GamesBack)}</A>
                 <h2 class="page-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h2>
             </div>
-            <Show when=move || saved.visible() fallback=move || view! {
+            <Show when=move || saved.access.get().preview_enabled() fallback=move || view! {
                 <A href="/search" attr:class="section-link">{move || t(i18n.locale.get(),Key::NavSearch)}</A>
             }>
             <section class="saved-search-settings">
                 <p class="form-hint">{move || t(i18n.locale.get(),Key::SearchLocalHint)}</p>
+                <Show when=move || saved.items.read().is_empty()>
+                    <A href="/search" attr:class="section-link">{move ||t(i18n.locale.get(),Key::SearchEmptySaved)}</A>
+                </Show>
                 {rows}
                 <Show when=move || saved.error.get()><span role="alert">{move || t(i18n.locale.get(),Key::SearchStorageError)}</span></Show>
             </section>
@@ -505,7 +587,7 @@ fn saved_row(
     deleting: RwSignal<Option<SearchParams>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
-    let href = item.params.href();
+    let href = item.params.exact_href();
     let edit = format!("{href}&edit=true");
     let params = StoredValue::new(item.params);
     let confirm = move || deleting.read().as_ref() == Some(&params.get_value());
@@ -535,6 +617,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn related_filters_refine_the_current_search() {
+        let mut params = SearchParams {
+            query: "street".into(),
+            min_year: Some(1990),
+            ..Default::default()
+        };
+        let system = Collection::System("arcade_fbneo".into());
+        params.scope.add_collection(&system);
+        params
+            .scope
+            .add_collection(&Collection::Developer("Capcom".into()));
+        params
+            .scope
+            .add_collection(&Collection::Board(ArcadeBoard::Cps2));
+        params.scope.add_collection(&system);
+        assert_eq!(
+            params.href(),
+            "/search?q=street&system=arcade_fbneo&developer=Capcom&board=cps2&min_year=1990"
+        );
+        assert!(params.scope.collection().is_none());
+    }
+
+    #[test]
     fn encoded_link_and_readable_name_share_filters() {
         let params = SearchParams {
             query: "A & B".into(),
@@ -551,10 +656,7 @@ mod tests {
         );
         assert_eq!(
             params.suggestion(Locale::Es),
-            format!(
-                "A & B · Beat 'em up · 1990–1999 · ★ 4.5+ · {}",
-                t(Locale::Es, Key::FilterCoOp)
-            )
+            "🤝 A & B · Beat 'em up · Años 1990 · ★ 4.5+ · Cooperativo de sofá"
         );
     }
 

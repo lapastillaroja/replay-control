@@ -54,6 +54,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::StatsFavorites => "Favoritos",
         Key::CountGames => "{0} juegos",
         Key::CountGamesPartial => "{0} / {1} juegos",
+        Key::CollectionFilters => "Filtros",
+        Key::CollectionAbout => "Información",
         Key::FavoritesSummary => "Favoritos {0} · Sistemas {1}",
         Key::CountFavorites => "{0} favoritos",
         Key::CountFavoritesPartial => "{0} / {1} favoritos",
@@ -929,6 +931,18 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchOtherBoards => "Otras placas arcade que coinciden con",
 
         // Filters
+        Key::FilterYears => "Año de lanzamiento",
+        Key::YearStart => "Desde",
+        Key::YearEnd => "Hasta",
+        Key::YearDecade => "Años {0}",
+        Key::SearchExclusions => {
+            "Ocultar hacks, betas, clones y traducciones por defecto en nuevas búsquedas"
+        }
+        Key::SearchDuo => "Cooperativo de sofá",
+        Key::SearchParty => "¡Jugador 2, pulsa START!",
+        Key::SearchHunt => "A la caza de logros",
+        Key::SearchOriginals => "Originales",
+        Key::SearchEmptySaved => "Guarda una búsqueda para verla aquí.",
         Key::FilterHideHacks => "Ocultar hacks",
         Key::FilterGenreAll => "Todos los géneros",
         Key::FilterHideTranslations => "Ocultar traducciones",

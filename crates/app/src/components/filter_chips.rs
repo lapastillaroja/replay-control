@@ -1,6 +1,5 @@
 use leptos::prelude::*;
 
-use crate::components::genre_dropdown::GenreDropdown;
 use crate::i18n::{Key, t, use_i18n};
 
 /// Rating filter dropdown — "Any", "3+", "3.5+", "4+", "4.5+".
@@ -123,18 +122,18 @@ fn FilterChip(signal: RwSignal<bool>, label_key: Key) -> impl IntoView {
     }
 }
 
-/// Renders the shared set of filter chips (hacks, translations, betas, clones, multiplayer)
-/// plus an optional genre dropdown.
-///
-/// - `show_clones`: controls whether the "hide clones" chip is shown (typically
-///   gated on `is_arcade` in rom_list, always shown in search).
-/// - `genre_list`: when `Some`, renders a `GenreDropdown` at the end.
 #[component]
-pub fn FilterChips(
-    filters: FilterState,
-    #[prop(into)] show_clones: Signal<bool>,
-    #[prop(optional)] genre_list: Option<Vec<String>>,
-) -> impl IntoView {
+pub fn FilterChips(filters: FilterState) -> impl IntoView {
+    view! {
+        <FilterChip signal=filters.multiplayer_only label_key=Key::FilterMultiplayer />
+        <FilterChip signal=filters.coop_only label_key=Key::FilterCoOp />
+        <FilterChip signal=filters.has_achievements label_key=Key::FilterHasAchievements />
+        <RatingDropdown min_rating=filters.min_rating />
+    }
+}
+
+#[component]
+pub fn ExclusionChips(filters: FilterState, show_clones: Signal<bool>) -> impl IntoView {
     view! {
         <FilterChip signal=filters.hide_hacks label_key=Key::FilterHideHacks />
         <FilterChip signal=filters.hide_translations label_key=Key::FilterHideTranslations />
@@ -142,12 +141,5 @@ pub fn FilterChips(
         <Show when=move || show_clones.get()>
             <FilterChip signal=filters.hide_clones label_key=Key::FilterHideClones />
         </Show>
-        <FilterChip signal=filters.multiplayer_only label_key=Key::FilterMultiplayer />
-        <FilterChip signal=filters.coop_only label_key=Key::FilterCoOp />
-        <FilterChip signal=filters.has_achievements label_key=Key::FilterHasAchievements />
-        {genre_list.map(|gl| {
-            view! { <GenreDropdown genre=filters.genre genre_list=gl /> }
-        })}
-        <RatingDropdown min_rating=filters.min_rating />
     }
 }

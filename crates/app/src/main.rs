@@ -38,11 +38,11 @@ mod ssr {
     use replay_control_app::server_fns::{
         AddGameResourceLink, ChangeRcInsiderCode, CompleteFirstSetup, DeleteUserCapture,
         DowngradeAdminToUser, EnableReplayApiAssisted, GetActiveOverrideConfigs,
-        GetAdminSessionTimeout, GetAuthStatus, GetGamePlaytime, GetGameResourceLinks,
-        GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats, GetRcInsiders, GetReplayApiStatus,
-        GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings, GetSaveStateSlots,
-        GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode, Logout,
-        LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
+        GetAdminSessionTimeout, GetAuthStatus, GetCollection, GetGamePlaytime,
+        GetGameResourceLinks, GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats, GetRcInsiders,
+        GetReplayApiStatus, GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings,
+        GetSaveStateSlots, GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode,
+        Logout, LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
         RemoveActiveOverrideSettings, RemoveGameResourceLink, ReprobeReplayApi,
         RestartReplayosGame, ResumeGame, SaveActiveOverrideConfig, SaveLinkPlayConfig,
         SaveReplayInsiderTokenAndRestart, SaveReplayosKioskMode, SaveReplayosMessageDuration,
@@ -982,6 +982,7 @@ mod ssr {
         server_fn::axum::register_explicit::<replay_control_app::server_fns::AddGameVideo>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::RemoveGameVideo>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::SearchGameVideos>();
+        server_fn::axum::register_explicit::<GetCollection>();
         server_fn::axum::register_explicit::<GetGameResourceLinks>();
         server_fn::axum::register_explicit::<AddGameResourceLink>();
         server_fn::axum::register_explicit::<RemoveGameResourceLink>();

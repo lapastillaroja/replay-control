@@ -1,11 +1,12 @@
 """Shared browser journeys and the per-browser Modern preview."""
 
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PI_URL, goto_hydrated, wait_hydrated
+from conftest import CONTAINER, PI_URL, goto_hydrated, wait_hydrated
 
 
 def switch(page, interface):
@@ -109,7 +110,7 @@ def test_direct_game_link_uses_one_recommendation_snapshot(page, interface):
         if not system.count():
             pytest.skip("Requires at least one game in the library")
         system.click()
-        game = page.locator(".rom-list a[href^='/games/']").first
+        game = page.locator(".rom-list a[href^='/games/'], .scoped-games a[href^='/games/']").first
     expect(game).to_be_visible(timeout=15000)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
@@ -279,7 +280,8 @@ def test_saved_search_discovery(page, interface):
     page.locator(".delete-search").click()
     expect(page.locator(".saved-row span")).to_be_visible()
     page.locator(".delete-search").click()
-    expect(page.locator(".saved-search-settings")).to_have_count(0)
+    expect(page.locator(".saved-search-settings .saved-row")).to_have_count(0)
+    expect(page.locator(".saved-search-settings a")).to_be_visible()
     home.click()
     expect(page.locator(".systems-grid")).to_be_visible()
     expect(page.locator(".saved-searches")).to_have_count(0)
@@ -378,3 +380,102 @@ def test_empty_search_limits_shortcuts_and_keeps_full_manager(page):
     page.locator(".search-reset").click()
     page.locator(".saved-searches .section-link").click()
     expect(page.locator(".saved-row")).to_have_count(6)
+
+
+def test_modern_collection_navigation_and_offline_info(page):
+    choose_preview(page)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    goto_hydrated(page, "/games/nintendo_nes?min_year=1985", timeout=60000)
+    header = page.locator(".collection-header")
+    expect(header.locator("h1")).to_contain_text("NES")
+    expect(header.locator(".collection-counts")).to_be_visible(timeout=15000)
+    assert parse_qs(urlsplit(page.url).query)["min_year"] == ["1985"]
+    expect(page.locator(".random-game-btn")).to_be_visible()
+    page.set_viewport_size({"width": 375, "height": 820})
+    expect(header.locator("p")).to_be_hidden()
+    toggle = page.locator(".collection-filters")
+    expect(toggle).to_be_visible()
+    toggle.click()
+    expect(page.locator(".search-filters")).to_be_visible()
+    chip = page.locator(".search-filters button").first
+    chip.click()
+    toggle.click()
+    expect(chip).to_be_visible()
+    expect(header).to_be_visible()
+    header.locator(".collection-about button").click()
+    expect(header.locator("p")).to_be_visible()
+    assert not any("wikipedia.org" in url for url in requests)
+    page.locator(".search-reset").click()
+    expect(header).to_have_count(0)
+    goto_hydrated(page, "/search?developer=Capcom", timeout=60000)
+    expect(header.locator("h1")).to_have_text("Capcom")
+    expect(header.locator(".collection-about")).to_be_visible()
+    page.locator(".choose-systems").click()
+    system = page.locator(".system-picker label").first
+    if system.count():
+        system.click()
+        expect(header).to_have_count(0)
+        system.click()
+        expect(header.locator("h1")).to_have_text("Capcom")
+    goto_hydrated(page, "/search?board=cps2", timeout=60000)
+    expect(header.locator("h1")).to_contain_text("CPS-2")
+    goto_hydrated(page, "/settings", timeout=60000)
+    switch(page, "classic")
+    goto_hydrated(page, "/games/nintendo_nes", timeout=60000)
+    expect(page.locator(".system-rom-view")).to_be_visible()
+    expect(header).to_have_count(0)
+
+
+@pytest.mark.skipif(not CONTAINER, reason="Changes a fixture favourite")
+def test_modern_collection_favourite_count(page, seeded_game):
+    choose_preview(page)
+    goto_hydrated(page, f"/search?system={seeded_game['system']}", timeout=60000)
+    counts = page.locator(".collection-counts span").nth(1)
+    expect(counts).to_have_text("0 favorites")
+    page.locator(".scoped-games .rom-fav-btn").first.click()
+    expect(counts).to_have_text("1 favorites", timeout=10000)
+
+
+def test_modern_search_periods_and_defaults(page):
+    choose_preview(page)
+    preference = page.locator(".search-preference input")
+    expect(preference).not_to_be_checked()
+    page.locator('a[href="/settings/searches"]').click()
+    page.locator(".saved-search-settings a").click()
+    year = page.locator(".year-filter")
+    year.click()
+    editor = page.locator(".year-editor")
+    editor.get_by_text("1990s").click()
+    expect(year).to_contain_text("1990s")
+    expect(page).to_have_url(f"{PI_URL}/search?min_year=1990&max_year=1999")
+    year.click()
+    fields = editor.locator("input")
+    fields.first.fill("2001")
+    apply = editor.locator("button[type=submit]")
+    expect(apply).to_be_disabled()
+    fields.first.fill("1988")
+    fields.last.fill("1993")
+    apply.click()
+    expect(year).to_contain_text("1988–1993")
+    page.locator(".save-search").click()
+    expect(page.locator(".search-name")).to_have_value("📼 1988–1993")
+    page.locator(".save-search").click()
+    page.locator(".search-reset").click()
+    page.locator(".search-page-input").fill("Puzzle")
+    page.locator(".save-search").click()
+    page.locator(".save-search").click()
+    page.locator('.nav-tab[href="/settings"]').click()
+    preference.check()
+    page.locator('.nav-tab[href="/search"]').click()
+    active = page.locator('.search-filters button[aria-pressed="true"]')
+    expect(active).to_have_count(4)
+    active.first.click()
+    expect(active).to_have_count(3)
+    page.locator('.nav-tab[href="/"]').click()
+    page.locator(".saved-searches .discover-link").first.click()
+    expect(page.locator(".search-page-input")).to_have_value("Puzzle")
+    expect(active).to_have_count(0)
+    page.reload(wait_until="domcontentloaded")
+    wait_hydrated(page, timeout=60000)
+    expect(active).to_have_count(0)

@@ -3,8 +3,11 @@
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::types::ToSql;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{
+    Connection, OptionalExtension, Result as SqlResult, Transaction, params, params_from_iter,
+};
 
+use replay_control_core::collection::Collection;
 use replay_control_core::error::{Error, Result};
 use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core::search_scoring::{search_score, split_into_words};
@@ -13,6 +16,13 @@ use super::{
     DpSql, GameEntry, IdentityState, LibraryDb, PhaseState, SystemMeta, ThumbnailDownloadJob,
     ThumbnailJobState, ThumbnailPhaseState, library_meta, unix_now,
 };
+
+pub struct CollectionMember {
+    pub system: String,
+    pub filename: String,
+    pub developer: String,
+    pub board: String,
+}
 
 const MAX_THUMBNAIL_JOB_ATTEMPTS: i64 = 5;
 
@@ -2869,6 +2879,40 @@ impl LibraryDb {
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         }
+    }
+
+    /// Keep the header independent of result pagination and free-text filters.
+    pub fn collection_members(
+        conn: &Connection,
+        topic: &Collection,
+    ) -> Result<Vec<CollectionMember>> {
+        let mut filter = SearchFilter::default();
+        let mut system = None;
+        match topic {
+            Collection::Developer(name) => filter.developer = Some(name),
+            Collection::System(id) => system = Some(id.as_str()),
+            Collection::Board(board) => filter.board = Some(*board),
+        }
+        let (clauses, params) = Self::build_filter_clauses(system, None, &[], &filter);
+        let sql = format!(
+            "SELECT system,rom_filename,developer,board FROM game_library {}",
+            Self::build_where_sql(&clauses)
+        );
+        let mut statement = conn
+            .prepare(&sql)
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let rows = statement
+            .query_map(params_from_iter(params), |row| {
+                Ok(CollectionMember {
+                    system: row.get(0)?,
+                    filename: row.get(1)?,
+                    developer: row.get(2)?,
+                    board: row.get(3)?,
+                })
+            })
+            .map_err(|e| Error::Other(e.to_string()))?;
+        rows.collect::<SqlResult<_>>()
+            .map_err(|e| Error::Other(e.to_string()))
     }
 
     /// Unified game library search and pagination.

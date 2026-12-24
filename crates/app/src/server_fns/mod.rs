@@ -10,6 +10,7 @@ use replay_control_core_server::user_data_db::UserDataDb;
 
 mod auth;
 mod boxart;
+mod collection;
 mod favorites;
 mod images;
 mod insiders;
@@ -29,6 +30,7 @@ mod videos;
 
 pub use auth::*;
 pub use boxart::*;
+pub use collection::*;
 pub use favorites::*;
 pub use images::*;
 pub use insiders::*;

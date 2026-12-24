@@ -2,10 +2,15 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 
 use crate::components::rom_list::RomList;
+use crate::pages::search::SearchRedirect;
+use replay_control_core::insiders::Interface;
 
 /// `/games/:system` — ROM list for a specific system with infinite scroll.
 #[component]
 pub fn SystemRomView() -> impl IntoView {
+    if expect_context::<Interface>() == Interface::Modern {
+        return view! { <SearchRedirect key="system" filter="system" /> }.into_any();
+    }
     let params = use_params_map();
     let system = params.read_untracked().get("system").unwrap_or_default();
 
@@ -16,6 +21,7 @@ pub fn SystemRomView() -> impl IntoView {
             </div>
         </div>
     }
+    .into_any()
 }
 
 /// Shared error display for ErrorBoundary fallbacks.

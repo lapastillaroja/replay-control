@@ -359,6 +359,7 @@ fn is_user_read_server_function(function: &str) -> bool {
             | "get_roms_page"
             | "get_rom_detail"
             | "get_rom_file_group"
+            | "get_collection"
             | "global_search"
             | "get_all_genres"
             | "get_system_genres"
@@ -990,6 +991,7 @@ mod tests {
             "save_states.rs",
             include_str!("../server_fns/save_states.rs"),
         ),
+        ("collection.rs", include_str!("../server_fns/collection.rs")),
         ("search.rs", include_str!("../server_fns/search.rs")),
         ("settings.rs", include_str!("../server_fns/settings.rs")),
         ("system.rs", include_str!("../server_fns/system.rs")),

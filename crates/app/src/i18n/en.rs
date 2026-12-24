@@ -54,6 +54,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::StatsFavorites => "Favorites",
         Key::CountGames => "{0} games",
         Key::CountGamesPartial => "{0} / {1} games",
+        Key::CollectionFilters => "Filters",
+        Key::CollectionAbout => "About",
         Key::FavoritesSummary => "Favourites {0} · Systems {1}",
         Key::CountFavorites => "{0} favorites",
         Key::CountFavoritesPartial => "{0} / {1} favorites",
@@ -911,6 +913,18 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchOtherDevelopers => "Other developers matching",
 
         // Filters
+        Key::FilterYears => "Release year",
+        Key::YearStart => "From",
+        Key::YearEnd => "To",
+        Key::YearDecade => "{0}s",
+        Key::SearchExclusions => {
+            "Hide hacks, betas, clones and translations by default in new searches"
+        }
+        Key::SearchDuo => "Couch co-op",
+        Key::SearchParty => "Player two, press start!",
+        Key::SearchHunt => "Trophy hunt",
+        Key::SearchOriginals => "Originals",
+        Key::SearchEmptySaved => "Save a search to see it here.",
         Key::FilterHideHacks => "Hide Hacks",
         Key::FilterGenreAll => "All Genres",
         Key::FilterHideTranslations => "Hide Translations",

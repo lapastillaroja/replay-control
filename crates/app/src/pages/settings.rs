@@ -166,6 +166,7 @@ pub(crate) fn LibraryGamesSection() -> impl IntoView {
             <h3 class="section-title">{move || t(i18n.locale.get(), Key::SettingsSectionLibraryGames)}</h3>
             <div class="settings-section-body">
                 <SavedSearchSettings />
+                {modern.then(|| view! { <modern::search::SearchPreference /> })}
                 <Suspense fallback=|| ()>
                     {move || Suspend::new(async move {
                         match values.await {

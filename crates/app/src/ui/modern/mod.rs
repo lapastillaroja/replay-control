@@ -1,4 +1,6 @@
+pub mod collection;
 pub mod home;
+pub mod search;
 pub mod settings;
 use leptos::prelude::*;
 use leptos_router::components::A;

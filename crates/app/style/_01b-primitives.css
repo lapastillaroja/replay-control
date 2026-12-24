@@ -1337,6 +1337,10 @@
 :where(.menu-label, .manual-label, .developer-match-name) {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+:where(.menu-label, .manual-label, .developer-match-name, .save-slot-preference, .search-preference),
+.interface-choices button {
     color: var(--compact-label-color, var(--text));
     font-size: var(--compact-label-font-size, var(--font-size-regular-default));
     font-weight: var(--compact-label-font-weight, 500);
