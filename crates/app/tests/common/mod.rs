@@ -176,6 +176,9 @@ pub fn register_server_fns() {
     server_fn::axum::register_explicit::<server_fns::GetInfo>();
     server_fn::axum::register_explicit::<server_fns::GetLiveStats>();
     server_fn::axum::register_explicit::<server_fns::GetAuthStatus>();
+    server_fn::axum::register_explicit::<server_fns::GetRcInsiders>();
+    server_fn::axum::register_explicit::<server_fns::SelectInterface>();
+    server_fn::axum::register_explicit::<server_fns::ChangeRcInsiderCode>();
     server_fn::axum::register_explicit::<server_fns::LoginWithReplayCode>();
     server_fn::axum::register_explicit::<server_fns::LoginAdmin>();
     server_fn::axum::register_explicit::<server_fns::CompleteFirstSetup>();

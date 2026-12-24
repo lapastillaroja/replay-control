@@ -1235,3 +1235,155 @@ fn server_fn_request<F: ServerFn>() -> Request<Body> {
         .body(Body::empty())
         .unwrap()
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn forged_preview_cookie_falls_back_once_and_keeps_html_private() {
+    setup();
+    let env = TestEnv::new().await;
+    let app = test_router(env.state.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/settings")
+                .header(header::COOKIE, "other=1; rc_ui=modern")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    for field in [
+        "rc_ui=",
+        "Max-Age=0",
+        "HttpOnly",
+        "SameSite=Lax",
+        "Secure",
+        "Path=/",
+    ] {
+        assert!(cookie.contains(field));
+    }
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("data-interface=\"classic\""));
+    assert!(html.contains("preview-notice"));
+    assert!(!html.contains("modern-header"));
+    assert!(html.contains("interface-picker"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recovery_requires_same_origin_and_only_resets_the_interface() {
+    setup();
+    let env = TestEnv::new().await;
+    let app = test_router(env.state.clone());
+    let get = app
+        .clone()
+        .oneshot(Request::get("/interface").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = get.into_body().collect().await.unwrap().to_bytes();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("method=\"post\""));
+    assert!(!html.contains("<script"));
+    for (origin, status) in [
+        ("https://other", StatusCode::FORBIDDEN),
+        ("https://replay.local", StatusCode::SEE_OTHER),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/interface?next=https://other")
+                    .header(header::HOST, "replay.local")
+                    .header(header::ORIGIN, origin)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        if status == StatusCode::SEE_OTHER {
+            assert_eq!(
+                response.headers()[header::LOCATION],
+                "/settings#settings-appearance"
+            );
+            assert_eq!(
+                response
+                    .headers()
+                    .get_all(header::SET_COOKIE)
+                    .iter()
+                    .count(),
+                1
+            );
+            assert!(
+                response.headers()[header::SET_COOKIE]
+                    .to_str()
+                    .unwrap()
+                    .starts_with("rc_ui=")
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn standalone_and_pi_user_cannot_change_installation_access() {
+    setup();
+    let mut env = TestEnv::new().await;
+    for host in [HostKind::Standalone, HostKind::ReplayOs] {
+        env.state.host = host;
+        mark_first_setup_done(&env.state);
+        write_replay_api_token(&env.state.settings, "123456").unwrap();
+        let session = env
+            .state
+            .auth
+            .store
+            .create_user_session(&env.state.settings)
+            .unwrap();
+        let app = with_auth_guard(test_router(env.state.clone()), env.state.clone());
+        let request = |path: &'static str, body: &'static str| {
+            Request::post(path)
+                .header(header::HOST, "replay.local")
+                .header(header::ORIGIN, "https://replay.local")
+                .header("x-forwarded-for", "192.0.2.1")
+                .header(header::COOKIE, session_cookie(&session.token))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let response = app
+            .clone()
+            .oneshot(request(
+                server_fns::ChangeRcInsiderCode::PATH,
+                "code=test-secret",
+            ))
+            .await
+            .unwrap();
+        if host.is_replayos() {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        } else {
+            assert!(response.status().is_server_error());
+        }
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(!String::from_utf8_lossy(&body).contains("test-secret"));
+        let denied = app
+            .clone()
+            .oneshot(request(server_fns::SelectInterface::PATH, "modern=true"))
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::OK);
+        assert!(!denied.headers().contains_key(header::SET_COOKIE));
+        let reset = app
+            .oneshot(request(server_fns::SelectInterface::PATH, "modern=false"))
+            .await
+            .unwrap();
+        assert_eq!(reset.status(), StatusCode::OK);
+        assert!(
+            reset.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+    }
+}

@@ -110,12 +110,14 @@ use tokio::sync::Mutex;
 use tokio::time::timeout;
 
 use replay_control_core::error::Result as CoreResult;
+use replay_control_core::insiders::Access;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core::skins::{SkinId, theme_css};
 use replay_control_core::update::UpdateCheck;
 use replay_control_core_server::auth::{AuthStore, LoginRateLimiter};
 use replay_control_core_server::config::{ReplayConfig, replay_config_path};
 use replay_control_core_server::data_dir::DataDir;
+use replay_control_core_server::insiders::Insiders;
 use replay_control_core_server::roms::{StorageProbe, probe_storage_ready};
 use replay_control_core_server::storage::{StorageKind, StorageLocation};
 use replay_control_core_server::update::read_available_update;
@@ -126,6 +128,9 @@ pub use crate::types::{RomWatcherStatus, StorageStatus, storage_kind_label};
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(tag = "type")]
 pub enum ConfigEvent {
+    InsiderChanged {
+        access: Access,
+    },
     SkinChanged {
         skin_id: SkinId,
         skin_css: Option<String>,
@@ -178,6 +183,7 @@ pub struct AppState {
     pub data_dir: DataDir,
     /// Host-local authentication runtime. Sessions never live on ROM storage.
     pub auth: AuthRuntime,
+    pub insiders: Arc<Insiders>,
     /// Cached user preferences (skin, locale, region, font size).
     /// Loaded once at startup; updated in-memory on every settings change.
     pub prefs: Arc<std::sync::RwLock<replay_control_core_server::settings::UserPreferences>>,
@@ -530,6 +536,7 @@ impl AppState {
                 )?))
             }
         };
+        let private_root = data_dir.is_some() || host.is_replayos();
         let data_dir = resolve_data_dir(data_dir.as_deref(), standalone_root.as_deref());
         tracing::info!("Data dir: {}", data_dir.root().display());
         let auth = AuthRuntime::open(&data_dir)
@@ -829,6 +836,7 @@ impl AppState {
             library: Arc::new(LibraryService::new()),
             response_cache: Arc::new(response_cache::ResponseCache::new()),
             settings,
+            insiders: Arc::new(Insiders::open(private_root.then_some(data_dir.root()))),
             data_dir,
             auth,
             prefs: Arc::new(std::sync::RwLock::new(prefs)),
@@ -1649,6 +1657,7 @@ pub fn build_router(
                     .unwrap_or(Locale::En)
             });
 
+            interface::provide_interface(&state);
             provide_context(InitialLocale(locale));
             provide_context(state);
         },
@@ -1661,6 +1670,10 @@ pub fn build_router(
     let state_for_sfn = app_state.clone();
 
     Router::new()
+        .route(
+            "/interface",
+            axum::routing::get(interface::recovery).post(interface::reset),
+        )
         .nest("/api", api_routes)
         .route(
             "/sfn/{*fn_name}",
@@ -1702,6 +1715,7 @@ pub fn core_routes() -> axum::Router<AppState> {
 }
 
 mod auth_gate;
+pub(crate) mod interface;
 mod waiting;
 
 pub use auth_gate::{is_public_without_auth, with_auth_guard};

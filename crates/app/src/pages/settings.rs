@@ -1,7 +1,7 @@
+use crate::ui::{InterfacePicker, classic, modern};
 use leptos::prelude::*;
 use leptos_router::components::A;
-#[cfg(feature = "hydrate")]
-use leptos_router::hooks::use_location;
+use replay_control_core::insiders::Interface;
 use serde::{Deserialize, Serialize};
 use server_fn::ServerFnError;
 
@@ -17,7 +17,7 @@ use replay_control_core::runtime_env::StorageSelectorAccess;
 use replay_control_core::update::{ChangelogEntry, UpdateChannel, UpdateState};
 
 /// Section definitions: (ID, i18n key) — single source of truth for sidebar + scroll-spy.
-const SECTIONS: [(&str, Key); 7] = [
+pub(crate) const SECTIONS: [(&str, Key); 8] = [
     ("settings-appearance", Key::SettingsSectionAppearance),
     ("settings-library-games", Key::SettingsSectionLibraryGames),
     ("settings-device-network", Key::SettingsSectionDeviceNetwork),
@@ -25,15 +25,16 @@ const SECTIONS: [(&str, Key); 7] = [
     ("settings-replayos", Key::ReplayOsSettingsTitle),
     ("settings-updates", Key::MoreSectionUpdates),
     ("settings-system", Key::SettingsSectionSystem),
+    ("settings-insiders", Key::RcInsiders),
 ];
 
-const SECTION_APPEARANCE: &str = SECTIONS[0].0;
-const SECTION_LIBRARY_GAMES: &str = SECTIONS[1].0;
-const SECTION_DEVICE_NETWORK: &str = SECTIONS[2].0;
-const SECTION_ACCESS: &str = SECTIONS[3].0;
-const SECTION_REPLAYOS: &str = SECTIONS[4].0;
-const SECTION_UPDATES: &str = SECTIONS[5].0;
-const SECTION_SYSTEM: &str = SECTIONS[6].0;
+pub(crate) const SECTION_APPEARANCE: &str = SECTIONS[0].0;
+pub(crate) const SECTION_LIBRARY_GAMES: &str = SECTIONS[1].0;
+pub(crate) const SECTION_DEVICE_NETWORK: &str = SECTIONS[2].0;
+pub(crate) const SECTION_ACCESS: &str = SECTIONS[3].0;
+pub(crate) const SECTION_REPLAYOS: &str = SECTIONS[4].0;
+pub(crate) const SECTION_UPDATES: &str = SECTIONS[5].0;
+pub(crate) const SECTION_SYSTEM: &str = SECTIONS[6].0;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct AppearanceValues {
@@ -53,16 +54,14 @@ struct LibraryGamesValues {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-struct GateValues {
-    admin_unlocked: bool,
-    on_replayos: bool,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct SystemValues {
-    admin_unlocked: bool,
+pub(crate) struct GateValues {
+    pub admin_unlocked: bool,
+    pub on_replayos: bool,
+    signed_out: bool,
     analytics_enabled: Option<bool>,
 }
+
+pub(crate) type SettingsAccess = Resource<Result<GateValues, ServerFnError>>;
 
 async fn load_appearance_values() -> Result<AppearanceValues, ServerFnError> {
     Ok(AppearanceValues {
@@ -71,15 +70,15 @@ async fn load_appearance_values() -> Result<AppearanceValues, ServerFnError> {
     })
 }
 
-async fn load_library_games_values() -> Result<LibraryGamesValues, ServerFnError> {
-    let host_kind = server_fns::get_host_kind().await?;
-    let auth_status = server_fns::get_auth_status().await?;
-    let admin_unlocked = admin_settings_unlocked(&auth_status);
+async fn load_library_games_values(
+    access: SettingsAccess,
+) -> Result<LibraryGamesValues, ServerFnError> {
+    let gate = access.await?;
     let (language_primary, language_secondary) = server_fns::get_language_preference().await?;
 
     Ok(LibraryGamesValues {
-        admin_unlocked,
-        on_replayos: host_kind.is_replayos(),
+        admin_unlocked: gate.admin_unlocked,
+        on_replayos: gate.on_replayos,
         storage_selector_access: server_fns::get_standalone_storage_selector_available().await?,
         region: server_fns::get_region_preference().await?,
         region_secondary: server_fns::get_region_preference_secondary().await?,
@@ -92,56 +91,31 @@ async fn load_gate_values() -> Result<GateValues, ServerFnError> {
     let host_kind = server_fns::get_host_kind().await?;
     let auth_status = server_fns::get_auth_status().await?;
 
-    Ok(GateValues {
-        admin_unlocked: admin_settings_unlocked(&auth_status),
-        on_replayos: host_kind.is_replayos(),
-    })
-}
-
-async fn load_system_values() -> Result<SystemValues, ServerFnError> {
-    let auth_status = server_fns::get_auth_status().await?;
     let admin_unlocked = admin_settings_unlocked(&auth_status);
     let analytics_enabled = if admin_unlocked {
-        Some(server_fns::get_analytics_preference().await.unwrap_or(true))
+        server_fns::get_analytics_preference().await.ok()
     } else {
         None
     };
-
-    Ok(SystemValues {
-        admin_unlocked,
+    Ok(GateValues {
         analytics_enabled,
+        admin_unlocked,
+        signed_out: auth_status.auth_required && auth_status.role == AuthRole::Anonymous,
+        on_replayos: host_kind.is_replayos(),
     })
 }
 
 #[component]
 pub fn SettingsPage() -> impl IntoView {
-    let i18n = use_i18n();
-    let active_section = RwSignal::new(SECTION_APPEARANCE.to_string());
-
-    view! {
-        <div class="page settings-page">
-            <h2 class="page-title">{move || t(i18n.locale.get(), Key::SettingsTitle)}</h2>
-
-            <div class="settings-layout">
-                <SettingsSidebar active_section />
-                <div class="settings-content">
-                    <AppearanceSection />
-                    <LibraryGamesSection />
-                    <DeviceNetworkSection />
-                    <AccessSection />
-                    <ReplayOsSection />
-                    <UpdatesSection />
-                    <SystemSection />
-                </div>
-            </div>
-        </div>
-
-        <ScrollSpy active_section />
+    provide_context(Resource::new_blocking(|| (), |_| load_gate_values()));
+    match expect_context::<Interface>() {
+        Interface::Classic => view! { <classic::settings::Settings /> }.into_any(),
+        Interface::Modern => view! { <modern::settings::Settings /> }.into_any(),
     }
 }
 
 #[component]
-fn AppearanceSection() -> impl IntoView {
+pub(crate) fn AppearanceSection() -> impl IntoView {
     let i18n = use_i18n();
     let values = Resource::new_blocking(|| (), |_| load_appearance_values());
 
@@ -149,6 +123,7 @@ fn AppearanceSection() -> impl IntoView {
         <section class="settings-section" id=SECTION_APPEARANCE>
             <h3 class="section-title">{move || t(i18n.locale.get(), Key::SettingsSectionAppearance)}</h3>
             <div class="settings-section-body">
+                <InterfacePicker />
                 <div class="menu-list">
                     {menu_item("\u{1F3A8}", Key::MoreSkin, Some("/settings/skin"))}
                 </div>
@@ -177,9 +152,11 @@ fn AppearanceSection() -> impl IntoView {
 }
 
 #[component]
-fn LibraryGamesSection() -> impl IntoView {
+pub(crate) fn LibraryGamesSection() -> impl IntoView {
     let i18n = use_i18n();
-    let values = Resource::new_blocking(|| (), |_| load_library_games_values());
+    let access = expect_context::<SettingsAccess>();
+    let modern = expect_context::<Interface>() == Interface::Modern;
+    let values = Resource::new_blocking(|| (), move |_| load_library_games_values(access));
 
     view! {
         <section class="settings-section" id=SECTION_LIBRARY_GAMES>
@@ -200,12 +177,16 @@ fn LibraryGamesSection() -> impl IntoView {
                                         <Show when=move || values.storage_selector_access != StorageSelectorAccess::Unavailable>
                                             <StandaloneStorageMenuItem access=values.storage_selector_access />
                                         </Show>
-                                        {menu_item("\u{1F3C6}", Key::MoreRetroAchievements, (values.on_replayos && values.admin_unlocked).then_some("/settings/retroachievements"))}
+                                        {if modern {
+                                            github_menu_item(values.admin_unlocked)
+                                        } else {
+                                            achievements_menu_item(values.on_replayos && values.admin_unlocked)
+                                        }}
                                     </div>
                                     <Show when=move || values.storage_selector_access == StorageSelectorAccess::Remote>
                                         <p class="form-hint">{move || t(i18n.locale.get(), Key::StandaloneStorageLocalHint)}</p>
                                     </Show>
-                                    <Show when=move || !values.on_replayos || !values.admin_unlocked>
+                                    <Show when=move || (!modern && !values.on_replayos) || !values.admin_unlocked>
                                         <p class="form-hint">{move || t(i18n.locale.get(), replayos_hint_key)}</p>
                                     </Show>
 
@@ -243,9 +224,9 @@ fn LibraryGamesSection() -> impl IntoView {
 }
 
 #[component]
-fn DeviceNetworkSection() -> impl IntoView {
+pub(crate) fn DeviceNetworkSection() -> impl IntoView {
     let i18n = use_i18n();
-    let values = Resource::new_blocking(|| (), |_| load_gate_values());
+    let values = expect_context::<SettingsAccess>();
 
     view! {
         <section class="settings-section" id=SECTION_DEVICE_NETWORK>
@@ -283,25 +264,27 @@ fn DeviceNetworkSection() -> impl IntoView {
 }
 
 #[component]
-fn AccessSection() -> impl IntoView {
+pub(crate) fn AccessSection() -> impl IntoView {
     let i18n = use_i18n();
-    let auth_status = Resource::new_blocking(|| (), |_| server_fns::get_auth_status());
+    let access = expect_context::<SettingsAccess>();
+    let modern = expect_context::<Interface>() == Interface::Modern;
 
     view! {
         <section class="settings-section" id=SECTION_ACCESS>
-            <h3 class="section-title">{move || t(i18n.locale.get(), Key::SettingsSectionAccess)}</h3>
+            <h3 class="section-title">{move || t(i18n.locale.get(), if modern { Key::SettingsPrivacy } else { Key::SettingsSectionAccess })}</h3>
             <div class="settings-section-body">
                 <Suspense fallback=|| ()>
                     {move || Suspend::new(async move {
-                        match auth_status.await {
-                            Ok(auth_status) => view! {
+                        match access.await {
+                            Ok(values) => view! {
                                 <div class="menu-list">
-                                    {if auth_status.auth_required && auth_status.role == AuthRole::Anonymous {
+                                    {if values.signed_out {
                                         menu_item("\u{1F511}", Key::LoginTitle, Some("/login")).into_any()
                                     } else {
                                         menu_item("\u{1F512}", Key::AccessSecurityTitle, Some("/settings/access")).into_any()
                                     }}
                                 </div>
+                                {values.analytics_enabled.filter(|_| modern).map(|current| view! { <AnalyticsInline current /> })}
                             }
                                 .into_any(),
                             Err(err) => view! { <p class="error">{err.to_string()}</p> }.into_any(),
@@ -314,9 +297,10 @@ fn AccessSection() -> impl IntoView {
 }
 
 #[component]
-fn ReplayOsSection() -> impl IntoView {
+pub(crate) fn ReplayOsSection() -> impl IntoView {
+    let modern = expect_context::<Interface>() == Interface::Modern;
     let i18n = use_i18n();
-    let values = Resource::new_blocking(|| (), |_| load_gate_values());
+    let values = expect_context::<SettingsAccess>();
 
     view! {
         <section class="settings-section" id=SECTION_REPLAYOS>
@@ -333,7 +317,8 @@ fn ReplayOsSection() -> impl IntoView {
                                 };
                                 view! {
                                     <div class="menu-list">
-                                        {menu_item("\u{1F4E1}", Key::ReplayOsSettingsTitle, (values.on_replayos && values.admin_unlocked).then_some("/settings/replayos"))}
+                                        {menu_item("\u{1F4E1}", if modern { Key::AccessManageReplayOs } else { Key::ReplayOsSettingsTitle }, (values.on_replayos && values.admin_unlocked).then_some("/settings/replayos"))}
+                                        {modern.then(|| achievements_menu_item(values.on_replayos && values.admin_unlocked))}
                                     </div>
                                     <Show when=move || !values.on_replayos || !values.admin_unlocked>
                                         <p class="form-hint">{move || t(i18n.locale.get(), replayos_hint_key)}</p>
@@ -351,9 +336,10 @@ fn ReplayOsSection() -> impl IntoView {
 }
 
 #[component]
-fn SystemSection() -> impl IntoView {
+pub(crate) fn SystemSection() -> impl IntoView {
     let i18n = use_i18n();
-    let system_values = Resource::new_blocking(|| (), |_| load_system_values());
+    let system_values = expect_context::<SettingsAccess>();
+    let classic = expect_context::<Interface>() == Interface::Classic;
     let live_stats = Resource::new(|| (), |_| server_fns::get_live_stats());
 
     #[cfg(feature = "hydrate")]
@@ -397,12 +383,12 @@ fn SystemSection() -> impl IntoView {
                             Ok(values) => view! {
                                 <div class="menu-list">
                                     {menu_item("\u{1F4DC}", Key::MoreLogs, values.admin_unlocked.then_some("/settings/logs"))}
-                                    {menu_item("\u{1F511}", Key::MoreGithub, values.admin_unlocked.then_some("/settings/github"))}
+                                    {classic.then(|| github_menu_item(values.admin_unlocked))}
                                 </div>
                                 <Show when=move || !values.admin_unlocked>
                                     <p class="form-hint">{move || t(i18n.locale.get(), Key::SettingsAdminOnlyDisabled)}</p>
                                 </Show>
-                                {values.analytics_enabled.map(|current| view! { <AnalyticsInline current /> })}
+                                {values.analytics_enabled.filter(|_| classic).map(|current| view! { <AnalyticsInline current /> })}
                             }
                                 .into_any(),
                             Err(err) => view! { <p class="error">{err.to_string()}</p> }.into_any(),
@@ -436,177 +422,13 @@ fn SystemStatsGrid(stats: SystemLiveStats) -> impl IntoView {
     }
 }
 
-// ── Sidebar ─────────────────────────────────────────────────────
-
-#[component]
-fn SettingsSidebar(active_section: RwSignal<String>) -> impl IntoView {
-    let i18n = use_i18n();
-
-    view! {
-        <nav class="settings-sidebar">
-            {SECTIONS.into_iter().map(|(id, label_key)| {
-                let class = move || {
-                    if active_section.read().as_str() == id {
-                        "settings-sidebar-item active"
-                    } else {
-                        "settings-sidebar-item"
-                    }
-                };
-
-                let on_click = move |ev: leptos::ev::MouseEvent| {
-                    ev.prevent_default();
-                    #[cfg(feature = "hydrate")]
-                    {
-                        if let Some(el) = web_sys::window()
-                            .and_then(|w| w.document())
-                            .and_then(|doc| doc.get_element_by_id(id))
-                        {
-                            let opts = web_sys::ScrollIntoViewOptions::new();
-                            opts.set_behavior(web_sys::ScrollBehavior::Smooth);
-                            opts.set_block(web_sys::ScrollLogicalPosition::Start);
-                            el.scroll_into_view_with_scroll_into_view_options(&opts);
-                        }
-                    }
-                };
-
-                view! {
-                    <a href=format!("#{id}") class=class on:click=on_click>
-                        {move || t(i18n.locale.get(), label_key)}
-                    </a>
-                }
-            }).collect::<Vec<_>>()}
-        </nav>
-    }
-}
-
-// ── Scroll-spy (hydrate only) ───────────────────────────────────
-
-#[component]
-fn ScrollSpy(#[allow(unused_variables)] active_section: RwSignal<String>) -> impl IntoView {
-    #[cfg(feature = "hydrate")]
-    {
-        use wasm_bindgen::prelude::*;
-
-        // Set up IntersectionObserver once on mount.
-        // Deferred via requestAnimationFrame because Effect::new runs before
-        // the component's DOM nodes are inserted into the document.  On SSR
-        // hydration the elements already exist, but on client-side navigation
-        // they don't yet — so getElementById would return None for every
-        // section and the observer would observe nothing.
-        Effect::new(move || {
-            let Some(window) = web_sys::window() else {
-                return;
-            };
-
-            let setup = Closure::<dyn FnMut()>::new(move || {
-                let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
-                    return;
-                };
-
-                let callback = Closure::<dyn Fn(js_sys::Array, web_sys::IntersectionObserver)>::new(
-                    move |entries: js_sys::Array, _observer: web_sys::IntersectionObserver| {
-                        for entry in entries.iter() {
-                            let entry: web_sys::IntersectionObserverEntry =
-                                JsCast::unchecked_into(entry);
-                            if entry.is_intersecting()
-                                && let Some(target) = entry.target().get_attribute("id")
-                            {
-                                active_section.set(target);
-                            }
-                        }
-                    },
-                );
-
-                let options = web_sys::IntersectionObserverInit::new();
-                options.set_threshold(&JsValue::from_f64(0.1));
-                options.set_root_margin("-10% 0px -80% 0px");
-
-                if let Ok(obs) = web_sys::IntersectionObserver::new_with_options(
-                    callback.as_ref().unchecked_ref(),
-                    &options,
-                ) {
-                    for (id, _) in SECTIONS {
-                        if let Some(el) = doc.get_element_by_id(id) {
-                            obs.observe(&el);
-                        }
-                    }
-                    std::mem::forget(obs);
-                }
-
-                callback.forget();
-            });
-
-            let _ = window.request_animation_frame(setup.as_ref().unchecked_ref());
-            setup.forget();
-        });
-
-        // Re-check visible section on route changes (back-navigation from sub-pages).
-        // IntersectionObserver doesn't fire for elements already in the viewport.
-        let pathname = use_location().pathname;
-        Effect::new(move || {
-            let path = pathname.get();
-            if path != "/settings" {
-                return;
-            }
-
-            let Some(window) = web_sys::window() else {
-                return;
-            };
-            let Some(_doc) = window.document() else {
-                return;
-            };
-
-            let raf_callback = Closure::<dyn Fn()>::new(move || {
-                let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
-                    return;
-                };
-                let vh = web_sys::window()
-                    .and_then(|w| w.inner_height().ok())
-                    .and_then(|v| v.as_f64())
-                    .unwrap_or(800.0);
-                let threshold_top = vh * 0.1;
-                let threshold_bottom = vh * 0.2;
-                for (id, _) in SECTIONS {
-                    if let Some(el) = doc.get_element_by_id(id) {
-                        let get_rect: js_sys::Function = match js_sys::Reflect::get(
-                            &el,
-                            &JsValue::from_str("getBoundingClientRect"),
-                        )
-                        .ok()
-                        .and_then(|v| v.dyn_into().ok())
-                        {
-                            Some(f) => f,
-                            None => continue,
-                        };
-                        let rect = get_rect.call0(&el).unwrap_or(JsValue::UNDEFINED);
-                        let top = js_sys::Reflect::get(&rect, &JsValue::from_str("top"))
-                            .ok()
-                            .and_then(|v| v.as_f64())
-                            .unwrap_or(f64::MAX);
-                        let bottom = js_sys::Reflect::get(&rect, &JsValue::from_str("bottom"))
-                            .ok()
-                            .and_then(|v| v.as_f64())
-                            .unwrap_or(f64::MIN);
-                        if top < threshold_bottom && bottom > threshold_top {
-                            active_section.set(id.to_string());
-                            break;
-                        }
-                    }
-                }
-            });
-            let _ = window.request_animation_frame(raf_callback.as_ref().unchecked_ref());
-            raf_callback.forget();
-        });
-    }
-}
-
 // ── Updates section ─────────────────────────────────────────────
 
 #[component]
-fn UpdatesSection() -> impl IntoView {
+pub(crate) fn UpdatesSection() -> impl IntoView {
     let i18n = use_i18n();
     let update_state = use_update_state();
-    let system_values = Resource::new_blocking(|| (), |_| load_gate_values());
+    let system_values = expect_context::<SettingsAccess>();
 
     view! {
         <section class="settings-section" id=SECTION_UPDATES>
@@ -958,8 +780,6 @@ fn admin_settings_unlocked(status: &AuthStatus) -> bool {
     !status.auth_required || status.role == AuthRole::Admin
 }
 
-// ── Analytics (inline within System section) ────────────────────
-
 #[component]
 fn AnalyticsInline(current: bool) -> impl IntoView {
     let i18n = use_i18n();
@@ -1217,6 +1037,24 @@ fn TextSizeToggle(current: String) -> impl IntoView {
             </button>
         </div>
     }
+}
+
+fn github_menu_item(enabled: bool) -> AnyView {
+    menu_item(
+        "\u{1F511}",
+        Key::MoreGithub,
+        enabled.then_some("/settings/github"),
+    )
+    .into_any()
+}
+
+fn achievements_menu_item(enabled: bool) -> AnyView {
+    menu_item(
+        "\u{1F3C6}",
+        Key::MoreRetroAchievements,
+        enabled.then_some("/settings/retroachievements"),
+    )
+    .into_any()
 }
 
 fn menu_item(icon: &'static str, label_key: Key, href: Option<&'static str>) -> impl IntoView {

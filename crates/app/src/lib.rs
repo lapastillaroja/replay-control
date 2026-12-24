@@ -18,13 +18,14 @@ pub mod i18n;
 pub mod pages;
 pub mod server_fns;
 pub mod types;
+mod ui;
 pub mod util;
 
 #[cfg(feature = "ssr")]
 pub mod api;
 
 use leptos::prelude::*;
-use leptos_router::components::{A, Redirect, Route, Router, Routes};
+use leptos_router::components::{Redirect, Route, Router, Routes};
 use leptos_router::hooks::use_location;
 #[cfg(target_arch = "wasm32")]
 use leptos_router::hooks::use_navigate;
@@ -36,7 +37,6 @@ use components::asset_health_banner::AssetHealthBanner;
 use components::confirm_dialog::{ConfirmDialogHost, provide_confirm_dialog};
 use components::corruption_banner::CorruptionBanner;
 use components::metadata_banner::MetadataBusyBanner;
-use components::nav::BottomNav;
 use components::now_playing_bar::NowPlayingBar;
 use components::replay_api_status_banner::ReplayApiStatusBanner;
 use components::rom_watcher_banner::RomWatcherBanner;
@@ -66,6 +66,8 @@ use pages::settings::SettingsPage;
 use pages::skin::SkinPage;
 use pages::updating::UpdatingPage;
 use pages::wifi::WifiPage;
+#[cfg(target_arch = "wasm32")]
+use replay_control_core::insiders::Access;
 use replay_control_core::replay_api::ReplayApiStatus;
 use replay_control_core::skins::SkinId;
 #[cfg(target_arch = "wasm32")]
@@ -116,11 +118,12 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
     let initial_lang = use_context::<InitialLocale>()
         .map(|il| il.0.code())
         .unwrap_or("en");
+    let initial = use_context::<ui::InitialInterface>().unwrap_or_default();
     let initial_now_playing_script =
         initial_now_playing_bootstrap_script(&state.now_playing()).unwrap_or_default();
     view! {
         <!DOCTYPE html>
-        <html lang=initial_lang class=html_class>
+        <html lang=initial_lang class=html_class data-interface=initial.choice.name() data-preview=initial.preview()>
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -134,7 +137,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
                 <link rel="manifest" href="/static/manifest.json" />
                 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
                 <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
-                <link rel="stylesheet" href="/static/style.css" />
+                <link rel="stylesheet" href=concat!("/static/style.css?v=", env!("STYLE_HASH")) />
                 <style id="skin-theme">{skin_css}</style>
                 <script inner_html=initial_now_playing_script></script>
                 <HydrationScripts options=options.clone() />
@@ -150,6 +153,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
 #[component]
 pub fn App() -> impl IntoView {
     provide_i18n();
+    ui::provide_interface();
     provide_confirm_dialog();
 
     let update_state = RwSignal::new(UpdateState::default());
@@ -216,56 +220,40 @@ fn AppChrome() -> impl IntoView {
     view! {
         <SseEventsListener />
         <SearchShortcut />
-            <div class="app">
-                <header
-                    class="top-bar"
-                >
-                    <h1 class="app-title">
-                        <A href="/" attr:class="app-title-link">
-                            <img
-                                class="top-bar-icon"
-                                src="/static/branding/app-icon.png"
-                                alt=""
-                                aria-hidden="true"
-                            />
-                            <span class="app-logo" aria-label="Replay Control"></span>
-                        </A>
-                    </h1>
-                </header>
+        <ui::Layout>
+            <ui::PreviewNotice />
+            <StatusStack />
+            <UpdateAvailableBanner global=true />
 
-                <StatusStack />
-                <UpdateAvailableBanner />
+            <main class="content">
+                <Routes fallback=|| view! { <p class="error">"Page not found"</p> }>
+                    <Route path=path!("/") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><HomePage /></ErrorBoundary> } />
+                    <Route path=path!("/developer/:name") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><DeveloperPage /></ErrorBoundary> } />
+                    <Route path=path!("/board/:tag") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><BoardPage /></ErrorBoundary> } />
+                    <Route path=path!("/games/:system") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SystemRomView /></ErrorBoundary> } />
+                    <Route path=path!("/games/:system/:filename") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GameDetailPage /></ErrorBoundary> } />
+                    <Route path=path!("/favorites") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><FavoritesPage /></ErrorBoundary> } />
+                    <Route path=path!("/favorites/:system") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SystemFavoritesPage /></ErrorBoundary> } />
+                    <Route path=path!("/search") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SearchPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SettingsPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/wifi") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><WifiPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/nfs") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><NfsPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/hostname") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><HostnamePage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/access") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><AccessSecurityPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/password") view=|| view! { <Redirect path="/settings/access" /> } />
+                    <Route path=path!("/settings/retroachievements") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><RetroAchievementsPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/replayos") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><ReplayNetControlPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/replay-net-control") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><ReplayNetControlPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/game-library") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/metadata") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/skin") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SkinPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/logs") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><LogsPage /></ErrorBoundary> } />
+                    <Route path=path!("/settings/github") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GithubPage /></ErrorBoundary> } />
+                    <Route path=path!("/updating") view=|| view! { <UpdatingPage /> } />
+                </Routes>
+            </main>
 
-                <main class="content">
-                    <Routes fallback=|| view! { <p class="error">"Page not found"</p> }>
-                        <Route path=path!("/") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><HomePage /></ErrorBoundary> } />
-                        <Route path=path!("/developer/:name") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><DeveloperPage /></ErrorBoundary> } />
-                        <Route path=path!("/board/:tag") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><BoardPage /></ErrorBoundary> } />
-                        <Route path=path!("/games/:system") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SystemRomView /></ErrorBoundary> } />
-                        <Route path=path!("/games/:system/:filename") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GameDetailPage /></ErrorBoundary> } />
-                        <Route path=path!("/favorites") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><FavoritesPage /></ErrorBoundary> } />
-                        <Route path=path!("/favorites/:system") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SystemFavoritesPage /></ErrorBoundary> } />
-                        <Route path=path!("/search") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SearchPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SettingsPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/wifi") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><WifiPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/nfs") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><NfsPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/hostname") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><HostnamePage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/access") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><AccessSecurityPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/password") view=|| view! { <Redirect path="/settings/access" /> } />
-                        <Route path=path!("/settings/retroachievements") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><RetroAchievementsPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/replayos") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><ReplayNetControlPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/replay-net-control") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><ReplayNetControlPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/game-library") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/metadata") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/skin") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SkinPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/logs") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><LogsPage /></ErrorBoundary> } />
-                        <Route path=path!("/settings/github") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GithubPage /></ErrorBoundary> } />
-                        <Route path=path!("/updating") view=|| view! { <UpdatingPage /> } />
-                    </Routes>
-                </main>
-
-                <BottomNav />
-            </div>
+        </ui::Layout>
     }
 }
 
@@ -447,6 +435,7 @@ fn SseEventsListener() -> impl IntoView {
         let current_skin = expect_context::<RwSignal<Option<SkinId>>>();
 
         // Capture signals before closures.
+        let insider_access = expect_context::<RwSignal<Access>>();
         let update_state_signal = use_context::<RwSignal<UpdateState>>();
         let corruption_signal = use_context::<RwSignal<CorruptionStatus>>();
         let storage_status_signal = use_context::<RwSignal<StorageStatus>>();
@@ -508,6 +497,13 @@ fn SseEventsListener() -> impl IntoView {
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
 
+                    if matches!(event_type, "init" | "InsiderChanged")
+                        && let Some(value) = payload.get("access")
+                        && let Ok(access) = serde_json::from_value::<Access>(value.clone())
+                        && insider_access.get_untracked() != access
+                    {
+                        insider_access.set(access);
+                    }
                     if matches!(event_type, "init" | "StorageChanged")
                         && let Some(key) = payload.get("library_key").and_then(|v| v.as_str())
                         && !key.is_empty()

@@ -1,3 +1,4 @@
+use crate::components::game_shelf::GameShelf;
 use crate::components::status_message::StatusMessage;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -9,7 +10,7 @@ use crate::client_cache::{FavRecsCache, use_frozen_resource};
 use crate::components::boxart_placeholder::BoxArtPlaceholder;
 use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::game_section_row::GameSectionRow;
-use crate::components::hero_card::{GameScrollCard, HeroCard};
+use crate::components::hero_card::{FeaturedControls, FeaturedGame, GameScrollCard};
 use crate::hooks::{LaunchControl, use_launch_control, use_scroll_memory};
 use crate::i18n::{Key, t, tf, use_i18n};
 use crate::server_fns;
@@ -18,6 +19,7 @@ use crate::server_fns::{FavoriteWithArt, GameSection, OrganizeCriteria};
 #[component]
 pub fn FavoritesPage() -> impl IntoView {
     let i18n = use_i18n();
+    let controls = FeaturedControls::from_context();
     let favorites = Resource::new(|| (), |_| server_fns::get_favorites());
     // Freeze the personalized recommendations client-side so browser Back resumes
     // the same set (see `client_cache` for the deliberate no-invalidation
@@ -41,7 +43,7 @@ pub fn FavoritesPage() -> impl IntoView {
             <Suspense fallback=move || view! { <FavoritesPageSkeleton /> }>
                 {move || Suspend::new(async move {
                     let favs = favorites.await?;
-                    Ok::<_, ServerFnError>(view! { <FavoritesContent favs grouped_view toggle_label recommendations /> })
+                    Ok::<_, ServerFnError>(view! { <FavoritesContent controls favs grouped_view toggle_label recommendations /> })
                 })}
             </Suspense>
         </div>
@@ -51,6 +53,7 @@ pub fn FavoritesPage() -> impl IntoView {
 /// Inner content — full favorites page with hero, recent scroll, system cards, and full list.
 #[component]
 fn FavoritesContent<F>(
+    controls: FeaturedControls,
     favs: Vec<FavoriteWithArt>,
     grouped_view: RwSignal<bool>,
     toggle_label: F,
@@ -198,14 +201,7 @@ where
             <section class="section">
                 <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesLatestAdded)}</h2>
                 {move || featured().map(|f| {
-                    let href = format!("/games/{}/{}", f.fav.game.system, urlencoding::encode(&f.fav.game.rom_filename));
-                    let name = f.fav.game.display_name.clone().unwrap_or_else(|| f.fav.game.rom_filename.clone());
-                    let system = f.fav.game.system_display.clone();
-                    let system_folder = f.fav.game.system.clone();
-                    let box_art_url = f.box_art_url.clone();
-                    view! {
-                        <HeroCard href name system system_folder box_art_url />
-                    }
+                    view! { <FeaturedGame game=f.fav.game controls box_art_url=f.box_art_url /> }
                 })}
             </section>
 
@@ -213,7 +209,7 @@ where
             <Show when=move || !recent_items().is_empty()>
                 <section class="section">
                     <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesRecentlyAdded)}</h2>
-                    <div class="scroll-card-row" node_ref=recently_added_ref>
+                    <GameShelf row=recently_added_ref>
                         {move || recent_items().into_iter().map(|f| {
                             let href = format!("/games/{}/{}", f.fav.game.system, urlencoding::encode(&f.fav.game.rom_filename));
                             let name = f.fav.game.display_name.clone().unwrap_or_else(|| f.fav.game.rom_filename.clone());
@@ -224,7 +220,7 @@ where
                                 <GameScrollCard href name system system_folder box_art_url />
                             }
                         }).collect::<Vec<_>>()}
-                    </div>
+                    </GameShelf>
                 </section>
             </Show>
 

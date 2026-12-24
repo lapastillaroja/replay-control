@@ -8,6 +8,7 @@ use crate::components::boxart_picker::BoxArtPicker;
 use crate::components::boxart_placeholder::BoxArtPlaceholder;
 use crate::components::captures::{ImageLightbox, LightboxImage};
 use crate::components::confirm_dialog::use_confirm_dialog;
+use crate::components::game_shelf::GameShelf;
 use crate::components::hero_card::GameScrollCard;
 use crate::components::resources_section::GameResourcesSection;
 use crate::hooks::{confirm_replace_running_game, use_replay_capabilities};
@@ -65,12 +66,12 @@ pub fn GameDetailPage() -> impl IntoView {
         move || (system(), filename()),
         |(sys, fname)| server_fns::get_rom_detail(sys, fname),
     );
-    let focus_manuals = move || location.hash.read().trim_start_matches('#') == MANUALS_FRAGMENT;
     // Randomized shelves must use the same snapshot on the server and during hydration.
     let related = Resource::new_blocking(
         move || (system(), filename()),
         |(sys, fname)| server_fns::get_related_games(sys, fname),
     );
+    let focus_manuals = move || location.hash.read().trim_start_matches('#') == MANUALS_FRAGMENT;
 
     view! {
         <div class="page game-detail">
@@ -80,8 +81,8 @@ pub fn GameDetailPage() -> impl IntoView {
                     Ok::<_, ServerFnError>(view! {
                         <GameDetailContent
                             detail=data
-                            system=system()
                             related
+                            system=system()
                             focus_manuals=Signal::derive(focus_manuals)
                         />
                     })
@@ -129,8 +130,8 @@ fn GameDetailSkeleton() -> impl IntoView {
 #[component]
 fn GameDetailContent(
     detail: RomDetail,
-    system: String,
     related: Resource<Result<RelatedGamesData, ServerFnError>>,
+    system: String,
     focus_manuals: Signal<bool>,
 ) -> impl IntoView {
     let i18n = use_i18n();
@@ -545,7 +546,7 @@ fn GameDetailContent(
         </div>
 
         // Hero / Cover Art
-        <section class="section">
+        <section class="section detail-art">
             <div class="game-cover" class:game-cover-playing=move || is_now_playing.get()>
                 <Show when=move || box_art_url.read().is_some()
                     fallback=move || view! {
@@ -623,7 +624,7 @@ fn GameDetailContent(
         </Show>
 
         // Game Info Card
-        <section class="section">
+        <section class="section detail-info">
             <h2 class="section-title">{move || t(i18n.locale.get(), Key::GameDetailInfo)}</h2>
             <div class="game-info-strip">
                 <span><strong>{system_display.clone()}</strong></span>
@@ -1503,7 +1504,7 @@ fn SimilarGamesRow(
                     </A>
                 </Show>
             </div>
-            <div class="scroll-card-row">
+            <GameShelf>
                 {games.into_iter().map(|game| {
                     let name = game.label.unwrap_or(game.display_name);
                     let system = systems::system_abbreviation(&game.system);
@@ -1517,7 +1518,7 @@ fn SimilarGamesRow(
                         />
                     }
                 }).collect::<Vec<_>>()}
-            </div>
+            </GameShelf>
         </section>
     }
 }

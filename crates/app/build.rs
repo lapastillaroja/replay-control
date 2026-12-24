@@ -1,4 +1,5 @@
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
 fn main() {
@@ -53,6 +54,9 @@ fn main() {
     // Also re-run if partials are added or removed
     println!("cargo:rerun-if-changed={}", style_dir.display());
 
+    let mut hash = DefaultHasher::new();
+    combined.hash(&mut hash);
+    println!("cargo:rustc-env=STYLE_HASH={:016x}", hash.finish());
     fs::write(&out_path, combined)
         .unwrap_or_else(|e| panic!("Failed to write {}: {e}", out_path.display()));
 }

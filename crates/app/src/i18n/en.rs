@@ -3,13 +3,43 @@ use super::Key;
 pub fn translate(key: Key) -> &'static str {
     match key {
         // App chrome
+        Key::RcInsiders => "RC Insiders",
+        Key::InterfaceTitle => "Interface",
+        Key::ClassicUi => "Classic",
+        Key::ModernUi => "Modern",
+        Key::UseClassic => "Use Classic",
+        Key::RcPreviewLink => "Preview Modern with RC Insiders",
+        Key::RcPreviewEnded => "Modern is unavailable. Check RC Insiders.",
+        Key::RcDevelopment => "Modern preview enabled for development",
+        Key::RcActive => "RC Insiders is active on this installation.",
+        Key::RcInactive => "RC Insiders is inactive.",
+        Key::RcInvalid => "Couldn’t save this code. Check the code and device clock.",
+        Key::RcFuture => "This code isn’t active yet. Check the device clock.",
+        Key::RcExpired => "Your RC Insiders code has expired.",
+        Key::RcExplanation => {
+            "Preview new Replay Control features. RePlayOS Insider codes are separate."
+        }
+        Key::RcLocal => "Manage your code locally on the host.",
+        Key::RcOwner => {
+            "Code management requires administrator access, HTTPS and a compatible build."
+        }
+        Key::RcCode => "RC Insiders code",
+        Key::RcRemove => "Remove code",
         Key::NavGames => "Games",
-        Key::NavFavorites => "Favs",
+        Key::NavFavorites => "Favourites",
         Key::NavSearch => "Search",
         Key::NavSettings => "Settings",
 
         // Home page
         Key::HomeNowPlaying => "Now Playing",
+        Key::HomeSortName => "Name",
+        Key::HomeSortTime => "Most played",
+        Key::HomeSortFavorites => "Most favourited",
+        Key::ShelfPrevious => "Previous games",
+        Key::ShelfNext => "Next games",
+        Key::HomeResumeError => {
+            "Could not resume. Check the game and load the slot from the game page."
+        }
         Key::HomeLastPlayed => "Last Played",
         Key::HomeRecentlyPlayed => "Recently Played",
         Key::HomeLibrary => "Library",
@@ -43,12 +73,12 @@ pub fn translate(key: Key) -> &'static str {
         Key::FavoritesLatestAdded => "Latest Added",
         Key::FavoritesRecentlyAdded => "Recently Added",
         Key::FavoritesBySystem => "By System",
-        Key::FavoritesAll => "All Favorites",
+        Key::FavoritesAll => "All Favourites",
         Key::FavoritesRemoveConfirm => "Remove {0} from favorites?",
 
         // Organize favorites
-        Key::OrganizeTitle => "Organize Favorites",
-        Key::OrganizeDescription => "Create subfolders to organize your favorites",
+        Key::OrganizeTitle => "Organize Favourites",
+        Key::OrganizeDescription => "Group games into folders on your device",
         Key::OrganizePrimary => "Organize by",
         Key::OrganizeSecondary => "Then by (optional)",
         Key::OrganizeNone => "None",
@@ -110,9 +140,16 @@ pub fn translate(key: Key) -> &'static str {
         }
 
         // Settings page
+        Key::SettingsTitle => "Settings",
+        Key::SettingsPrivacy => "Access & privacy",
+        Key::WifiSetup => "Set up Wi-Fi",
+        Key::WifiConfigured => "Configured network",
         Key::ShowValue => "Show value",
         Key::HideValue => "Hide value",
-        Key::SettingsTitle => "Settings",
+        Key::SettingsFocus => "Focus",
+        Key::SettingsOverview => "Overview",
+        Key::SettingsFind => "Find a setting",
+        Key::SettingsChannel => "Update channel",
         Key::SettingsSectionAppearance => "Appearance",
         Key::SettingsSectionLibraryGames => "Library & Games",
         Key::StandaloneStorageLocation => "Storage location",
@@ -346,6 +383,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::ReplayCapabilitiesUnavailable => {
             "Could not check RePlayOS capabilities. Check the connection and try again."
         }
+        Key::ReplayNativeGamesUnavailable => "Native Games requires a Raspberry Pi 4 or 5.",
         Key::ReplayVulkanUnavailable => {
             "This system needs Vulkan, which RePlayOS currently supports only on Raspberry Pi 5."
         }
@@ -389,7 +427,6 @@ pub fn translate(key: Key) -> &'static str {
 
         // WiFi configuration
         Key::WifiTitle => "Wi-Fi Configuration",
-        Key::ReplayNativeGamesUnavailable => "Native Games requires a Raspberry Pi 4 or 5.",
         Key::WifiSsid => "Network Name (SSID)",
         Key::WifiPassword => "Password",
         Key::WifiCountry => "Country Code",
@@ -895,6 +932,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::CommonCancel => "Cancel",
         Key::CommonDelete => "Delete",
         Key::CommonRename => "Rename",
+        Key::ScummVmArchiveRename => {
+            "Renaming a ScummVM archive disconnects it from its saved game data."
+        }
         Key::CommonActions => "Actions",
         Key::CommonSave => "Save",
 
@@ -948,9 +988,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::UpdateNow => "Update Now",
         Key::UpdateCheckButton => "Check for Updates",
         Key::UpdateChecking => "Checking...",
-        Key::ScummVmArchiveRename => {
-            "Renaming a ScummVM archive disconnects it from its saved game data."
-        }
         Key::UpdateChannelStable => "Stable",
         Key::UpdateChannelBeta => "Beta",
         Key::UpdateCurrentVersion => "Current version: v{0} ({1})",

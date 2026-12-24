@@ -1,5 +1,6 @@
 use leptos::prelude::*;
-use leptos_router::components::A;
+use leptos_router::{components::A, hooks::use_location};
+use replay_control_core::insiders::Interface;
 
 use crate::hooks::use_update_state;
 use crate::i18n::{Key, t, use_i18n};
@@ -10,18 +11,23 @@ use crate::i18n::{Key, t, use_i18n};
 /// urgent. It links into Settings → Updates, where the full "what's new"
 /// changelog and the Update Now / Skip actions live.
 #[component]
-pub fn UpdateAvailableBanner() -> impl IntoView {
+pub fn UpdateAvailableBanner(#[prop(optional)] global: bool) -> impl IntoView {
     let i18n = use_i18n();
     let update_state = use_update_state();
 
+    let modern = expect_context::<Interface>() == Interface::Modern;
+    let location = use_location();
     let version = move || {
+        if global && modern && location.pathname.read().as_str() == "/settings" {
+            return None;
+        }
         let state = update_state.read();
         state.installable().map(|update| update.version.clone())
     };
 
     view! {
         <Show when=move || version().is_some() fallback=|| ()>
-            <A href="/settings#settings-updates" attr:class="update-notice-banner">
+            <A href=if modern { "/settings?section=settings-updates" } else { "/settings#settings-updates" } attr:class="update-notice-banner">
                 <span class="update-notice-banner-text">
                     {move || {
                         t(i18n.locale.get(), Key::UpdateAvailable)

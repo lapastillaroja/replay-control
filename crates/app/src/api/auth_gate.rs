@@ -154,7 +154,7 @@ fn is_unsafe_method(method: &axum::http::Method) -> bool {
     )
 }
 
-fn passes_csrf_origin_check(headers: &axum::http::HeaderMap) -> bool {
+pub(super) fn passes_csrf_origin_check(headers: &axum::http::HeaderMap) -> bool {
     use axum::http::header::{HOST, ORIGIN, REFERER};
 
     if let Some(fetch_site) = headers
@@ -343,7 +343,8 @@ fn is_user_route(method: &axum::http::Method, path: &str) -> bool {
 
     matches!(
         (method, path),
-        (&Method::POST, "/api/favorites")
+        (&Method::POST, "/interface")
+            | (&Method::POST, "/api/favorites")
             | (&Method::DELETE, "/api/favorites")
             | (&Method::PUT, "/api/favorites/group")
             | (&Method::PUT, "/api/favorites/flatten")
@@ -417,6 +418,7 @@ fn is_admin_server_function(function: &str) -> bool {
         function,
         "get_wifi_config"
             | "save_wifi_config"
+            | "change_rc_insider_code"
             | "get_nfs_config"
             | "save_nfs_config"
             | "get_retroachievements_config"
@@ -486,6 +488,8 @@ fn is_user_server_function(function: &str) -> bool {
             "get_info"
                 | "get_live_stats"
                 | "get_host_kind"
+                | "select_interface"
+                | "get_rc_insiders"
                 | "get_standalone_storage_selector_available"
                 | "get_favorites"
                 | "get_system_favorites"
@@ -975,6 +979,7 @@ mod tests {
         ("boxart.rs", include_str!("../server_fns/boxart.rs")),
         ("favorites.rs", include_str!("../server_fns/favorites.rs")),
         ("images.rs", include_str!("../server_fns/images.rs")),
+        ("insiders.rs", include_str!("../server_fns/insiders.rs")),
         ("manuals.rs", include_str!("../server_fns/manuals.rs")),
         ("metadata.rs", include_str!("../server_fns/metadata.rs")),
         (

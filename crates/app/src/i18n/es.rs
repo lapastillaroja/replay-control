@@ -3,13 +3,43 @@ use super::Key;
 pub fn translate(key: Key) -> &'static str {
     match key {
         // App chrome
+        Key::RcInsiders => "RC Insiders",
+        Key::InterfaceTitle => "Interfaz",
+        Key::ClassicUi => "Clásica",
+        Key::ModernUi => "Moderna",
+        Key::UseClassic => "Usar la interfaz clásica",
+        Key::RcPreviewLink => "Prueba la interfaz moderna con RC Insiders",
+        Key::RcPreviewEnded => "La interfaz moderna no está disponible. Revisa RC Insiders.",
+        Key::RcDevelopment => "Vista previa habilitada para desarrollo",
+        Key::RcActive => "RC Insiders está activo en esta instalación.",
+        Key::RcInactive => "RC Insiders no está activo.",
+        Key::RcInvalid => "No se pudo guardar. Comprueba el código y el reloj del dispositivo.",
+        Key::RcFuture => "Este código aún no está activo. Comprueba el reloj del dispositivo.",
+        Key::RcExpired => "Tu código de RC Insiders ha caducado.",
+        Key::RcExplanation => {
+            "Prueba novedades de Replay Control. El código de RePlayOS Insider es independiente."
+        }
+        Key::RcLocal => "Gestiona el código en el equipo donde se ejecuta Replay Control.",
+        Key::RcOwner => {
+            "Para gestionar códigos necesitas acceso de administrador, HTTPS y una versión compatible."
+        }
+        Key::RcCode => "Código de RC Insiders",
+        Key::RcRemove => "Eliminar código",
         Key::NavGames => "Juegos",
-        Key::NavFavorites => "Favs",
+        Key::NavFavorites => "Favoritos",
         Key::NavSearch => "Buscar",
         Key::NavSettings => "Ajustes",
 
         // Home page
         Key::HomeNowPlaying => "Jugando ahora",
+        Key::HomeSortName => "Nombre",
+        Key::HomeSortTime => "Más jugados",
+        Key::HomeSortFavorites => "Más favoritos",
+        Key::ShelfPrevious => "Juegos anteriores",
+        Key::ShelfNext => "Juegos siguientes",
+        Key::HomeResumeError => {
+            "No se pudo continuar. Comprueba el juego y carga la partida desde su página."
+        }
         Key::HomeLastPlayed => "Último jugado",
         Key::HomeRecentlyPlayed => "Jugados recientemente",
         Key::HomeLibrary => "Biblioteca",
@@ -110,9 +140,16 @@ pub fn translate(key: Key) -> &'static str {
         }
 
         // Settings page
+        Key::SettingsTitle => "Ajustes",
+        Key::SettingsPrivacy => "Acceso y privacidad",
+        Key::WifiSetup => "Configurar Wi-Fi",
+        Key::WifiConfigured => "Red configurada",
         Key::ShowValue => "Mostrar valor",
         Key::HideValue => "Ocultar valor",
-        Key::SettingsTitle => "Ajustes",
+        Key::SettingsFocus => "Por sección",
+        Key::SettingsOverview => "Vista general",
+        Key::SettingsFind => "Buscar un ajuste",
+        Key::SettingsChannel => "Canal de actualizaciones",
         Key::SettingsSectionAppearance => "Apariencia",
         Key::SettingsSectionLibraryGames => "Biblioteca y juegos",
         Key::StandaloneStorageLocation => "Ubicación de almacenamiento",
@@ -350,6 +387,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::ReplayCapabilitiesUnavailable => {
             "No se pudieron comprobar las funciones de RePlayOS. Revisa la conexión e inténtalo de nuevo."
         }
+        Key::ReplayNativeGamesUnavailable => "Native Games requiere una Raspberry Pi 4 o 5.",
         Key::ReplayVulkanUnavailable => {
             "Este sistema necesita Vulkan, que RePlayOS actualmente solo admite en Raspberry Pi 5."
         }
@@ -393,7 +431,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::SkinSync => "Sincronizar con ReplayOS",
         Key::SkinSyncHint => "Al activarlo, el tema de la app sigue el ajuste de tema de ReplayOS.",
 
-        Key::ReplayNativeGamesUnavailable => "Native Games requiere una Raspberry Pi 4 o 5.",
         // WiFi configuration
         Key::WifiTitle => "Configuración Wi-Fi",
         Key::WifiSsid => "Nombre de red (SSID)",
@@ -911,6 +948,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::CommonCancel => "Cancelar",
         Key::CommonDelete => "Eliminar",
         Key::CommonRename => "Renombrar",
+        Key::ScummVmArchiveRename => {
+            "Si cambias el nombre de un archivo de ScummVM, perderás el acceso a los cambios guardados en él."
+        }
         Key::CommonActions => "Acciones",
         Key::CommonSave => "Guardar",
 
@@ -964,9 +1004,6 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::UpdateSkip => "Omitir esta versión",
         Key::UpdateNow => "Actualizar ahora",
-        Key::ScummVmArchiveRename => {
-            "Si cambias el nombre de un archivo de ScummVM, perderás el acceso a los cambios guardados en él."
-        }
         Key::UpdateCheckButton => "Buscar actualizaciones",
         Key::UpdateChecking => "Comprobando...",
         Key::UpdateChannelStable => "Estable",

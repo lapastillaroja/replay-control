@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use replay_control_core::systems::system_abbreviation;
 
+use crate::components::game_shelf::GameShelf;
 use crate::components::hero_card::GameScrollCard;
 use crate::hooks::use_scroll_memory;
 use crate::i18n::{Key, key_from_str, t, tf, use_i18n};
@@ -63,7 +64,7 @@ pub fn GameSectionRow(section: GameSection) -> impl IntoView {
                     </A>
                 </Show>
             </div>
-            <div class="scroll-card-row" node_ref=row_ref>
+            <GameShelf row=row_ref>
                 {section.games.into_iter().map(|game| {
                     let system = system_abbreviation(&game.system);
                     view! {
@@ -76,7 +77,7 @@ pub fn GameSectionRow(section: GameSection) -> impl IntoView {
                         />
                     }
                 }).collect::<Vec<_>>()}
-            </div>
+            </GameShelf>
         </section>
     }
 }

@@ -36,16 +36,17 @@ mod ssr {
 
     use replay_control_app::api;
     use replay_control_app::server_fns::{
-        AddGameResourceLink, CompleteFirstSetup, DeleteUserCapture, DowngradeAdminToUser,
-        EnableReplayApiAssisted, GetActiveOverrideConfigs, GetAdminSessionTimeout, GetAuthStatus,
-        GetGamePlaytime, GetGameResourceLinks, GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats,
-        GetReplayApiStatus, GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings,
-        GetSaveStateSlots, GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode,
-        Logout, LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
+        AddGameResourceLink, ChangeRcInsiderCode, CompleteFirstSetup, DeleteUserCapture,
+        DowngradeAdminToUser, EnableReplayApiAssisted, GetActiveOverrideConfigs,
+        GetAdminSessionTimeout, GetAuthStatus, GetGamePlaytime, GetGameResourceLinks,
+        GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats, GetRcInsiders, GetReplayApiStatus,
+        GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings, GetSaveStateSlots,
+        GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode, Logout,
+        LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
         RemoveActiveOverrideSettings, RemoveGameResourceLink, ReprobeReplayApi,
         RestartReplayosGame, ResumeGame, SaveActiveOverrideConfig, SaveLinkPlayConfig,
         SaveReplayInsiderTokenAndRestart, SaveReplayosKioskMode, SaveReplayosMessageDuration,
-        SendReplayPlayerCommand, SendReplayosMessage, SetAdminSessionTimeout,
+        SelectInterface, SendReplayPlayerCommand, SendReplayosMessage, SetAdminSessionTimeout,
         StartSetupMetadataDownloads, VerifyReplayApiToken,
     };
     use replay_control_app::util::escape_html;
@@ -504,6 +505,7 @@ mod ssr {
 
         serde_json::json!({
             "type": "init",
+            "access": state.insiders.status(),
             "skin_id": skin,
             "skin_css": skin_css,
             "storage_kind": storage_kind,
@@ -908,6 +910,9 @@ mod ssr {
         server_fn::axum::register_explicit::<replay_control_app::server_fns::GetInfo>();
         server_fn::axum::register_explicit::<GetLiveStats>();
         server_fn::axum::register_explicit::<GetAuthStatus>();
+        server_fn::axum::register_explicit::<GetRcInsiders>();
+        server_fn::axum::register_explicit::<SelectInterface>();
+        server_fn::axum::register_explicit::<ChangeRcInsiderCode>();
         server_fn::axum::register_explicit::<LoginWithReplayCode>();
         server_fn::axum::register_explicit::<LoginAdmin>();
         server_fn::axum::register_explicit::<CompleteFirstSetup>();

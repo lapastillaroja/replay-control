@@ -1,12 +1,16 @@
+use crate::server_fns::SystemSummary;
+use crate::ui::modern::home::SystemDirectory;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use replay_control_core::insiders::Interface;
 use replay_control_core::systems::system_abbreviation;
 use server_fn::ServerFnError;
 
 use crate::client_cache::{RecsCache, use_frozen_resource};
 use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::game_section_row::GameSectionRow;
-use crate::components::hero_card::{GameScrollCard, HeroCard};
+use crate::components::game_shelf::GameShelf;
+use crate::components::hero_card::{FeaturedControls, FeaturedGame, GameScrollCard};
 use crate::components::setup_checklist::SetupChecklist;
 use crate::components::stat_card::StatCard;
 use crate::components::system_card::SystemCard;
@@ -14,11 +18,14 @@ use crate::hooks::use_scroll_memory;
 use crate::i18n::{Key, key_from_str, t, tf, use_i18n};
 use crate::server_fns;
 use crate::server_fns::RecentWithArt;
+use crate::ui::HomeShortcuts;
 use crate::util::format_storage_size_short;
 
 #[component]
 pub fn HomePage() -> impl IntoView {
     let i18n = use_i18n();
+    let modern = expect_context::<Interface>() == Interface::Modern;
+    let controls = FeaturedControls::from_context();
     let confirm_dialog = use_confirm_dialog();
     let info = Resource::new_blocking(|| (), |_| server_fns::get_info());
     let recents = Resource::new(|| (), |_| server_fns::get_recents());
@@ -63,128 +70,123 @@ pub fn HomePage() -> impl IntoView {
     view! {
         <div class="page home-page">
             <SetupChecklist />
-            <section class="section home-search-section">
-                <A href="/search" attr:class="search-page-input home-search-link">
-                    <span class="home-search-placeholder">
-                        {move || t(i18n.locale.get(), Key::SearchPlaceholder)}
-                    </span>
-                </A>
-            </section>
+            <HomeShortcuts />
+            <div class="home-feed">
+                <section class="section home-search-section">
+                    <A href="/search" attr:class="search-page-input home-search-link">
+                        <span class="home-search-placeholder">
+                            {move || t(i18n.locale.get(), Key::SearchPlaceholder)}
+                        </span>
+                    </A>
+                </section>
 
-            <section class="section">
-                <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeLastPlayed)}</h2>
-                <Suspense fallback=move || view! { <HeroCardSkeleton /> }>
-                    {move || Suspend::new(async move {
-                        let locale = i18n.locale.get();
-                        let entries = recents.await?;
-                        Ok::<_, ServerFnError>(move || {
-                            if let Some(last) = entries.iter().find(visible).cloned() {
-                                let name = last.entry.game.display_name.clone().unwrap_or_else(|| last.entry.game.rom_filename.clone());
-                                let sys = last.entry.game.system_display.clone();
-                                let sys_folder = last.entry.game.system.clone();
-                                let href = format!("/games/{}/{}", last.entry.game.system, urlencoding::encode(&last.entry.game.rom_filename));
-                                let art_url = last.box_art_url.clone();
-                                let marker = last.entry.marker_filename.clone();
-                                view! {
-                                    <div class="recent-card-wrapper">
-                                        <HeroCard href name system=sys system_folder=sys_folder box_art_url=art_url />
-                                        <button
-                                            class="recent-delete-btn"
-                                            title=t(locale, Key::HomeDeleteRecent)
-                                            on:click=move |_| on_delete.run(marker.clone())
-                                        >
-                                            "×"
-                                        </button>
-                                    </div>
-                                }.into_any()
+                <section class="section">
+                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeLastPlayed)}</h2>
+                    <Suspense fallback=move || view! { <HeroCardSkeleton /> }>
+                        {move || Suspend::new(async move {
+                            let locale = i18n.locale.get();
+                            let entries = recents.await?;
+                            Ok::<_, ServerFnError>(move || {
+                                if let Some(last) = entries.iter().find(visible).cloned() {
+                                    let marker = last.entry.marker_filename;
+                                    view! {
+                                        <div class="recent-card-wrapper">
+                                            <FeaturedGame game=last.entry.game controls box_art_url=last.box_art_url />
+                                            <button
+                                                class="recent-delete-btn"
+                                                title=t(locale, Key::HomeDeleteRecent)
+                                                on:click=move |_| on_delete.run(marker.clone())
+                                            >
+                                                "×"
+                                            </button>
+                                        </div>
+                                    }.into_any()
+                                } else {
+                                    view! { <p class="empty-state">{t(locale, Key::HomeNoGamesPlayed)}</p> }.into_any()
+                                }
+                            })
+                        })}
+                    </Suspense>
+                </section>
+
+                <section class="section">
+                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeRecentlyPlayed)}</h2>
+                    <Suspense fallback=move || view! { <RecentlyPlayedSkeleton /> }>
+                        {move || Suspend::new(async move {
+                            let locale = i18n.locale.get();
+                            let entries = recents.await?;
+                            Ok::<_, ServerFnError>(move || {
+                                let items: Vec<_> = entries.iter().filter(visible).skip(1).take(crate::MAX_PICKS).cloned().collect();
+                                if items.is_empty() {
+                                    view! { <p class="empty-state">{t(locale, Key::HomeNoRecent)}</p> }.into_any()
+                                } else {
+                                    view! { <RecentsScrollRow items on_delete /> }.into_any()
+                                }
+                            })
+                        })}
+                    </Suspense>
+                </section>
+
+                <div id="home-discover" class="home-discover">
+                    <Suspense fallback=move || view! { <RecommendationsSkeleton /> }>
+                        {move || Suspend::new(async move {
+                            let locale = i18n.locale.get();
+                            let data = recommendations.await?;
+                            Ok::<_, ServerFnError>(view! { <RecommendationSections data locale /> })
+                        })}
+                    </Suspense>
+                </div>
+            </div>
+            <div class="home-library" id="home-library">
+                <section class="section">
+                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeLibrary)}</h2>
+                    <Suspense fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
+                        {move || Suspend::new(async move {
+                            let locale = i18n.locale.get();
+                            let info = info.await?;
+                            let storage_pct = if info.disk_total_bytes > 0 {
+                                ((info.disk_used_bytes as f64 / info.disk_total_bytes as f64) * 100.0).round() as u8
                             } else {
-                                view! { <p class="empty-state">{t(locale, Key::HomeNoGamesPlayed)}</p> }.into_any()
-                            }
-                        })
-                    })}
-                </Suspense>
-            </section>
+                                0
+                            };
+                            let storage_label = {
+                                let kind = info.storage_kind.to_uppercase();
+                                let (used_num, used_unit) = format_storage_size_short(info.disk_used_bytes);
+                                let (total_num, total_unit) = format_storage_size_short(info.disk_total_bytes);
+                                if used_unit == total_unit {
+                                    format!("{used_num} / {total_num} {total_unit} {kind}")
+                                } else {
+                                    format!("{used_num} {used_unit} / {total_num} {total_unit} {kind}")
+                                }
+                            };
+                            Ok::<_, ServerFnError>(view! {
+                                <div class="stats-grid">
+                                    <StatCard value=info.total_games.to_string() label=t(locale, Key::StatsGames) />
+                                    <StatCard value=info.systems_with_games.to_string() label=t(locale, Key::CommonSystems) />
+                                    <StatCard value=info.total_favorites.to_string() label=t(locale, Key::StatsFavorites) />
+                                    <StorageBarCard pct=storage_pct detail=storage_label />
+                                </div>
+                            })
+                        })}
+                    </Suspense>
+                </section>
 
-            <section class="section">
-                <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeRecentlyPlayed)}</h2>
-                <Suspense fallback=move || view! { <RecentlyPlayedSkeleton /> }>
-                    {move || Suspend::new(async move {
-                        let locale = i18n.locale.get();
-                        let entries = recents.await?;
-                        Ok::<_, ServerFnError>(move || {
-                            let items: Vec<_> = entries.iter().filter(visible).skip(1).take(crate::MAX_PICKS).cloned().collect();
-                            if items.is_empty() {
-                                view! { <p class="empty-state">{t(locale, Key::HomeNoRecent)}</p> }.into_any()
+                <section class="section">
+                    {(!modern).then(|| view! {
+                        <h2 class="section-title">{move || t(i18n.locale.get(), Key::CommonSystems)}</h2>
+                    })}
+                    <Suspense fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
+                        {move || Suspend::new(async move {
+                            let systems = systems.await?;
+                            Ok::<_, ServerFnError>(if modern {
+                                view! { <SystemDirectory systems /> }.into_any()
                             } else {
-                                view! { <RecentsScrollRow items on_delete /> }.into_any()
-                            }
-                        })
-                    })}
-                </Suspense>
-            </section>
-
-            // --- Recommendations ---
-            <Suspense fallback=move || view! { <RecommendationsSkeleton /> }>
-                {move || Suspend::new(async move {
-                    let locale = i18n.locale.get();
-                    let data = recommendations.await?;
-                    Ok::<_, ServerFnError>(view! { <RecommendationSections data locale /> })
-                })}
-            </Suspense>
-
-            <section class="section">
-                <h2 class="section-title">{move || t(i18n.locale.get(), Key::HomeLibrary)}</h2>
-                <Suspense fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
-                    {move || Suspend::new(async move {
-                        let locale = i18n.locale.get();
-                        let info = info.await?;
-                        let storage_pct = if info.disk_total_bytes > 0 {
-                            ((info.disk_used_bytes as f64 / info.disk_total_bytes as f64) * 100.0).round() as u8
-                        } else {
-                            0
-                        };
-                        let storage_label = {
-                            let kind = info.storage_kind.to_uppercase();
-                            let (used_num, used_unit) = format_storage_size_short(info.disk_used_bytes);
-                            let (total_num, total_unit) = format_storage_size_short(info.disk_total_bytes);
-                            if used_unit == total_unit {
-                                format!("{used_num} / {total_num} {total_unit} {kind}")
-                            } else {
-                                format!("{used_num} {used_unit} / {total_num} {total_unit} {kind}")
-                            }
-                        };
-                        Ok::<_, ServerFnError>(view! {
-                            <div class="stats-grid">
-                                <StatCard value=info.total_games.to_string() label=t(locale, Key::StatsGames) />
-                                <StatCard value=info.systems_with_games.to_string() label=t(locale, Key::CommonSystems) />
-                                <StatCard value=info.total_favorites.to_string() label=t(locale, Key::StatsFavorites) />
-                                <StorageBarCard pct=storage_pct detail=storage_label />
-                            </div>
-                        })
-                    })}
-                </Suspense>
-            </section>
-
-            <section class="section">
-                <h2 class="section-title">{move || t(i18n.locale.get(), Key::CommonSystems)}</h2>
-                <Suspense fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
-                    {move || Suspend::new(async move {
-                        let systems = systems.await?;
-                        Ok::<_, ServerFnError>(view! {
-                            <div class="systems-grid">
-                                {systems.iter().map(|sys| {
-                                    let href = format!("/games/{}", sys.folder_name);
-                                    if sys.game_count > 0 {
-                                        view! { <SystemCard system=sys.clone() href /> }.into_any()
-                                    } else {
-                                        view! { <EmptySystemCard system=sys.clone() /> }.into_any()
-                                    }
-                                }).collect::<Vec<_>>()}
-                            </div>
-                        })
-                    })}
-                </Suspense>
-            </section>
+                                view! { <SystemGrid systems /> }.into_any()
+                            })
+                        })}
+                    </Suspense>
+                </section>
+            </div>
         </div>
     }
 }
@@ -214,7 +216,7 @@ fn RecentsScrollRow(
     });
 
     view! {
-        <div class="scroll-card-row" node_ref=row_ref>
+        <GameShelf row=row_ref>
             {items.into_iter().map(|item| {
                 let name = item.entry.game.display_name.clone().unwrap_or_else(|| item.entry.game.rom_filename.clone());
                 let href = format!("/games/{}/{}", item.entry.game.system, urlencoding::encode(&item.entry.game.rom_filename));
@@ -235,7 +237,7 @@ fn RecentsScrollRow(
                     </div>
                 }
             }).collect::<Vec<_>>()}
-        </div>
+        </GameShelf>
     }
 }
 
@@ -359,7 +361,23 @@ fn RecommendationSections(
 /// An inert, greyed-out system card for systems with no games.
 /// Not clickable — just a plain div with the `.empty` class.
 #[component]
-fn EmptySystemCard(system: crate::server_fns::SystemSummary) -> impl IntoView {
+pub(crate) fn SystemGrid(systems: Vec<SystemSummary>) -> impl IntoView {
+    let cards = systems
+        .into_iter()
+        .map(|system| {
+            if system.game_count > 0 {
+                let href = format!("/games/{}", system.folder_name);
+                view! { <SystemCard system href /> }.into_any()
+            } else {
+                view! { <EmptySystemCard system /> }.into_any()
+            }
+        })
+        .collect_view();
+    view! { <div class="systems-grid">{cards}</div> }
+}
+
+#[component]
+fn EmptySystemCard(system: SystemSummary) -> impl IntoView {
     let i18n = use_i18n();
     let icon_src = format!("/static/icons/systems/{}.png", system.folder_name);
 

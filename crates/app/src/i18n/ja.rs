@@ -3,6 +3,26 @@ use super::Key;
 pub fn translate(key: Key) -> &'static str {
     match key {
         // App chrome
+        Key::RcInsiders => "RC Insiders",
+        Key::InterfaceTitle => "インターフェース",
+        Key::ClassicUi => "クラシック",
+        Key::ModernUi => "モダン",
+        Key::UseClassic => "クラシックに戻す",
+        Key::RcPreviewLink => "RC Insiders でモダンを試す",
+        Key::RcPreviewEnded => "モダンを利用できません。RC Insiders をご確認ください。",
+        Key::RcDevelopment => "開発用プレビューが有効です",
+        Key::RcActive => "この端末では RC Insiders が有効です。",
+        Key::RcInactive => "RC Insiders は無効です。",
+        Key::RcInvalid => "保存できませんでした。コードと端末の時刻をご確認ください。",
+        Key::RcFuture => "このコードの有効期間はまだ始まっていません。端末の時刻をご確認ください。",
+        Key::RcExpired => "RC Insiders コードの有効期限が切れました。",
+        Key::RcExplanation => {
+            "Replay Control の新機能を試せます。RePlayOS Insider のコードとは別です。"
+        }
+        Key::RcLocal => "コードは Replay Control が動作している端末で管理してください。",
+        Key::RcOwner => "コードの管理には管理者権限、HTTPS、対応バージョンが必要です。",
+        Key::RcCode => "RC Insiders コード",
+        Key::RcRemove => "コードを削除",
         Key::NavGames => "ゲーム",
         Key::NavFavorites => "お気に入り",
         Key::NavSearch => "検索",
@@ -10,6 +30,14 @@ pub fn translate(key: Key) -> &'static str {
 
         // Home page
         Key::HomeNowPlaying => "プレイ中",
+        Key::HomeSortName => "名前順",
+        Key::HomeSortTime => "プレイ時間順",
+        Key::HomeSortFavorites => "お気に入り数順",
+        Key::ShelfPrevious => "前のゲーム",
+        Key::ShelfNext => "次のゲーム",
+        Key::HomeResumeError => {
+            "再開できませんでした。ゲームを確認し、詳細ページからロードしてください。"
+        }
         Key::HomeLastPlayed => "最後にプレイ",
         Key::HomeRecentlyPlayed => "最近プレイしたゲーム",
         Key::HomeLibrary => "ライブラリ",
@@ -110,9 +138,16 @@ pub fn translate(key: Key) -> &'static str {
         }
 
         // Settings page
+        Key::SettingsTitle => "設定",
+        Key::SettingsPrivacy => "アクセスとプライバシー",
+        Key::WifiSetup => "Wi-Fi を設定",
+        Key::WifiConfigured => "設定済みのネットワーク",
         Key::ShowValue => "値を表示",
         Key::HideValue => "値を隠す",
-        Key::SettingsTitle => "設定",
+        Key::SettingsFocus => "項目別",
+        Key::SettingsOverview => "一覧",
+        Key::SettingsFind => "設定を検索",
+        Key::SettingsChannel => "更新チャンネル",
         Key::SettingsSectionAppearance => "外観",
         Key::SettingsSectionLibraryGames => "ライブラリとゲーム",
         Key::StandaloneStorageLocation => "ストレージの場所",
@@ -348,6 +383,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::ReplayCapabilitiesUnavailable => {
             "RePlayOSの機能を確認できませんでした。接続を確認して再試行してください。"
         }
+        Key::ReplayNativeGamesUnavailable => {
+            "Native Games には Raspberry Pi 4 または 5 が必要です。"
+        }
         Key::ReplayVulkanUnavailable => {
             "このシステムにはVulkanが必要です。現在、RePlayOSがVulkanに対応しているのはRaspberry Pi 5のみです。"
         }
@@ -389,9 +427,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::SkinCurrent => "現在",
         Key::SkinHint => "スキンを選択して適用します。",
         Key::SkinSync => "RePlayOSと同期",
-        Key::ReplayNativeGamesUnavailable => {
-            "Native Games には Raspberry Pi 4 または 5 が必要です。"
-        }
         Key::SkinSyncHint => "有効にすると、アプリのスキンがRePlayOSのスキン設定に従います。",
 
         // WiFi configuration
@@ -901,6 +936,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::CommonCancel => "キャンセル",
         Key::CommonDelete => "削除",
         Key::CommonRename => "名前変更",
+        Key::ScummVmArchiveRename => {
+            "ScummVM のアーカイブ名を変更すると、保存した変更を読み込めなくなります。"
+        }
         Key::CommonActions => "操作",
         Key::CommonSave => "保存",
 
@@ -952,9 +990,6 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::UpdateSkip => "このバージョンをスキップ",
         Key::UpdateNow => "今すぐアップデート",
-        Key::ScummVmArchiveRename => {
-            "ScummVM のアーカイブ名を変更すると、保存した変更を読み込めなくなります。"
-        }
         Key::UpdateCheckButton => "アップデートを確認",
         Key::UpdateChecking => "確認中...",
         Key::UpdateChannelStable => "安定版",

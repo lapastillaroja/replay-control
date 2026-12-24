@@ -1,0 +1,228 @@
+"""Shared browser journeys and the per-browser Modern preview."""
+
+import time
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import PI_URL, goto_hydrated, wait_hydrated
+
+
+def switch(page, interface):
+    button = page.locator(f'button:has([data-layout="{interface}"])')
+    expect(button).to_be_enabled()
+    original = page.url
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=60000):
+        button.click()
+    wait_hydrated(page, timeout=60000)
+    expect(page).to_have_url(original)
+    expect(page.locator("html")).to_have_attribute("data-interface", interface)
+
+
+def choose_preview(page):
+    goto_hydrated(page, "/settings?section=settings-appearance", timeout=60000)
+    expect(page.locator(".interface-picker")).to_be_visible()
+    if page.locator('button:has([data-layout="modern"])').is_disabled():
+        pytest.skip("Requires a dev overlay or activated preview")
+    switch(page, "modern")
+
+
+@pytest.mark.parametrize("interface", ["classic", "modern"])
+def test_shared_routes(page, interface):
+    page.add_init_script("""{
+        const Original = window.EventSource;
+        window.streams = [];
+        window.EventSource = class extends Original {
+            constructor(url, ...args) {
+                super(url, ...args);
+                if (url === '/sse/events') window.streams.push(this);
+            }
+        };
+    }""")
+    if interface == "modern":
+        choose_preview(page)
+    else:
+        goto_hydrated(page, "/settings", timeout=60000)
+    page.wait_for_function("window.streams[0]?.readyState === 1")
+    page.evaluate("""payload => {
+        window.streams[0].dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({stream: 'now_playing', payload})
+        }));
+    }""", dict(
+        type="Playing", system="nintendo_nes", system_display="NES",
+        filename="Fixture.nes", display_name="Fixture", started_at_unix_secs=int(time.time()),
+        box_art_url=None, play_state="Playing", disc=None,
+    ))
+    for path, selector in [
+        ("/", ".systems-grid"),
+        ("/favorites", ".favorites-page"),
+        ("/search", ".search-page"),
+        ("/settings", ".settings-page"),
+    ]:
+        page.locator(f'.nav-tab[href="{path}"]').click()
+        expect(page.locator(selector).first).to_be_visible(timeout=15000)
+        expect(page.locator(".sticky-status-stack")).to_have_count(1)
+        expect(page.locator(".bottom-nav")).to_have_count(1)
+        expect(page.locator(".now-playing-bar")).to_contain_text("Fixture")
+        assert page.evaluate("window.streams.length === 1")
+
+
+def test_preview_sections_and_recovery(page, browser):
+    choose_preview(page)
+    expect(page.locator(".settings-section")).to_have_count(1)
+    for link in page.locator(".settings-sidebar-item").all():
+        target = link.get_attribute("href").split("=")[-1]
+        link.click()
+        expect(page.locator(f"#{target}")).to_be_visible(timeout=15000)
+        expect(page.locator('.settings-sidebar-item[aria-current="page"]')).to_have_count(1)
+        expect(link).to_have_attribute("aria-current", "page")
+        expect(page.locator(".settings-section")).to_have_count(1)
+
+    page.set_viewport_size({"width": 375, "height": 750})
+    page.locator(".settings-directory-link").click()
+    expect(page.locator(".settings-sidebar")).to_be_visible()
+    page.locator(".settings-sidebar-item").first.click()
+    expect(page.locator(".interface-picker")).to_be_visible()
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    switch(page, "classic")
+    switch(page, "modern")
+
+    recovery = browser.new_context(
+        java_script_enabled=False,
+        ignore_https_errors=True,
+        storage_state=page.context.storage_state(),
+    )
+    try:
+        other = recovery.new_page()
+        other.goto(f"{PI_URL}/interface")
+        other.locator("button").click()
+        expect(other.locator("html")).to_have_attribute("data-interface", "classic")
+        goto_hydrated(page, "/settings#settings-updates", timeout=60000)
+        expect(page.locator("#settings-updates")).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-interface", "modern")
+    finally:
+        recovery.close()
+
+
+@pytest.mark.parametrize("interface", ["classic", "modern"])
+def test_direct_game_link_uses_one_recommendation_snapshot(page, interface):
+    if interface == "modern":
+        choose_preview(page)
+    goto_hydrated(page, "/", timeout=60000)
+    game = page.locator(".home-feed .hero-card").first
+    if not game.count():
+        system = page.locator("a.system-card").first
+        if not system.count():
+            pytest.skip("Requires at least one game in the library")
+        system.click()
+        game = page.locator(".rom-list a[href^='/games/']").first
+    expect(game).to_be_visible(timeout=15000)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    goto_hydrated(page, game.get_attribute("href"), timeout=60000)
+    expect(page.locator(".game-launch-row")).to_be_visible()
+    expect(page.locator(".game-info-table")).to_be_visible()
+    page.locator('.nav-tab[href="/favorites"]').click()
+    expect(page.locator(".favorites-page")).to_be_visible()
+    assert not any("/sfn/get_related_games" in url for url in requests)
+
+
+def test_modern_home_controls(page):
+    choose_preview(page)
+    page.locator('.nav-tab[href="/"]').click()
+    order = page.locator(".system-order button")
+    expect(order).to_have_count(3)
+    expect(order.first).to_have_attribute("aria-pressed", "true")
+    order.last.click()
+    expect(order.last).to_have_attribute("aria-pressed", "true", timeout=30000)
+    page.reload(wait_until="domcontentloaded")
+    wait_hydrated(page, timeout=60000)
+    expect(order.last).to_have_attribute("aria-pressed", "true", timeout=30000)
+    page.locator('.nav-tab[href="/favorites"]').click()
+    expect(page.locator(".favorites-page")).to_be_visible()
+    page.locator('.nav-tab[href="/"]').click()
+    expect(order.last).to_have_attribute("aria-pressed", "true", timeout=30000)
+    order.first.click()
+    expect(order.first).to_have_attribute("aria-pressed", "true")
+    expect(page).to_have_url(f"{PI_URL}/")
+    assert page.evaluate("localStorage.getItem('replay_home_system_order')") is None
+    cards = page.locator(".home-library .system-card").evaluate_all("""els =>
+        els.map(el => [el.classList.contains('empty'), el.querySelector('.system-card-name').textContent])
+    """)
+    assert cards == sorted(cards, key=lambda item: (item[0], item[1].lower()))
+    for width in (1536, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # Small fixture libraries may fit in one row.
+    shelf = page.locator(".game-shelf:has(.shelf-next:enabled)").first
+    if shelf.count():
+        shelf.locator(".shelf-next").click()
+        expect(shelf.locator(".shelf-prev")).to_be_enabled()
+        shelf.locator(".shelf-prev").click()
+        expect(shelf.locator(".shelf-prev")).to_be_disabled()
+
+
+def test_modern_settings_overview_and_search(page):
+    choose_preview(page)
+    goto_hydrated(page, "/settings", timeout=60000)
+    views = page.locator(".settings-views a")
+    expect(views.last).to_have_attribute("aria-current", "page")
+    expect(page.locator('#settings-library-games a[href="/settings/github"]')).to_have_count(1)
+    expect(page.locator("#settings-access .analytics-section")).to_have_count(1)
+    expect(page.locator("#settings-replayos .menu-item")).to_have_count(2)
+    expect(page.locator(".wifi-shortcut")).to_have_count(0)
+    expect(page.locator(".settings-overview .settings-section")).to_have_count(8)
+    expect(page.locator(".settings-sidebar")).to_have_count(0)
+    page.reload(wait_until="domcontentloaded")
+    wait_hydrated(page, timeout=60000)
+    expect(page.locator(".settings-overview .settings-section")).to_have_count(8)
+    for width in (1536, 900, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(page.locator(".nav-tab img.nav-icon")).to_have_count(4)
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    search = page.locator(".settings-find")
+    search.fill("wifi")
+    expect(page.locator("#settings-device-network")).to_be_visible()
+    expect(page.locator(".settings-section")).to_have_count(1)
+    search.fill("no-such-setting")
+    expect(page.locator(".settings-overview [role=status]")).to_be_visible()
+    views.first.click()
+    expect(search).to_have_value("")
+    expect(page.locator(".settings-sidebar")).to_be_visible()
+    page.locator(".modern-insiders").click()
+    expect(page.locator("#settings-insiders")).to_be_visible()
+    expect(page.locator(".settings-section")).to_have_count(1)
+
+
+def test_modern_update_shortcut(page):
+    page.add_init_script("""{
+        const Original = window.EventSource;
+        window.EventSource = class extends Original {
+            constructor(url, ...args) {
+                super(url, ...args);
+                if (url === '/sse/events') window.events = this;
+            }
+        };
+    }""")
+    choose_preview(page)
+    page.locator('.nav-tab[href="/settings"]').click()
+    expect(page.locator(".settings-overview")).to_be_visible()
+    page.wait_for_function("window.events?.readyState === 1")
+    page.evaluate("""() => {
+        const installable = {
+            version: "9.9.9", tag: "v9.9.9", prerelease: false,
+            release_notes_url: "https://example.org", published_at: "",
+            binary_size: 1, site_size: 1
+        };
+        window.events.dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({stream: "config", payload: {
+                type: "UpdatesChecked", updates: {installable}
+            }})
+        }));
+    }""")
+    notice = page.locator(".update-notice-banner")
+    expect(notice).to_have_count(1)
+    expect(page.locator(".settings-shortcuts")).to_contain_text("9.9.9")
+    notice.click()
+    expect(page.locator("#settings-updates .update-banner")).to_be_visible()
+    expect(notice).to_have_count(0)
