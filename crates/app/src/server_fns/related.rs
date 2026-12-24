@@ -34,7 +34,7 @@ pub struct RelatedGamesData {
     /// Other games on the same arcade board (excludes the current title).
     /// Empty for non-arcade games or boards with no siblings.
     pub same_board: Vec<RecommendedGame>,
-    /// `/board/<tag>` link for the "more on this board" row's see-all.
+    /// `/search?board=<tag>` link for the "more on this board" row's see-all.
     /// Empty when `same_board` is empty.
     pub same_board_href: String,
     /// Predecessor game in the sequel chain. `None` if no predecessor data.
@@ -498,7 +498,7 @@ pub async fn get_related_games(
         .collect();
 
     // Build "more on this board" row: other games on the same board, excluding
-    // the current title. Links to the dedicated /board/<tag> page.
+    // the current title. Links to a filtered search.
     let same_board: Vec<RecommendedGame> = same_board_pool
         .iter()
         .filter(|e| e.base_title != base_title)
@@ -508,7 +508,7 @@ pub async fn get_related_games(
     let same_board_href = if same_board.is_empty() {
         String::new()
     } else {
-        format!("/board/{}", urlencoding::encode(&same_board_tag))
+        format!("/search?board={}", urlencoding::encode(&same_board_tag))
     };
 
     // Build sequel/prequel links.

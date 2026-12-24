@@ -1,6 +1,8 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
+use leptos_router::params::ParamsMap;
 use replay_control_core::insiders::Access;
+use replay_control_core::{arcade_board::ArcadeBoard, systems::system_display_name};
 use serde::{Deserialize, Serialize};
 
 use crate::components::filter_chips::FilterState;
@@ -8,7 +10,51 @@ use crate::i18n::{Key, Locale, t, use_i18n};
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct Scope {
+    pub systems: Vec<String>,
+    pub developer: String,
+    pub board: String,
+}
+
+impl Scope {
+    pub fn from_query(map: &ParamsMap) -> Self {
+        let mut systems: Vec<_> = map
+            .get("system")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        systems.sort();
+        systems.dedup();
+        Self {
+            systems,
+            developer: map.get("developer").unwrap_or_default(),
+            board: map.get("board").unwrap_or_default(),
+        }
+    }
+    pub fn active(&self) -> bool {
+        !self.systems.is_empty() || !self.developer.is_empty() || !self.board.is_empty()
+    }
+    pub fn board_label(&self) -> String {
+        ArcadeBoard::from_tag(&self.board)
+            .map(|board| board.display_label())
+            .unwrap_or_else(|| self.board.clone())
+    }
+    pub fn toggle_system(&mut self, id: &str) {
+        match self.systems.binary_search_by(|v| v.as_str().cmp(id)) {
+            Ok(index) => {
+                self.systems.remove(index);
+            }
+            Err(index) => self.systems.insert(index, id.to_owned()),
+        }
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SearchParams {
+    pub scope: Scope,
     pub query: String,
     pub hide_hacks: bool,
     pub hide_translations: bool,
@@ -24,9 +70,10 @@ pub struct SearchParams {
 }
 
 impl SearchParams {
-    pub fn read(query: String, filters: FilterState) -> Self {
+    pub fn read(query: String, filters: FilterState, scope: Scope) -> Self {
         Self {
             query,
+            scope,
             hide_hacks: filters.hide_hacks.get(),
             hide_translations: filters.hide_translations.get(),
             hide_betas: filters.hide_betas.get(),
@@ -42,7 +89,8 @@ impl SearchParams {
     }
 
     pub fn searchable(&self) -> bool {
-        !self.query.trim().is_empty()
+        self.scope.active()
+            || !self.query.trim().is_empty()
             || !self.genre.is_empty()
             || self.multiplayer_only
             || self.coop_only
@@ -74,7 +122,13 @@ impl SearchParams {
 
     pub fn query_string(&self) -> String {
         let mut params = Vec::new();
-        for (key, value) in [("q", &self.query), ("genre", &self.genre)] {
+        for (key, value) in [
+            ("q", &self.query),
+            ("genre", &self.genre),
+            ("system", &self.scope.systems.join(",")),
+            ("developer", &self.scope.developer),
+            ("board", &self.scope.board),
+        ] {
             if !value.is_empty() {
                 params.push(format!("{key}={}", urlencoding::encode(value)));
             }
@@ -111,6 +165,13 @@ impl SearchParams {
                 parts.push(text.to_owned());
             }
         }
+        if !self.scope.developer.is_empty() {
+            parts.push(self.scope.developer.clone());
+        }
+        if !self.scope.board.is_empty() {
+            parts.push(self.scope.board_label());
+        }
+        parts.extend(self.scope.systems.iter().map(|id| system_display_name(id)));
         match (self.min_year, self.max_year) {
             (Some(a), Some(b)) if a != b => parts.push(format!("{a}–{b}")),
             (Some(a), Some(_)) => parts.push(a.to_string()),
@@ -248,6 +309,7 @@ pub(crate) fn SavedLinks() -> impl IntoView {
 pub(crate) fn SaveSearch(
     current: Memo<SearchParams>,
     editing: bool,
+    scope: RwSignal<Scope>,
     query: RwSignal<String>,
     filters: FilterState,
 ) -> impl IntoView {
@@ -314,6 +376,7 @@ pub(crate) fn SaveSearch(
     };
     let reset = move |_| {
         query.set(String::new());
+        scope.set(Scope::default());
         for flag in [
             filters.hide_hacks,
             filters.hide_translations,

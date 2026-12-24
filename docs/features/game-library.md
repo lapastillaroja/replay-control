@@ -46,7 +46,7 @@ Each system page is built for scanning a large ROM set quickly:
 
 ## Game Cards
 
-Game cards use the same basic layout across library lists, search results, developer pages, series pages, recommendations, and favorites. That keeps the important actions predictable:
+Game cards use the same basic layout across library lists, search results, series pages, recommendations, and favorites. That keeps the important actions predictable:
 
 - Tap the card to open the [Game Detail](game-detail.md) page
 - Use the star to add or remove a [Favorite](favorites.md)
@@ -81,7 +81,7 @@ Put PSP games in the `sony_psp` ROM folder. Replay Control recognizes `.elf`, `.
 
 Arcade ROMs often use short internal filenames such as `sf2.zip`. Replay Control shows readable game titles for MAME, FBNeo, and Flycast arcade systems, while still preserving clone/parent relationships and source categories used elsewhere in the app.
 
-Arcade board pages, board search, and board recommendations are covered separately in [Arcade Boards](arcade-boards.md).
+Arcade board filters and recommendations are covered separately in [Arcade Boards](arcade-boards.md).
 
 ## Keeping The Library Fresh
 

@@ -150,6 +150,8 @@ fn system_meta_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SystemMeta>
 /// Unified filter options for all game library queries (search, ROM list, developer page).
 #[derive(Debug, Default)]
 pub struct SearchFilter<'a> {
+    pub systems: &'a [&'a str],
+    pub developer: Option<&'a str>,
     pub hide_hacks: bool,
     pub hide_translations: bool,
     pub hide_betas: bool,
@@ -2756,8 +2758,19 @@ impl LibraryDb {
             where_clauses.push(format!("system = ?{idx}"));
         }
 
-        // Developer scope (case-insensitive).
-        if let Some(dev) = developer {
+        if !filter.systems.is_empty() {
+            let placeholders = filter
+                .systems
+                .iter()
+                .map(|system| {
+                    param_values.push((*system).to_owned());
+                    format!("?{}", param_values.len())
+                })
+                .collect::<Vec<_>>();
+            where_clauses.push(format!("system IN ({})", placeholders.join(",")));
+        }
+
+        if let Some(dev) = developer.or(filter.developer) {
             param_values.push(dev.to_string());
             let idx = param_values.len();
             where_clauses.push(format!("developer = ?{idx} COLLATE NOCASE"));

@@ -889,6 +889,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchNoResults => "結果が見つかりません",
         Key::SearchResultsSummary => "件、",
         Key::SearchSystems => "システムで見つかりました",
+        Key::SearchAddFilter => "＋ 絞り込みに追加",
+        Key::SearchSystemsHint => "システムを検索",
         Key::SearchFilterPrefix => "フィルター",
         Key::SearchFilterRemove => "フィルターを解除",
         Key::SearchBrowsingGenre => "すべて閲覧中",

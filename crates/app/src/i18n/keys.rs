@@ -748,6 +748,8 @@ pub enum Key {
     SearchNoResults,
     SearchResultsSummary,
     SearchSystems,
+    SearchAddFilter,
+    SearchSystemsHint,
     SearchFilterPrefix,
     SearchFilterRemove,
     SearchBrowsingGenre,

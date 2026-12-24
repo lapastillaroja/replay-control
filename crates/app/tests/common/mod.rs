@@ -243,10 +243,6 @@ pub fn register_server_fns() {
     server_fn::axum::register_explicit::<server_fns::RandomGame>();
     server_fn::axum::register_explicit::<server_fns::RandomGameForSystem>();
     server_fn::axum::register_explicit::<server_fns::SearchByDeveloper>();
-    server_fn::axum::register_explicit::<server_fns::GetDeveloperGames>();
-    server_fn::axum::register_explicit::<server_fns::GetDeveloperGenres>();
-    server_fn::axum::register_explicit::<server_fns::GetBoardGames>();
-    server_fn::axum::register_explicit::<server_fns::GetBoardGenres>();
     server_fn::axum::register_explicit::<server_fns::SearchByBoard>();
     server_fn::axum::register_explicit::<server_fns::GetRegionPreference>();
     server_fn::axum::register_explicit::<server_fns::SaveRegionPreference>();

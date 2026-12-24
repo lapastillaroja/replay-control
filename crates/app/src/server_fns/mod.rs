@@ -220,7 +220,7 @@ pub struct GameInfo {
     /// mapped in `arcade_board`.
     pub arcade_board: Option<String>,
     /// `ArcadeBoard::as_tag()` slug for the board above, used to link the
-    /// detail-page board value to `/board/<tag>`. Present whenever
+    /// detail-page board value to `/search?board=<tag>`. Present whenever
     /// `arcade_board` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arcade_board_tag: Option<String>,

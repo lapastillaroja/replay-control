@@ -1,12 +1,4 @@
-//! Black-box characterization tests for the developer/board **facet pages** and
-//! the region-preference **ranking** used by the recommendation/search path.
-//!
-//! These lock the *observable* contract (what the server functions return for a
-//! seeded library) so the planned dedup of the region-preference CTE and the
-//! `games_by_facet` queries can be refactored with a regression net in place.
-//! They deliberately assert only on server-function output — never on SQL or
-//! internal query structure — so an implementation change that preserves
-//! behavior keeps them green, and one that shifts results turns them red.
+//! Search filters and region ranking against seeded library data.
 
 #![cfg(feature = "ssr")]
 
@@ -19,9 +11,7 @@ use server_fn::ServerFn;
 use tower::ServiceExt;
 
 use common::{TestEnv, init_executor, nes_entry, register_server_fns, seed_system, test_router};
-use replay_control_app::server_fns::{
-    GetBoardGames, GetDeveloperGames, GetRelatedGames, SearchByDeveloper,
-};
+use replay_control_app::server_fns::{GetRelatedGames, GlobalSearch, SearchByDeveloper};
 use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core_server::library_db::GameEntry;
@@ -77,7 +67,14 @@ fn series_entry(filename: &str, base_title: &str, series_key: &str, region: &str
     }
 }
 
-// ── Developer facet page (games_by_facet, developer side) ──────────────────
+async fn filtered(app: axum::Router, filters: String) -> serde_json::Value {
+    let filters = if filters.contains("hide_clones=") {
+        filters
+    } else {
+        format!("{filters}&hide_clones=false")
+    };
+    post_form::<GlobalSearch>(app,format!("query=&hide_hacks=false&hide_translations=false&hide_betas=false&genre=&per_system_limit=3&{filters}")).await
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn developer_facet_scopes_to_the_named_developer_and_reports_total() {
@@ -97,17 +94,17 @@ async fn developer_facet_scopes_to_the_named_developer_and_reports_total() {
     .await;
     let app = test_router(env.state.clone());
 
-    let data =
-        post_form::<GetDeveloperGames>(app, "developer=Konami&offset=0&limit=10".into()).await;
+    let data = filtered(app, "developer=Konami".into()).await;
 
-    assert_eq!(data["total"], 3, "only Konami's three games should count");
-    assert_eq!(data["roms"].as_array().unwrap().len(), 3);
-    assert_eq!(data["has_more"], false);
-    assert_eq!(data["developer"], "Konami");
+    assert_eq!(
+        data["total_results"], 3,
+        "only Konami's three games should count"
+    );
+    assert_eq!(data["games"].as_array().unwrap().len(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn developer_facet_paginates_with_has_more() {
+async fn developer_facet_respects_offset() {
     setup();
     let env = TestEnv::new().await;
     seed_system(
@@ -122,19 +119,17 @@ async fn developer_facet_paginates_with_has_more() {
     .await;
     let app = test_router(env.state.clone());
 
-    let data =
-        post_form::<GetDeveloperGames>(app, "developer=Konami&offset=0&limit=2".into()).await;
+    let data = filtered(app, "developer=Konami&offset=1".into()).await;
 
     assert_eq!(
-        data["total"], 3,
+        data["total_results"], 3,
         "total counts the full match set, not the page"
     );
     assert_eq!(
-        data["roms"].as_array().unwrap().len(),
+        data["games"].as_array().unwrap().len(),
         2,
-        "page is capped at limit"
+        "page starts at offset"
     );
-    assert_eq!(data["has_more"], true);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -153,22 +148,15 @@ async fn developer_facet_hide_clones_filter() {
     .await;
     let app = test_router(env.state.clone());
 
-    let all = post_form::<GetDeveloperGames>(
-        app.clone(),
-        "developer=Konami&offset=0&limit=10&hide_clones=false".into(),
-    )
-    .await;
-    assert_eq!(all["total"], 3, "unfiltered includes the clone");
+    let all = filtered(app.clone(), "developer=Konami&hide_clones=false".into()).await;
+    assert_eq!(all["total_results"], 3, "unfiltered includes the clone");
 
-    let no_clones = post_form::<GetDeveloperGames>(
-        app,
-        "developer=Konami&offset=0&limit=10&hide_clones=true".into(),
-    )
-    .await;
-    assert_eq!(no_clones["total"], 2, "hide_clones drops the clone row");
+    let no_clones = filtered(app, "developer=Konami&hide_clones=true".into()).await;
+    assert_eq!(
+        no_clones["total_results"], 2,
+        "hide_clones drops the clone row"
+    );
 }
-
-// ── Board facet page (games_by_facet, board side) ──────────────────────────
 
 #[tokio::test(flavor = "multi_thread")]
 async fn board_facet_scopes_to_the_named_board() {
@@ -190,11 +178,30 @@ async fn board_facet_scopes_to_the_named_board() {
     let app = test_router(env.state.clone());
 
     let tag = ArcadeBoard::Cps2.as_tag();
-    let data = post_form::<GetBoardGames>(app, format!("board_tag={tag}&offset=0&limit=10")).await;
+    let data = filtered(app.clone(), format!("board={tag}")).await;
+    for (fields, count) in [
+        (
+            "systems=nintendo_nes,sega_smd&developer=capcom&board=cps2",
+            2,
+        ),
+        ("systems=nintendo_nes&developer=SNK&board=cps2", 0),
+        ("systems=sega_smd&board=cps2", 0),
+        ("board=unknown", 0),
+    ] {
+        assert_eq!(
+            filtered(app.clone(), fields.into()).await["total_results"],
+            count,
+            "{fields}"
+        );
+    }
+    let typed = post_form::<GlobalSearch>(app,format!("query=street&hide_hacks=false&hide_translations=false&hide_betas=false&hide_clones=false&genre=&per_system_limit=3&board={tag}&developer=Capcom")).await;
+    assert_eq!(typed["total_results"], 1);
 
-    assert_eq!(data["total"], 2, "only the two CPS-2 games should count");
-    assert_eq!(data["roms"].as_array().unwrap().len(), 2);
-    assert_eq!(data["board_tag"], tag);
+    assert_eq!(
+        data["total_results"], 2,
+        "only the two CPS-2 games should count"
+    );
+    assert_eq!(data["games"].as_array().unwrap().len(), 2);
 }
 
 // ── Region-preference ranking (the region-CTE) ─────────────────────────────

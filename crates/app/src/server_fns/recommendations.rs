@@ -228,7 +228,7 @@ pub(crate) async fn compute_recommendations(
                     if games.len() < spotlight_min {
                         None
                     } else {
-                        let href = Some(format!("/developer/{}", urlencoding::encode(dev)));
+                        let href = Some(format!("/search?developer={}", urlencoding::encode(dev)));
                         Some((
                             games,
                             "SpotlightGamesBy".to_string(),
@@ -303,7 +303,7 @@ pub(crate) async fn compute_recommendations(
                         )
                         .unwrap_or_default();
                         (games.len() >= spotlight_min).then(|| {
-                            let href = Some(format!("/board/{}", urlencoding::encode(tag)));
+                            let href = Some(format!("/search?board={}", urlencoding::encode(tag)));
                             (
                                 games,
                                 "SpotlightBoard".to_string(),
@@ -655,7 +655,7 @@ fn build_discover_pills(
             DiscoverPill {
                 label_key: "PillGamesBy".to_string(),
                 label_args: vec![dev.clone()],
-                href: format!("/developer/{}", urlencoding::encode(dev)),
+                href: format!("/search?developer={}", urlencoding::encode(dev)),
             },
         ));
     }
@@ -685,7 +685,7 @@ fn build_discover_pills(
                 DiscoverPill {
                     label_key: "PillBoard".to_string(),
                     label_args: vec![board.display_label()],
-                    href: format!("/board/{}", urlencoding::encode(tag)),
+                    href: format!("/search?board={}", urlencoding::encode(tag)),
                 },
             ));
         }

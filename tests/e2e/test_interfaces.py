@@ -297,3 +297,25 @@ def test_modern_favourites_views_and_preview(page):
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
     toggle.click()
     expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
+def test_scoped_search_and_old_links(page):
+    goto_hydrated(page, "/developer/Capcom?system=nintendo_nes&coop=true", timeout=60000)
+    expect(page.locator(".search-scope .filter-chip-active")).to_have_count(2)
+    assert "/search?" in page.url and "developer=Capcom" in page.url and "coop=true" in page.url
+    goto_hydrated(page, "/board/cps2", timeout=60000)
+    expect(page.locator(".search-scope")).to_contain_text("CPS-2")
+    page.locator(".search-scope .filter-chip-active").click()
+    expect(page.locator(".search-empty-panel")).to_be_visible()
+    page.locator(".choose-systems").click()
+    system = page.locator(".system-picker label").first
+    if not system.count():
+        pytest.skip("Requires a system with games")
+    system.click()
+    expect(page.locator(".scoped-games .game-list-item").first).to_be_visible()
+    page.locator(".choose-systems").click()
+    page.reload(wait_until="domcontentloaded")
+    wait_hydrated(page, timeout=60000)
+    expect(page.locator(".search-scope .filter-chip-active")).to_have_count(1)
+    page.locator(".search-reset").click()
+    expect(page.locator(".search-empty-panel")).to_be_visible()

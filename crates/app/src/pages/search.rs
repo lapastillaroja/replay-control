@@ -1,20 +1,54 @@
 use leptos::prelude::*;
-use leptos_router::components::A;
+use leptos_router::components::Redirect;
 #[cfg(feature = "hydrate")]
 use leptos_router::hooks::use_navigate;
-use leptos_router::hooks::use_query_map;
+use leptos_router::hooks::{use_params_map, use_query_map};
+use replay_control_core::systems::system_display_name;
+use server_fn::ServerFnError;
 
 use crate::components::filter_chips::FilterState;
 use crate::components::game_list_item::GameListItem;
 use crate::components::genre_dropdown::GenreDropdown;
-use crate::components::saved_searches::{SaveSearch, SearchParams};
+use crate::components::saved_searches::{SaveSearch, Scope, SearchParams};
 use crate::components::search_controls::{RandomGameButton, SearchControls};
 use crate::hooks::use_debounced;
-use crate::i18n::{Key, Locale, t, use_i18n};
-use crate::server_fns::{
-    self, BoardMatch, BoardSearchResult, DeveloperMatch, DeveloperSearchResult,
-    GlobalSearchResults, RomListEntry, SystemSearchGroup,
-};
+use crate::hooks::use_infinite_scroll;
+use crate::i18n::{Key, Locale, t, tf, use_i18n};
+use crate::server_fns::{self, GlobalSearchResults, RomListEntry, SystemSummary};
+
+#[component]
+pub fn SearchRedirect(key: &'static str, filter: &'static str) -> impl IntoView {
+    let mut query = use_query_map().get_untracked();
+    let value = use_params_map()
+        .read_untracked()
+        .get(key)
+        .unwrap_or_default();
+    query.replace(filter, urlencoding::encode(&value).into_owned());
+    view! { <Redirect path=format!("/search{}",query.to_query_string()) /> }
+}
+
+async fn search(p: SearchParams, offset: usize) -> Result<GlobalSearchResults, ServerFnError> {
+    server_fns::global_search(
+        p.query,
+        p.hide_hacks,
+        p.hide_translations,
+        p.hide_betas,
+        p.hide_clones,
+        p.multiplayer_only,
+        p.coop_only,
+        p.has_achievements,
+        p.min_rating,
+        p.genre,
+        3,
+        p.min_year,
+        p.max_year,
+        p.scope.systems.join(","),
+        p.scope.developer,
+        p.scope.board,
+        offset,
+    )
+    .await
+}
 
 #[cfg(feature = "hydrate")]
 const RECENT_SEARCHES_KEY: &str = "replay_recent_searches";
@@ -32,6 +66,7 @@ pub fn SearchPage() -> impl IntoView {
     let qm = query_map.read_untracked();
     let initial_query = qm.get("q").unwrap_or_default();
     let filters = FilterState::from_query_map(&qm);
+    let scope = RwSignal::new(Scope::from_query(&qm));
     let editing = qm.get("edit").as_deref() == Some("true");
     drop(qm);
 
@@ -60,8 +95,9 @@ pub fn SearchPage() -> impl IntoView {
     // Debounce the search input (400ms).
     let debounced_query = use_debounced(search_input, 400);
 
-    let current = Memo::new(move |_| SearchParams::read(search_input.get(), filters));
-    let submitted = Memo::new(move |_| SearchParams::read(debounced_query.get(), filters));
+    let current = Memo::new(move |_| SearchParams::read(search_input.get(), filters, scope.get()));
+    let submitted =
+        Memo::new(move |_| SearchParams::read(debounced_query.get(), filters, scope.get()));
     #[cfg(feature = "hydrate")]
     {
         // The router finishes pushState after mount. Replacing it on the first
@@ -88,40 +124,23 @@ pub fn SearchPage() -> impl IntoView {
         );
     }
 
-    let results = Resource::new(
-        move || submitted.get(),
-        |p| {
-            server_fns::global_search(
-                p.query,
-                p.hide_hacks,
-                p.hide_translations,
-                p.hide_betas,
-                p.hide_clones,
-                p.multiplayer_only,
-                p.coop_only,
-                p.has_achievements,
-                p.min_rating,
-                p.genre,
-                3,
-                p.min_year,
-                p.max_year,
-            )
-        },
-    );
-
-    // Developer match resource — only fires when query is non-empty.
+    let results = Resource::new(move || submitted.get(), |params| search(params, 0));
     let developer_results = Resource::new(
         move || debounced_query.get(),
-        |q| server_fns::search_by_developer(q, 20),
+        |q| server_fns::search_by_developer(q, 3),
     );
-
-    // Arcade-board match resource — surfaces a 3-game preview block + an
-    // "Other arcade boards matching" list. Same shape as the developer
-    // block, separate resource so it fans out in parallel.
     let board_results = Resource::new(
         move || debounced_query.get(),
-        |q| server_fns::search_by_board(q, 20),
+        |q| server_fns::search_by_board(q, 3),
     );
+    let apply = Callback::new(move |filter: SearchMatch| {
+        scope.update(|s| match filter {
+            SearchMatch::Developer(name) => s.developer = name,
+            SearchMatch::Board(tag) => s.board = tag,
+        });
+        search_input.set(String::new());
+        debounced_query.set(String::new());
+    });
 
     let show_empty_panel = move || !current.read().searchable();
     let on_recent_click = move |query: String| {
@@ -186,7 +205,8 @@ pub fn SearchPage() -> impl IntoView {
                     genre_dropdown=genre_dropdown
                 />
 
-                <SaveSearch current editing query=search_input filters />
+                <SearchScope scope />
+                <SaveSearch current editing query=search_input filters scope />
             </div>
 
             // Empty state panel: recent searches + random game.
@@ -208,7 +228,11 @@ pub fn SearchPage() -> impl IntoView {
                     let query = debounced_query.get();
                     let dev = developer_results.await?;
                     Ok::<_, server_fn::ServerFnError>(dev.map(|data| {
-                        view! { <DeveloperBlock data locale query /> }
+                        let more=data.other_developers.into_iter().map(|dev|(dev.name.clone(),dev.game_count,SearchMatch::Developer(dev.name))).collect::<Vec<_>>();
+                        view! { <MatchPreview title=Key::SearchGamesBy others=Key::SearchOtherDevelopers
+                            name=data.developer_name.clone() filter=SearchMatch::Developer(data.developer_name)
+                            count=data.total_count games=data.games apply locale query
+                            more /> }
                     }))
                 })}
             </Suspense>
@@ -220,7 +244,11 @@ pub fn SearchPage() -> impl IntoView {
                     let query = debounced_query.get();
                     let board = board_results.await?;
                     Ok::<_, server_fn::ServerFnError>(board.map(|data| {
-                        view! { <BoardBlock data locale query /> }
+                        let more=data.other_boards.into_iter().map(|board|(board.display_name,board.game_count,SearchMatch::Board(board.tag))).collect::<Vec<_>>();
+                        view! { <MatchPreview title=Key::SearchGamesOn others=Key::SearchOtherBoards
+                            name=data.board_display_name filter=SearchMatch::Board(data.board_tag)
+                            count=data.total_count games=data.games apply locale query
+                            more /> }
                     }))
                 })}
             </Suspense>
@@ -233,7 +261,7 @@ pub fn SearchPage() -> impl IntoView {
                     let data = results.await?;
                     let params = submitted.get_untracked();
                     Ok::<_, server_fn::ServerFnError>(view! {
-                        <SearchResults data locale params />
+                        <SearchResults data locale params scope />
                     })
                 })}
             </Suspense>
@@ -294,225 +322,232 @@ fn RecentSearches(
     }
 }
 
-/// Display search results grouped by system.
 #[component]
-fn SearchResults(data: GlobalSearchResults, locale: Locale, params: SearchParams) -> impl IntoView {
-    let has_results = !data.groups.is_empty();
-
-    if !has_results {
-        return view! {
-            <p class="empty-state">{t(locale, Key::SearchNoResults)}</p>
+fn SearchScope(scope: RwSignal<Scope>) -> impl IntoView {
+    let i18n = use_i18n();
+    let systems = Resource::new_blocking(|| (), |_| server_fns::get_systems());
+    let open = RwSignal::new(false);
+    let toggle = move |_| open.update(|value| *value = !*value);
+    let chips = move || {
+        let scope_value = scope.get();
+        let board = scope_value.board_label();
+        let mut chips = Vec::new();
+        for id in scope_value.systems {
+            let label = system_display_name(&id);
+            chips.push(view! {
+                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.toggle_system(&id))>{label}" ×"</button>
+            }.into_any());
         }
-        .into_any();
+        if !scope_value.developer.is_empty() {
+            chips.push(view! {
+                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.developer.clear())>{scope_value.developer}" ×"</button>
+            }.into_any());
+        }
+        if !board.is_empty() {
+            chips.push(view! {
+                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.board.clear())>{board}" ×"</button>
+            }.into_any());
+        }
+        chips
+    };
+    view! {
+        <div class="search-scope">
+            <button class="filter-chip choose-systems" aria-expanded=move ||open.get().to_string() on:click=toggle>
+                {move || t(i18n.locale.get(),Key::CommonSystems)}{move || if open.get() {" ▴"} else {" ▾"}}
+            </button>
+            {chips}
+        </div>
+        <Suspense>
+            {move || Suspend::new(async move {
+                let items = systems.await?;
+                Ok::<_,ServerFnError>(view! { <SystemPicker items scope open /> })
+            })}
+        </Suspense>
     }
+}
 
-    let count_summary = format!(
+#[component]
+fn SystemPicker(
+    items: Vec<SystemSummary>,
+    scope: RwSignal<Scope>,
+    open: RwSignal<bool>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let find = RwSignal::new(String::new());
+    let mut items = items;
+    items.retain(|item| item.game_count > 0);
+    items.sort_by_cached_key(|item| item.display_name.to_lowercase());
+    let items = StoredValue::new(items);
+    let options = move || {
+        let text = find.read().trim().to_lowercase();
+        items.with_value(|list|list.iter().filter(|item| item.display_name.to_lowercase().contains(&text) || item.folder_name.contains(&text)).map(|item|{
+            let id=StoredValue::new(item.folder_name.clone());
+            let checked=move || scope.read().systems.contains(&id.get_value());
+            let toggle=move |_|scope.update(|s|s.toggle_system(&id.get_value()));
+            let name=item.display_name.clone();
+            let count=item.game_count;
+            view! {
+                <label><input type="checkbox" prop:checked=checked on:change=toggle />{name}<small>{count}</small></label>
+            }
+        }).collect_view())
+    };
+    view! {
+        <Show when=move || open.get()>
+            <div class="system-picker">
+                <input type="search" class="form-input" placeholder=move || t(i18n.locale.get(),Key::SearchSystemsHint) aria-label=move || t(i18n.locale.get(),Key::SearchSystemsHint) bind:value=find />
+                <div>{options}</div>
+            </div>
+        </Show>
+    }
+}
+
+#[derive(Clone)]
+enum SearchMatch {
+    Developer(String),
+    Board(String),
+}
+
+#[component]
+fn MatchPreview(
+    title: Key,
+    others: Key,
+    name: String,
+    filter: SearchMatch,
+    count: usize,
+    games: Vec<RomListEntry>,
+    apply: Callback<SearchMatch>,
+    locale: Locale,
+    query: String,
+    more: Vec<(String, usize, SearchMatch)>,
+) -> impl IntoView {
+    let title = format!("{} {name} ({count})", t(locale, title));
+    let heading = format!("{} “{query}”", t(locale, others));
+    let button = t(locale, Key::SearchAddFilter);
+    let alternatives = (!more.is_empty()).then(|| {
+        view! {
+            <section class="developer-match-list">
+                <h3 class="developer-match-heading">{heading}</h3>
+                {more.into_iter().map(|(name,count,value)|view! {
+                    <button class="developer-match-item" on:click=move |_| apply.run(value.clone())>
+                        <span class="developer-match-name">{name}" ("{count}")"</span>
+                        <span>{button}</span>
+                    </button>
+                }).collect_view()}
+            </section>
+        }
+    });
+    view! {
+        <div class="search-group">
+            <div class="search-group-header">
+                <h3 class="search-group-title">{title}</h3>
+                <button class="add-filter" on:click=move |_| apply.run(filter.clone())>{button}</button>
+            </div>
+            <div class="search-group-results">
+                {games.into_iter().take(3).map(|result|view!{<SearchResultItem result show_system=true />}).collect_view()}
+            </div>
+        </div>
+        {alternatives}
+    }
+}
+
+#[component]
+fn SearchResults(
+    data: GlobalSearchResults,
+    locale: Locale,
+    params: SearchParams,
+    scope: RwSignal<Scope>,
+) -> impl IntoView {
+    if !params.searchable() {
+        return ().into_any();
+    }
+    if data.total_results == 0 {
+        return view! { <p class="empty-state">{t(locale,Key::SearchNoResults)}</p> }.into_any();
+    }
+    if params.scope.active() {
+        return view! { <ScopedGames data params locale /> }.into_any();
+    }
+    let summary = format!(
         "{} {} {} {}",
         data.total_results,
         t(locale, Key::SearchResultsSummary),
         data.total_systems,
         t(locale, Key::SearchSystems)
     );
-    let summary = if params.query.is_empty() && !params.genre.is_empty() {
-        format!(
-            "{} {} — {}",
-            t(locale, Key::SearchBrowsingGenre),
-            params.genre,
-            count_summary
-        )
-    } else {
-        count_summary
-    };
-
-    let filter_qs = StoredValue::new(params.query_string());
-
     view! {
         <p class="search-summary">{summary}</p>
         <div class="search-groups">
-            {data
-                .groups
-                .into_iter()
-                .map(|group| {
-                    let qs = filter_qs.get_value();
-                    view! { <SystemGroup group locale filter_qs=qs /> }
-                })
-                .collect::<Vec<_>>()}
+            {data.groups.into_iter().map(|group| {
+                let title=format!("{} ({})",group.system_display,group.total_matches);
+                let filter=move |_| scope.update(|s|s.toggle_system(&group.system));
+                view! {
+                    <div class="search-group">
+                        <div class="search-group-header">
+                            <h3 class="search-group-title">{title}</h3>
+                            <button class="add-filter" on:click=filter>{t(locale,Key::SearchAddFilter)}</button>
+                        </div>
+                        <div class="search-group-results">
+                            {group.top_results.into_iter().map(|result|view! { <SearchResultItem result /> }).collect_view()}
+                        </div>
+                    </div>
+                }
+            }).collect_view()}
         </div>
-    }
-    .into_any()
+    }.into_any()
 }
 
-/// A single system's search result group.
 #[component]
-fn SystemGroup(group: SystemSearchGroup, locale: Locale, filter_qs: String) -> impl IntoView {
-    let header_text = format!("{} ({})", group.system_display, group.total_matches);
-    let see_all_href = format!("/games/{}{}", group.system, filter_qs);
-
+fn ScopedGames(data: GlobalSearchResults, params: SearchParams, locale: Locale) -> impl IntoView {
+    let total = data.total_results;
+    let summary = tf(locale, Key::CountGames, &[&total.to_string()]);
+    let rows = RwSignal::new(data.games);
+    let sentinel = NodeRef::new();
+    let finished = RwSignal::new(false);
+    let more = Action::new(move |offset: &usize| {
+        let next = search(params.clone(), *offset);
+        async move {
+            let result = next.await?;
+            if result.games.is_empty() {
+                finished.try_set(true);
+            } else {
+                rows.try_update(|list| list.extend(result.games));
+            }
+            Ok::<_, ServerFnError>(())
+        }
+    });
+    let load = move || {
+        if !more.pending().get_untracked()
+            && !finished.get_untracked()
+            && rows.read_untracked().len() < total
+        {
+            more.dispatch(rows.read_untracked().len());
+        }
+    };
+    use_infinite_scroll(sentinel, load);
     view! {
-        <div class="search-group">
-            <div class="search-group-header">
-                <h3 class="search-group-title">{header_text}</h3>
-                <A href=see_all_href attr:class="search-see-all">
-                    {t(locale, Key::CommonSeeAll)} " \u{2192}"
-                </A>
-            </div>
-            <div class="search-group-results">
-                {group
-                    .top_results
-                    .into_iter()
-                    .map(|result| {
-                        view! { <SearchResultItem result /> }
-                    })
-                    .collect::<Vec<_>>()}
-            </div>
+        <p class="search-summary">{summary}</p>
+        <div class="search-group-results scoped-games">
+            <For each=move ||rows.get() key=|row|row.rom_path.clone() let:result>
+                <SearchResultItem result show_system=true />
+            </For>
         </div>
+        <Show when=move || !finished.get() && rows.read().len()<total>
+            <div node_ref=sentinel>
+                <button class="form-btn" disabled=move || more.pending().get() on:click=move |_|load()>{t(locale,Key::GamesLoadMore)}</button>
+            </div>
+        </Show>
     }
 }
 
 /// A single search result row — delegates to the shared `GameListItem`.
 #[component]
-fn SearchResultItem(result: RomListEntry) -> impl IntoView {
-    let genre = (!result.genre.is_empty()).then(|| result.genre.clone());
+fn SearchResultItem(result: RomListEntry, #[prop(optional)] show_system: bool) -> impl IntoView {
+    let genre = (!result.genre.is_empty()).then_some(result.genre);
+    let system_display = show_system.then(|| system_display_name(&result.system));
     view! {
-        <GameListItem
-            system=result.system.clone()
-            rom_filename=result.rom_filename.clone()
-            display_name=result.display_name.clone()
-            rom_path=result.rom_path.clone()
-            box_art_url=result.box_art_url.clone()
-            is_favorite=result.is_favorite
-            genre=genre
-            rating=result.rating
-            driver_status=result.driver_status.clone()
-        />
-    }
-}
-
-/// "Games by [Developer]" compact list block.
-#[component]
-fn DeveloperBlock(data: DeveloperSearchResult, locale: Locale, query: String) -> impl IntoView {
-    let title = format!(
-        "{} {} ({})",
-        t(locale, Key::SearchGamesBy),
-        data.developer_name,
-        data.total_count
-    );
-
-    let see_all_href = format!("/developer/{}", urlencoding::encode(&data.developer_name));
-
-    let has_other_developers = !data.other_developers.is_empty();
-
-    view! {
-        <div class="search-group">
-            <div class="search-group-header">
-                <h3 class="search-group-title">{title}</h3>
-                <A href=see_all_href attr:class="search-see-all">
-                    {t(locale, Key::CommonSeeAll)} " \u{2192}"
-                </A>
-            </div>
-            <div class="search-group-results">
-                {data.games.into_iter().take(3).map(|result| {
-                    view! { <SearchResultItem result /> }
-                }).collect::<Vec<_>>()}
-            </div>
-        </div>
-        <Show when=move || has_other_developers>
-            <OtherDevelopersList
-                developers=data.other_developers.clone()
-                query=query.clone()
-                locale
-            />
-        </Show>
-    }
-}
-
-/// List of additional developer matches below the main developer block.
-#[component]
-fn OtherDevelopersList(
-    developers: Vec<DeveloperMatch>,
-    query: String,
-    locale: Locale,
-) -> impl IntoView {
-    let heading = format!("{} \"{}\"", t(locale, Key::SearchOtherDevelopers), query,);
-
-    view! {
-        <section class="developer-match-list">
-            <h3 class="developer-match-heading">{heading}</h3>
-            {developers.into_iter().map(|dev| {
-                let href = format!("/developer/{}", urlencoding::encode(&dev.name));
-                let count_label = dev.game_count.to_string();
-                view! {
-                    <A href=href attr:class="developer-match-item">
-                        <span class="developer-match-name">{dev.name}</span>
-                        <span class="developer-match-count">{count_label}</span>
-                    </A>
-                }
-            }).collect::<Vec<_>>()}
-        </section>
-    }
-}
-
-/// "Games on [Board]" compact preview block — mirrors `DeveloperBlock`.
-///
-/// Renders the top recognized arcade board with up to 3 game thumbnails and
-/// a "See all →" link to `/board/<tag>`. When the recognizer surfaced
-/// additional boards (e.g. "cps" → CPS-1/2/3), `OtherBoardsList` shows them
-/// below as a `developer-match-list`.
-#[component]
-fn BoardBlock(data: BoardSearchResult, locale: Locale, query: String) -> impl IntoView {
-    let title = format!(
-        "{} {} ({})",
-        t(locale, Key::SearchGamesOn),
-        data.board_display_name,
-        data.total_count
-    );
-    let see_all_href = format!("/board/{}", urlencoding::encode(&data.board_tag));
-    let has_other_boards = !data.other_boards.is_empty();
-
-    view! {
-        <div class="search-group">
-            <div class="search-group-header">
-                <h3 class="search-group-title">{title}</h3>
-                <A href=see_all_href attr:class="search-see-all">
-                    {t(locale, Key::CommonSeeAll)} " \u{2192}"
-                </A>
-            </div>
-            <div class="search-group-results">
-                {data.games.into_iter().take(3).map(|result| {
-                    view! { <SearchResultItem result /> }
-                }).collect::<Vec<_>>()}
-            </div>
-        </div>
-        <Show when=move || has_other_boards>
-            <OtherBoardsList
-                boards=data.other_boards.clone()
-                query=query.clone()
-                locale
-            />
-        </Show>
-    }
-}
-
-/// Additional board matches surfaced as a `developer-match-list` (same
-/// styling as `OtherDevelopersList`).
-#[component]
-fn OtherBoardsList(boards: Vec<BoardMatch>, query: String, locale: Locale) -> impl IntoView {
-    let heading = format!("{} \"{}\"", t(locale, Key::SearchOtherBoards), query);
-
-    view! {
-        <section class="developer-match-list">
-            <h3 class="developer-match-heading">{heading}</h3>
-            {boards.into_iter().map(|board| {
-                let href = format!("/board/{}", urlencoding::encode(&board.tag));
-                let count_label = board.game_count.to_string();
-                view! {
-                    <A href=href attr:class="developer-match-item">
-                        <span class="developer-match-name">{board.display_name}</span>
-                        <span class="developer-match-count">{count_label}</span>
-                    </A>
-                }
-            }).collect::<Vec<_>>()}
-        </section>
+        <GameListItem system=result.system rom_filename=result.rom_filename
+            display_name=result.display_name rom_path=result.rom_path box_art_url=result.box_art_url
+            is_favorite=result.is_favorite genre rating=result.rating driver_status=result.driver_status
+            show_system system_display />
     }
 }
 

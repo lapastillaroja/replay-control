@@ -730,7 +730,7 @@ fn GameDetailContent(
 
                 // Arcade-specific fields
                 {arcade_board.zip(arcade_board_tag).map(|(label, tag)| {
-                    let href = format!("/board/{}", urlencoding::encode(&tag));
+                    let href = format!("/search?board={}", urlencoding::encode(&tag));
                     view! {
                         <div class="info-row game-info-row">
                             <span class="info-label">{move || t(i18n.locale.get(), Key::GameDetailBoard)}</span>
@@ -1475,7 +1475,7 @@ fn SimilarGamesRow(
     /// `GameDetailMoreOfSeries` (e.g. "More of Kirby"), overriding `title_key`.
     #[prop(default = String::new())]
     custom_title: String,
-    /// Optional "see all" target (e.g. `/board/<tag>`). Renders a link in the
+    /// Optional "see all" target (e.g. `/search?board=<tag>`). Renders a link in the
     /// section header when non-empty.
     #[prop(default = String::new())]
     see_all_href: String,

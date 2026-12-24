@@ -46,8 +46,6 @@ use hooks::Clock;
 use i18n::{Key, provide_i18n, t, use_i18n};
 use pages::ErrorDisplay;
 use pages::access::AccessSecurityPage;
-use pages::board::BoardPage;
-use pages::developer::DeveloperPage;
 use pages::favorites::{FavoritesPage, SystemFavoritesPage};
 use pages::first_setup::FirstSetupPage;
 use pages::game_detail::GameDetailPage;
@@ -61,7 +59,7 @@ use pages::metadata::MetadataPage;
 use pages::nfs::NfsPage;
 use pages::replay_net_control::ReplayNetControlPage;
 use pages::retroachievements::RetroAchievementsPage;
-use pages::search::SearchPage;
+use pages::search::{SearchPage, SearchRedirect};
 use pages::settings::SettingsPage;
 use pages::skin::SkinPage;
 use pages::updating::UpdatingPage;
@@ -229,8 +227,8 @@ fn AppChrome() -> impl IntoView {
             <main class="content">
                 <Routes fallback=|| view! { <p class="error">"Page not found"</p> }>
                     <Route path=path!("/") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><HomePage /></ErrorBoundary> } />
-                    <Route path=path!("/developer/:name") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><DeveloperPage /></ErrorBoundary> } />
-                    <Route path=path!("/board/:tag") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><BoardPage /></ErrorBoundary> } />
+                    <Route path=path!("/developer/:name") view=|| view! { <SearchRedirect key="name" filter="developer" /> } />
+                    <Route path=path!("/board/:tag") view=|| view! { <SearchRedirect key="tag" filter="board" /> } />
                     <Route path=path!("/games/:system") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SystemRomView /></ErrorBoundary> } />
                     <Route path=path!("/games/:system/:filename") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GameDetailPage /></ErrorBoundary> } />
                     <Route path=path!("/favorites") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><FavoritesPage /></ErrorBoundary> } />

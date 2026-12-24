@@ -13,6 +13,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 - **Modern interface preview** for RC Insiders. Choose Classic or Modern for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition. Browse by system or folder and preview new groups before applying them.
 - **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported.
+- **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
 - **Saved searches** for RC Insiders. Save a search and its filters as a Discover link on Home, then edit or remove it in Settings. Searches stay in this browser.
 - **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
 - **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.

@@ -4,29 +4,19 @@ Browse and discover arcade games by the hardware they ran on.
 
 Most arcade games were built for a specific circuit board — Capcom's CPS-2, SNK's Neo Geo MVS, Taito's F3 System, Sega's System 16, and so on. Replay Control identifies the board behind each arcade game in your library and turns it into something you can browse, search, and get recommendations from.
 
-{{< screenshot "board-cps2.png" "Browsing every CPS-2 game in the library on its board page" >}}
+{{< screenshot "board-cps2.png" "Browsing every CPS-2 game in the library in Search" >}}
 
 ## On a Game's Page
 
-Arcade games show their board in the info card, labelled with the manufacturer — for example **CPS-2 (Capcom)** or **Neo Geo MVS (SNK)**. The board is a link: tap it to open that board's page and see everything else in your library that ran on the same hardware.
+Arcade games show their board in the info card, labelled with the manufacturer — for example **CPS-2 (Capcom)** or **Neo Geo MVS (SNK)**. The board is a link: tap it to filter Search and see everything else in your library that ran on the same hardware.
 
-The detail page also gains a **More on this board** row — a horizontal scroll of other games on the same board, with a "See all" link to the full board page.
-
-## Board Pages
-
-Each board has its own page (`/board/:tag`) that works just like the developer pages:
-
-- **System filter chips** across the top — every system that has games on this board, with counts
-- **Content filters** — hide hacks, translations, betas, clones; multiplayer or co-op only; genre, minimum rating, and year range
-- **Infinite scroll** with box art and per-card system badges
-
-It's the easiest way to answer "what else do I have on this board?"
+The detail page also gains a **More on this board** row — a horizontal scroll of other games on the same board, with a "See all" link to the filtered results.
 
 ## Board Search
 
 {{< screenshot "search-board-cps.png" "Typing \"cps\" surfaces a Games on CPS-1 block plus the other matching CPS boards" >}}
 
-When your search query matches a board name or a common shorthand — `cps`, `neo geo`, `mvs`, `naomi`, `f3`, and so on — a **Games on [board]** block appears above the regular results, showing the top-matched board's games with box art. If the query matches more than one board (typing `cps` finds CPS-1, CPS-2, and CPS-3), the extras are listed below as tappable links with game counts. Each links straight to its board page.
+When your search query matches a board name or a common shorthand — `cps`, `neo geo`, `mvs`, `naomi`, `f3`, and so on — a **Games on [board]** block appears above the regular results, showing the top-matched board's games with box art. If the query matches more than one board (typing `cps` finds CPS-1, CPS-2, and CPS-3), the extras are listed below as tappable links with game counts. Choose **Add filter** to browse the board’s games alongside any other filters.
 
 This sits alongside the existing developer block, so a search can surface matching developers and matching boards at the same time.
 

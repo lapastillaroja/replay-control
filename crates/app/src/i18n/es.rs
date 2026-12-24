@@ -901,6 +901,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchNoResults => "No se encontraron resultados",
         Key::SearchResultsSummary => "resultados en",
         Key::SearchSystems => "sistemas",
+        Key::SearchAddFilter => "+ Añadir filtro",
+        Key::SearchSystemsHint => "Buscar sistema",
         Key::SearchFilterPrefix => "Filtro",
         Key::SearchFilterRemove => "Quitar filtro",
         Key::SearchBrowsingGenre => "Explorando todo",

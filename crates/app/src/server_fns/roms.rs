@@ -236,6 +236,7 @@ pub async fn get_roms_page(
                 board: recognized_board,
                 has_achievements,
                 only_mature,
+                ..Default::default()
             };
             LibraryDb::search_game_library_ranked(
                 conn,

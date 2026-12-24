@@ -1,6 +1,4 @@
 pub mod access;
-pub mod board;
-pub mod developer;
 pub mod favorites;
 pub mod first_setup;
 pub mod game_detail;
