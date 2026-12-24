@@ -218,21 +218,6 @@ fn FavoritesContent(
                     </section>
                 </Show>
 
-                // Stats
-                <section class="section favorites-stats">
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-value">{total_count}</div>
-                            <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-value">{system_count}</div>
-                            <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
-                        </div>
-                    </div>
-                </section>
-
-
                 // Personalized recommendations (loaded in parallel, non-blocking)
                 // Uses skeleton from home page while streaming.
                 <Suspense fallback=move || view! { <FavRecommendationsSkeleton /> }>
@@ -285,6 +270,18 @@ fn FavoritesContent(
             </div>
             <div class="favorites-browser">
                 <OrganizePanel favorites modern />
+                <section class="section favorites-stats">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value">{total_count}</div>
+                            <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">{system_count}</div>
+                            <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
+                        </div>
+                    </div>
+                </section>
                 <section class="section favorites-collection">
                     <div class="page-header">
                         <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesAll)}</h2>
@@ -804,7 +801,7 @@ fn OrganizePanel(modern: bool, favorites: RwSignal<Vec<FavoriteWithArt>>) -> imp
                 <div class="organize-panel">
                     <GroupChoices modern value=primary />
                     <GroupChoices modern value=secondary exclude=primary />
-                    <OrganizePreview preview_folders modern />
+                    <OrganizePreview preview_folders />
 
                     <div class="form-field form-field-check">
                         <div>
@@ -908,33 +905,12 @@ fn GroupChoices(
 
 /// Folder structure preview showing what subfolders will be created.
 #[component]
-fn OrganizePreview<F>(modern: bool, preview_folders: F) -> impl IntoView
+fn OrganizePreview<F>(preview_folders: F) -> impl IntoView
 where
     F: Fn() -> Vec<(String, Vec<String>)> + Clone + Send + Sync + 'static,
 {
     let i18n = use_i18n();
 
-    if modern {
-        let rows = move || {
-            preview_folders()
-                .into_iter()
-                .map(|(name, children)| {
-                    let nested = children
-                        .into_iter()
-                        .map(|child| view! { <li>{child}</li> })
-                        .collect_view();
-                    view! { <li><strong>{name}</strong><ul>{nested}</ul></li> }
-                })
-                .collect_view()
-        };
-        return view! {
-            <div class="organize-preview">
-                <h3>{move || t(i18n.locale.get(),Key::OrganizePreview)}</h3>
-                <ul class="folder-preview">{rows}</ul>
-            </div>
-        }
-        .into_any();
-    }
     view! {
         {move || {
             let folders = preview_folders();
@@ -1001,7 +977,7 @@ where
                 </div>
             })
         }}
-    }.into_any()
+    }
 }
 
 fn parse_criteria(value: &str) -> Option<OrganizeCriteria> {

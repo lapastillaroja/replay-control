@@ -220,19 +220,16 @@
     background: var(--accent);
     color: var(--text-on-accent);
 }
-.modern .organize-preview h3 { font-size: 1rem; margin-bottom: .75rem; }
-.folder-preview, .folder-preview ul { list-style: none; margin: 0; padding: 0; }
-.folder-preview {
-    display: grid;
-    grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr));
-    align-items: start;
-    gap: .5rem;
-    max-height: 18rem;
-    overflow-y: auto;
+.modern .favorites-stats { margin: 0 0 1rem; }
+.modern .favorites-stats .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.modern .favorites-stats .stat-card { display: flex; align-items: baseline; justify-content: center; gap: .5rem; padding: .8rem; flex-wrap: wrap; }
+.modern .favorites-stats .stat-value { color: var(--accent); font-size: 1.45rem; }
+.modern .favorites-stats .stat-label { margin: 0; }
+.modern .favorites-collection .fav-filter-count { display: none; }
+.modern .favorites-collection:has(.fav-filter-clear) .fav-filter-count { display: inline; }
+@media (max-width: 1049px) {
+    .modern .favorites-stats { order: -1; }
 }
-.folder-preview > li { padding: .75rem; background: var(--surface); border-radius: 12px; overflow-wrap: anywhere; }
-.folder-preview strong::before { content: "📁 "; }
-.folder-preview ul:not(:empty) { margin: .4rem 0 0 .6rem; border-left: var(--control-border); padding-left: .8rem; color: var(--text-secondary); }
 .modern .fav-filter-input-wrap { min-width: 0; }
 .modern .fav-filter-input { background: var(--bg); }
 .modern .favorites-collection .fav-item {
@@ -250,13 +247,13 @@
 @media (min-width: 1050px) {
     .modern .favorites-page:has(.favorites-collection) {
         display: grid;
-        grid-template-columns: repeat(2,minmax(0,1fr));
+        grid-template-columns: minmax(0,1fr) clamp(24rem, 37%, 38rem);
         gap: var(--section-gap-compact);
         align-items: start;
     }
     .modern :is(.favorites-overview,.favorites-browser) { display: block; min-width: 0; }
     .modern .favorites-collection :is(.fav-list,.fav-grouped) { max-height: 76vh; overflow-y: auto; }
-    .modern .favorites-stats .stats-grid, .modern .favorites-page .systems-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .modern .favorites-page .systems-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 
 .game-shelf { min-width: 0; position: relative; }

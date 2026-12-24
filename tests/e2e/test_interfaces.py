@@ -291,7 +291,7 @@ def test_modern_favourites_views_and_preview(page):
     choices = page.locator(".group-choices")
     choices.first.locator("button").nth(1).click()
     choices.last.locator("button").nth(1).click()
-    expect(page.locator(".folder-preview strong").first).to_be_visible()
+    expect(page.locator(".organize-preview-tree > div").first).to_be_visible()
     for width in (1536, 390, 320):
         page.set_viewport_size({"width": width, "height": 930})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")

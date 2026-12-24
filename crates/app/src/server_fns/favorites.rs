@@ -1,5 +1,7 @@
 use super::*;
 #[cfg(feature = "ssr")]
+use replay_control_core::{arcade_board::ArcadeBoard, title_utils::strip_tags};
+#[cfg(feature = "ssr")]
 use replay_control_core_server::favorites as marker_files;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::{GameEntry, LibraryDb};
@@ -192,11 +194,18 @@ pub async fn flatten_favorites(library_key: String) -> Result<usize, ServerFnErr
     Ok(result)
 }
 
-/// Get personalized recommendation sections for the favorites page.
-///
-/// Returns up to 2 sections:
-/// - "Because You Played [Game]": games similar to a random recent game by genre/developer
-/// - "More from [Series]": series siblings of favorited games that aren't yet favorited
+#[cfg(feature = "ssr")]
+fn frequent_values<'a>(values: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut counts = std::collections::HashMap::new();
+    for value in values.filter(|value| !value.trim().is_empty()) {
+        *counts.entry(value).or_insert(0usize) += 1;
+    }
+    let mut ranked = counts.into_iter().collect::<Vec<_>>();
+    ranked.sort_unstable_by_key(|&(value, count)| (std::cmp::Reverse(count), value));
+    ranked.into_iter().take(3).map(|(value, _)| value).collect()
+}
+
+/// Recommend related games, series entries, developers and arcade boards.
 #[server(prefix = "/sfn")]
 pub async fn get_favorites_recommendations() -> Result<Vec<super::GameSection>, ServerFnError> {
     #[cfg(feature = "ssr")]
@@ -345,7 +354,7 @@ pub async fn get_favorites_recommendations() -> Result<Vec<super::GameSection>, 
                         .display_name
                         .as_deref()
                         .unwrap_or(&seed_entry.rom_filename);
-                    let display = replay_control_core::title_utils::strip_tags(raw_name);
+                    let display = strip_tags(raw_name);
                     sections.push((
                         "SpotlightBecauseYouLove".to_string(),
                         vec![display.to_string()],
@@ -405,6 +414,73 @@ pub async fn get_favorites_recommendations() -> Result<Vec<super::GameSection>, 
                 }
             }
 
+            let mut used = fav_keys;
+            for (_, _, games, _) in &mut sections {
+                games.retain(|game| {
+                    !used.contains(&(game.system.clone(), game.rom_filename.clone()))
+                });
+                games.truncate(6);
+                used.extend(
+                    games
+                        .iter()
+                        .map(|g| (g.system.clone(), g.rom_filename.clone())),
+                );
+            }
+
+            let mut add_row = |key: &str, label: String, href: String, games: Vec<GameEntry>| {
+                let picks: Vec<_> = games
+                    .into_iter()
+                    .filter(|g| !used.contains(&(g.system.clone(), g.rom_filename.clone())))
+                    .take(6)
+                    .collect();
+                if picks.len() < 2 {
+                    return false;
+                }
+                used.extend(
+                    picks
+                        .iter()
+                        .map(|g| (g.system.clone(), g.rom_filename.clone())),
+                );
+                sections.push((key.to_owned(), vec![label], picks, Some(href)));
+                true
+            };
+            let developers =
+                frequent_values(all_entries.values().map(|entry| entry.developer.as_str()));
+            for developer in developers {
+                let games = LibraryDb::games_by_developer(
+                    conn,
+                    developer,
+                    30,
+                    &region_str,
+                    &region_secondary_str,
+                )
+                .unwrap_or_default();
+                let href = format!("/search?developer={}", urlencoding::encode(developer));
+                if add_row("SpotlightGamesBy", developer.to_owned(), href, games) {
+                    break;
+                }
+            }
+            let boards = frequent_values(
+                all_entries
+                    .values()
+                    .filter_map(|entry| entry.board.map(ArcadeBoard::as_tag)),
+            );
+            for tag in boards {
+                let Some(board) = ArcadeBoard::from_tag(tag) else {
+                    continue;
+                };
+                let games =
+                    LibraryDb::games_by_board(conn, tag, 30, &region_str, &region_secondary_str)
+                        .unwrap_or_default();
+                if add_row(
+                    "SpotlightBoard",
+                    board.display_label(),
+                    format!("/search?board={tag}"),
+                    games,
+                ) {
+                    break;
+                }
+            }
             sections
         })
         .await;
@@ -461,4 +537,17 @@ fn title_case(s: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(all(test, feature = "ssr"))]
+mod tests {
+    use super::frequent_values;
+    #[test]
+    fn recommendation_sources_rank_favourites_and_bound_lookups() {
+        let sources = ["SNK", " ", "Capcom", "Taito", "SNK", "Sega", "Taito", "SNK"];
+        assert_eq!(
+            frequent_values(sources.into_iter()),
+            ["SNK", "Taito", "Capcom"]
+        );
+    }
 }
