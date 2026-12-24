@@ -488,12 +488,12 @@ async fn session_token_from_request() -> Result<Option<String>, ServerFnError> {
 }
 
 #[cfg(feature = "ssr")]
-fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
     headers
-        .get(COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|field| field.to_str().ok())
+        .flat_map(|line| line.split(';'))
         .filter_map(|part| part.trim().split_once('='))
         .find_map(|(name, value)| {
             let value = value.trim();
@@ -547,6 +547,20 @@ fn build_session_cookie(token: &str, max_age_seconds: u64, secure: bool) -> Stri
 mod tests {
     use super::*;
     use axum::http::HeaderMap;
+
+    #[test]
+    fn reads_session_after_separate_interface_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.append(COOKIE, HeaderValue::from_static("rc_ui=modern"));
+        headers.append(
+            COOKIE,
+            HeaderValue::from_static("ReplayControlSession=abc.def"),
+        );
+        assert_eq!(
+            session_token_from_headers(&headers).as_deref(),
+            Some("abc.def")
+        );
+    }
 
     #[test]
     fn reads_session_cookie() {

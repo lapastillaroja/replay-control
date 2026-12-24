@@ -316,6 +316,7 @@ async fn authenticated_login_request_redirects_to_home() {
             Request::builder()
                 .uri("/login")
                 .header(header::ACCEPT, "text/html")
+                .header(header::COOKIE, "rc_ui=modern")
                 .header(header::COOKIE, session_cookie(&session.token))
                 .body(Body::empty())
                 .unwrap(),

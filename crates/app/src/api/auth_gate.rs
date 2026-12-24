@@ -6,7 +6,8 @@
 //! exhaustive-inventory tests at the bottom, which fail whenever a new
 //! server function is added without an explicit role decision.
 
-use replay_control_core::auth::{AuthRole, valid_session_cookie_value};
+use crate::server_fns::session_token_from_headers;
+use replay_control_core::auth::AuthRole;
 
 use super::AppState;
 
@@ -247,9 +248,7 @@ fn request_auth_role(
     state: &AppState,
     request: &axum::http::Request<axum::body::Body>,
 ) -> AuthRole {
-    use axum::http::header::COOKIE;
-
-    session_token_from_cookie(request.headers().get(COOKIE))
+    session_token_from_headers(request.headers())
         .and_then(|token| {
             state
                 .auth
@@ -534,19 +533,6 @@ fn is_user_server_function(function: &str) -> bool {
                 | "save_locale"
                 | "get_preferred_languages"
         )
-}
-
-fn session_token_from_cookie(value: Option<&axum::http::HeaderValue>) -> Option<String> {
-    value?
-        .to_str()
-        .ok()?
-        .split(';')
-        .filter_map(|part| part.trim().split_once('='))
-        .find_map(|(name, value)| {
-            let value = value.trim();
-            (name == "ReplayControlSession" && valid_session_cookie_value(value))
-                .then(|| value.to_string())
-        })
 }
 
 #[cfg(test)]
@@ -902,30 +888,6 @@ mod tests {
             access_redirect_target(&"/settings/access".parse().unwrap()),
             "/settings/access?next=%2Fsettings"
         );
-    }
-
-    #[test]
-    fn route_auth_cookie_parser_trims_and_rejects_malformed_values() {
-        let valid = axum::http::HeaderValue::from_static(
-            "theme=dark; ReplayControlSession= abc.def ; other=value",
-        );
-        assert_eq!(
-            session_token_from_cookie(Some(&valid)).as_deref(),
-            Some("abc.def")
-        );
-
-        let empty = axum::http::HeaderValue::from_static("ReplayControlSession= ");
-        assert_eq!(session_token_from_cookie(Some(&empty)), None);
-
-        let unsigned = axum::http::HeaderValue::from_static("ReplayControlSession=abc");
-        assert_eq!(session_token_from_cookie(Some(&unsigned)), None);
-
-        let too_many_segments =
-            axum::http::HeaderValue::from_static("ReplayControlSession=abc.def.ghi");
-        assert_eq!(session_token_from_cookie(Some(&too_many_segments)), None);
-
-        let control = axum::http::HeaderValue::from_static("ReplayControlSession=abc\tdef");
-        assert_eq!(session_token_from_cookie(Some(&control)), None);
     }
 
     #[test]
