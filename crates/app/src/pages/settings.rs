@@ -118,6 +118,7 @@ pub fn SettingsPage() -> impl IntoView {
 #[component]
 pub(crate) fn AppearanceSection() -> impl IntoView {
     let i18n = use_i18n();
+    let modern = expect_context::<Interface>() == Interface::Modern;
     let values = Resource::new_blocking(|| (), |_| load_appearance_values());
 
     view! {
@@ -125,6 +126,7 @@ pub(crate) fn AppearanceSection() -> impl IntoView {
             <h3 class="section-title">{move || t(i18n.locale.get(), Key::SettingsSectionAppearance)}</h3>
             <div class="settings-section-body">
                 <InterfacePicker />
+                {modern.then(|| view! { <modern::home::SaveSlotPreference /> })}
                 <div class="menu-list">
                     {menu_item("\u{1F3A8}", Key::MoreSkin, Some("/settings/skin"))}
                 </div>

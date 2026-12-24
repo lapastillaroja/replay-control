@@ -909,6 +909,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::SearchGamesBy => "Juegos de",
         Key::SearchGamesOn => "Juegos en",
         Key::SearchRandomGame => "Juego aleatorio",
+        Key::ShowFeaturedSaves => {
+            "Mostrar partidas guardadas del último juego y del último favorito"
+        }
         Key::SavedSearches => "Búsquedas guardadas",
         Key::SaveSearch => "Guardar búsqueda",
         Key::SearchName => "Nombre de la búsqueda",

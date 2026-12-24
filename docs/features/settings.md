@@ -8,9 +8,11 @@ How user settings work — the preferences that customize your app experience wi
 
 User settings are accessible from the **Settings** page (`/settings`) and control how the app displays information, which regional variants you prefer, and how it communicates with external services.
 
-On desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
+In Classic on desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
 
-The seven sections are: **Appearance**, **Library & Games**, **Device Network**, **Access & Security**, **RePlayOS**, **Updates**, and **System**.
+Modern has a searchable overview with shortcuts to Wi-Fi and available updates. In **Appearance**, you can hide the save slots on the last played game and latest favourite. They are shown by default. This preference applies to the current browser and leaves the saves on your device untouched.
+
+The eight sections are **Appearance**, **Library & Games**, **Device Network**, **Access & Security**, **RePlayOS**, **Updates**, **System**, and **RC Insiders**.
 
 On standalone Debian and Fedora package installs, **Library & Games > Storage location** opens the same folder selector used at first startup. Open Replay Control through `localhost` on the computer running it. When you connect through a LAN address, the row stays visible but is disabled and explains how to open it locally; remote browsers cannot browse or change host folders. Choose the storage root containing `roms/`, with `bios/`, `saves/`, `captures/`, `config/`, and `skins/` as optional siblings. Replay Control checks the new location before switching; if it cannot start with the new library, it restores the previous selection. This control is not shown on RePlayOS.
 

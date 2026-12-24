@@ -756,6 +756,7 @@ pub enum Key {
     SearchGamesBy,
     SearchGamesOn,
     SearchRandomGame,
+    ShowFeaturedSaves,
     SavedSearches,
     SaveSearch,
     SearchName,

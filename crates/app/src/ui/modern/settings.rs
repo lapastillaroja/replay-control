@@ -31,6 +31,7 @@ fn search_terms(id: &str) -> &'static [Key] {
     match id {
         SECTION_APPEARANCE => &[
             Key::InterfaceTitle,
+            Key::ShowFeaturedSaves,
             Key::MoreSkin,
             Key::MoreTextSize,
             Key::LocaleTitle,

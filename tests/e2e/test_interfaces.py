@@ -278,6 +278,18 @@ def test_saved_search_discovery(page, interface):
     expect(page.locator(".saved-searches")).to_have_count(0)
 
 
+def test_save_slot_preference(page):
+    choose_preview(page)
+    toggle = page.locator(".save-slot-preference input")
+    expect(toggle).to_be_checked()
+    toggle.uncheck()
+    page.reload(wait_until="domcontentloaded")
+    wait_hydrated(page, timeout=60000)
+    expect(toggle).not_to_be_checked()
+    toggle.check()
+    expect(toggle).to_be_checked()
+
+
 def test_modern_favourites_views_and_preview(page):
     choose_preview(page)
     page.locator('.nav-tab[href="/favorites"]').click()

@@ -158,6 +158,46 @@ fn newest_saves(mut slots: Vec<SaveStateSlotStatus>) -> Vec<SaveStateSlotStatus>
     slots
 }
 
+#[cfg(feature = "hydrate")]
+const SAVE_SLOTS_KEY: &str = "replay_show_save_slots";
+
+#[cfg(feature = "hydrate")]
+fn show_save_slots() -> bool {
+    window()
+        .local_storage()
+        .ok()
+        .flatten()
+        .and_then(|storage| storage.get_item(SAVE_SLOTS_KEY).ok().flatten())
+        .as_deref()
+        != Some("false")
+}
+
+#[component]
+pub fn SaveSlotPreference() -> impl IntoView {
+    let i18n = use_i18n();
+    let enabled = RwSignal::new(true);
+    #[cfg(feature = "hydrate")]
+    Effect::new(move |_| enabled.set(show_save_slots()));
+    let toggle = move |event| {
+        let checked = event_target_checked(&event);
+        #[cfg(feature = "hydrate")]
+        if let Ok(Some(storage)) = window().local_storage() {
+            let _ = if checked {
+                storage.remove_item(SAVE_SLOTS_KEY)
+            } else {
+                storage.set_item(SAVE_SLOTS_KEY, "false")
+            };
+        }
+        enabled.set(checked);
+    };
+    view! {
+        <label class="save-slot-preference">
+            <input type="checkbox" prop:checked=move || enabled.get() on:change=toggle />
+            {move || t(i18n.locale.get(),Key::ShowFeaturedSaves)}
+        </label>
+    }
+}
+
 #[component]
 pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl IntoView {
     let i18n = use_i18n();
@@ -175,6 +215,8 @@ pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl In
     let playing = move || matches!(&*now.read(), NowPlayingState::Playing {system: current,filename: file,..} if *current == system.get_value() && *file == filename.get_value());
     let slots = LocalResource::new(move || {
         let active = connected.get();
+        #[cfg(feature = "hydrate")]
+        let active = active && show_save_slots();
         let system = system.get_value();
         let filename = filename.get_value();
         async move {
