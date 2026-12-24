@@ -1,5 +1,7 @@
 use super::*;
 #[cfg(feature = "ssr")]
+use replay_control_core_server::favorites as marker_files;
+#[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::{GameEntry, LibraryDb};
 
 /// A favorite enriched with box art URL and genre.
@@ -23,7 +25,7 @@ pub struct OrganizeResult {
 #[server(prefix = "/sfn", endpoint = "/get_favorites")]
 pub async fn get_favorites() -> Result<Vec<FavoriteWithArt>, ServerFnError> {
     let state = super::app_state()?;
-    let favs = replay_control_core_server::favorites::list_favorites(&state.storage())
+    let favs = marker_files::list_favorites(&state.storage())
         .await
         .map_err(|e| super::to_user_error("Failed to load favorites", e))?;
     Ok(enrich_favorites(&state, favs).await)
@@ -32,10 +34,9 @@ pub async fn get_favorites() -> Result<Vec<FavoriteWithArt>, ServerFnError> {
 #[server(prefix = "/sfn")]
 pub async fn get_system_favorites(system: String) -> Result<Vec<FavoriteWithArt>, ServerFnError> {
     let state = super::app_state()?;
-    let favs =
-        replay_control_core_server::favorites::list_favorites_for_system(&state.storage(), &system)
-            .await
-            .map_err(|e| super::to_user_error("Failed to load favorites", e))?;
+    let favs = marker_files::list_favorites_for_system(&state.storage(), &system)
+        .await
+        .map_err(|e| super::to_user_error("Failed to load favorites", e))?;
     Ok(enrich_favorites(&state, favs).await)
 }
 
@@ -86,20 +87,16 @@ async fn enrich_favorites(
 
 #[server(prefix = "/sfn")]
 pub async fn add_favorite(
+    library_key: String,
     system: String,
     rom_path: String,
     grouped: bool,
 ) -> Result<Favorite, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "add favorites").await?;
-    let result = replay_control_core_server::favorites::add_favorite(
-        &state.storage(),
-        &system,
-        &rom_path,
-        grouped,
-    )
-    .await
-    .map_err(|e| super::to_user_error("Failed to add favorite", e))?;
+    let storage = super::library_for_mutation(&state, "add favorites", &library_key).await?;
+    let result = marker_files::add_favorite(&storage, &system, &rom_path, grouped)
+        .await
+        .map_err(|e| super::to_user_error("Failed to add favorite", e))?;
     state.library.invalidate_favorites().await;
     state.invalidate_user_caches().await;
     Ok(result)
@@ -107,24 +104,24 @@ pub async fn add_favorite(
 
 #[server(prefix = "/sfn")]
 pub async fn remove_favorite(
+    library_key: String,
     filename: String,
     subfolder: Option<String>,
 ) -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "remove favorites").await?;
-    let storage = state.storage();
+    let storage = super::library_for_mutation(&state, "remove favorites", &library_key).await?;
 
     match &subfolder {
         Some(s) if !s.is_empty() => {
             // Caller knows the subfolder — remove from that specific location.
-            replay_control_core_server::favorites::remove_favorite(&storage, &filename, Some(s))
+            marker_files::remove_favorite(&storage, &filename, Some(s))
                 .map_err(|e| super::to_user_error("Failed to remove favorite", e))?;
         }
         _ => {
             // Caller doesn't know the subfolder (e.g., game detail page).
             // Remove from all locations (root + all subfolders) since the
             // same .fav may exist in multiple places after reorganization.
-            replay_control_core_server::favorites::remove_favorite_everywhere(&storage, &filename)
+            marker_files::remove_favorite_everywhere(&storage, &filename)
                 .map_err(|e| super::to_user_error("Failed to remove favorite", e))?;
         }
     }
@@ -136,12 +133,13 @@ pub async fn remove_favorite(
 
 #[server(prefix = "/sfn")]
 pub async fn organize_favorites(
+    library_key: String,
     primary: OrganizeCriteria,
     secondary: Option<OrganizeCriteria>,
     keep_originals: bool,
 ) -> Result<OrganizeResult, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "organize favorites").await?;
+    let storage = super::library_for_mutation(&state, "organize favorites", &library_key).await?;
     let needs_ratings =
         primary == OrganizeCriteria::Rating || secondary == Some(OrganizeCriteria::Rating);
     // Ratings now live in `game_library.rating` (denormalized at enrichment),
@@ -150,16 +148,13 @@ pub async fn organize_favorites(
     let ratings = if needs_ratings {
         state
             .library_reader
-            .read(|conn| {
-                replay_control_core_server::library_db::LibraryDb::all_ratings(conn)
-                    .unwrap_or_default()
-            })
+            .read(|conn| LibraryDb::all_ratings(conn).unwrap_or_default())
             .await
     } else {
         None
     };
-    let result = replay_control_core_server::favorites::organize_favorites(
-        &state.storage(),
+    let result = marker_files::organize_favorites(
+        &storage,
         primary,
         secondary,
         keep_originals,
@@ -176,10 +171,10 @@ pub async fn organize_favorites(
 }
 
 #[server(prefix = "/sfn")]
-pub async fn group_favorites() -> Result<usize, ServerFnError> {
+pub async fn group_favorites(library_key: String) -> Result<usize, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "group favorites").await?;
-    let result = replay_control_core_server::favorites::group_by_system(&state.storage())
+    let storage = super::library_for_mutation(&state, "group favorites", &library_key).await?;
+    let result = marker_files::group_by_system(&storage)
         .map_err(|e| super::to_user_error("Failed to group favorites", e))?;
     state.library.invalidate_favorites().await;
     state.invalidate_user_caches().await;
@@ -187,10 +182,10 @@ pub async fn group_favorites() -> Result<usize, ServerFnError> {
 }
 
 #[server(prefix = "/sfn")]
-pub async fn flatten_favorites() -> Result<usize, ServerFnError> {
+pub async fn flatten_favorites(library_key: String) -> Result<usize, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "flatten favorites").await?;
-    let result = replay_control_core_server::favorites::flatten_favorites(&state.storage())
+    let storage = super::library_for_mutation(&state, "flatten favorites", &library_key).await?;
+    let result = marker_files::flatten_favorites(&storage)
         .map_err(|e| super::to_user_error("Failed to flatten favorites", e))?;
     state.library.invalidate_favorites().await;
     state.invalidate_user_caches().await;

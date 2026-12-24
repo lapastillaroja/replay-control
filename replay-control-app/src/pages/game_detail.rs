@@ -480,7 +480,8 @@ fn GameDetailContent(
         let fname = filename_sv.get_value();
         let fav_filename = format!("{sys}@{fname}.fav");
         leptos::task::spawn_local(async move {
-            let _ = server_fns::remove_favorite(fav_filename, None).await;
+            let _ =
+                server_fns::remove_favorite(crate::page_library_key(), fav_filename, None).await;
         });
     });
     let on_toggle_fav = move |_| {
@@ -494,7 +495,7 @@ fn GameDetailContent(
         let sys = system_sv.get_value();
         let rp = relative_path_sv.get_value();
         leptos::task::spawn_local(async move {
-            let _ = server_fns::add_favorite(sys, rp, false).await;
+            let _ = server_fns::add_favorite(crate::page_library_key(), sys, rp, false).await;
         });
     };
 

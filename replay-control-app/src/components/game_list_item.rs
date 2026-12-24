@@ -80,9 +80,13 @@ pub fn GameListItem(
                         format!("{}@{}.fav", system.get_value(), rom_filename.get_value());
                     leptos::task::spawn_local(async move {
                         is_fav.set(
-                            server_fns::remove_favorite(fav_filename, None)
-                                .await
-                                .is_err(),
+                            server_fns::remove_favorite(
+                                crate::page_library_key(),
+                                fav_filename,
+                                None,
+                            )
+                            .await
+                            .is_err(),
                         );
                     });
                 }),
@@ -93,7 +97,11 @@ pub fn GameListItem(
         let sys = system.get_value();
         let rp = rom_path.get_value();
         leptos::task::spawn_local(async move {
-            is_fav.set(server_fns::add_favorite(sys, rp, false).await.is_ok());
+            is_fav.set(
+                server_fns::add_favorite(crate::page_library_key(), sys, rp, false)
+                    .await
+                    .is_ok(),
+            );
         });
     };
 

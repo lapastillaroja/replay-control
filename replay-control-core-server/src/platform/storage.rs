@@ -12,6 +12,27 @@ pub struct StorageLocation {
     pub root: PathBuf,
     /// Storage type
     pub kind: StorageKind,
+    library: Option<ReplayLibrary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReplayLibrary {
+    root: PathBuf,
+    kind: StorageKind,
+    favorites_ready: bool,
+    recent_ready: bool,
+}
+
+fn marker_directory(path: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(_) => Err(Error::Other(format!(
+            "Expected a directory at {}",
+            path.display()
+        ))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(Error::io(path, e)),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -122,13 +143,8 @@ impl StorageLocation {
                 }
                 (path, StorageKind::Nvme)
             }
-            "nfs" => {
-                let path = PathBuf::from("/media/nfs");
-                if !path.exists() {
-                    return Err(Error::StorageNotFound);
-                }
-                (path, StorageKind::Nfs)
-            }
+            // Mount readiness comes from /proc/self/mountinfo. Even stat can stall on NFS.
+            "nfs" => (PathBuf::from("/media/nfs"), StorageKind::Nfs),
             _ => {
                 // Default: SD card
                 let path = PathBuf::from("/media/sd");
@@ -139,13 +155,17 @@ impl StorageLocation {
             }
         };
 
-        Ok(Self { root, kind })
+        Ok(Self::from_path(root, kind))
     }
 
     /// Create a StorageLocation pointing at an arbitrary path.
     /// Useful for testing or when the user provides a custom path.
     pub fn from_path(root: PathBuf, kind: StorageKind) -> Self {
-        Self { root, kind }
+        Self {
+            root,
+            kind,
+            library: None,
+        }
     }
 
     /// Resolve RePlayOS save/capture storage independently of ROM storage.
@@ -182,12 +202,75 @@ impl StorageLocation {
         self.root.join(MANUALS_DIR)
     }
 
+    pub fn resolve_library(mut self, data: &Self) -> Result<Self> {
+        let root = data.root.join("library");
+        self.library = if marker_directory(&root)? {
+            Some(ReplayLibrary {
+                favorites_ready: marker_directory(&root.join("favorites"))?,
+                recent_ready: marker_directory(&root.join("recent"))?,
+                root,
+                kind: data.kind,
+            })
+        } else {
+            None
+        };
+        Ok(self)
+    }
+
+    pub fn library_pending(&self) -> bool {
+        self.library
+            .as_ref()
+            .is_some_and(|lib| !lib.favorites_ready || !lib.recent_ready)
+    }
+
+    pub fn library_key(&self) -> String {
+        let roms = self.kind.as_str();
+        match &self.library {
+            None => format!("{roms}-legacy"),
+            Some(lib) => format!(
+                "{roms}-{}-{}-{}",
+                lib.kind.as_str(),
+                lib.favorites_ready,
+                lib.recent_ready
+            ),
+        }
+    }
+
+    pub fn same_library(&self, other: &Self) -> bool {
+        self.library == other.library
+    }
+
+    pub fn local_library_dir(&self) -> Option<&Path> {
+        self.library
+            .as_ref()
+            .filter(|lib| lib.kind.is_local())
+            .map(|lib| lib.root.as_path())
+    }
+
+    pub(crate) fn prepare_marker_dir(&self, path: &Path) -> Result<()> {
+        if self.library.is_none() {
+            std::fs::create_dir_all(path).map_err(|e| Error::io(path, e))?;
+        } else if !path.is_dir() {
+            return Err(Error::Other(format!(
+                "RePlayOS library directory is not ready: {}",
+                path.display()
+            )));
+        }
+        Ok(())
+    }
+
     pub fn favorites_dir(&self) -> PathBuf {
-        self.roms_dir().join("_favorites")
+        match &self.library {
+            Some(lib) => lib.root.join("favorites"),
+            None => self.roms_dir().join("_favorites"),
+        }
     }
 
     pub fn recents_dir(&self) -> PathBuf {
-        self.roms_dir().join("_recent")
+        match &self.library {
+            Some(lib) => lib.root.join("recent"),
+            None => self.roms_dir().join("_recent"),
+        }
     }
 
     pub fn system_roms_dir(&self, system_folder: &str) -> PathBuf {
@@ -675,6 +758,142 @@ mod tests {
         let resolved = nfs.replay_data_location(&local_sd);
         assert_eq!(resolved.root, PathBuf::from("/media/sd"));
         assert_eq!(resolved.kind, StorageKind::Sd);
+    }
+
+    #[tokio::test]
+    async fn favorites_and_recents_round_trip_in_both_layouts() {
+        use crate::{favorites, recents};
+        use std::fs;
+
+        for (base, favs, recent) in [
+            ("roms", "_favorites", "_recent"),
+            ("library", "favorites", "recent"),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let markers = root.join(base);
+            fs::create_dir_all(markers.join(favs)).unwrap();
+            fs::create_dir_all(markers.join(recent)).unwrap();
+            let rom = "roms/sega_smd/Sonic.md";
+            fs::create_dir_all(root.join("roms/sega_smd")).unwrap();
+            fs::write(root.join(rom), "rom").unwrap();
+            let data = StorageLocation::from_path(root.into(), StorageKind::Usb);
+            let storage = data.clone().resolve_library(&data).unwrap();
+            let fav = favorites::add_favorite(&storage, "sega_smd", rom, false)
+                .await
+                .unwrap();
+            assert_eq!(favorites::group_by_system(&storage).unwrap(), 1);
+            assert!(
+                markers
+                    .join(favs)
+                    .join("sega_smd/sega_smd@Sonic.md.fav")
+                    .is_file()
+            );
+            assert_eq!(
+                favorites::list_favorites(&storage).await.unwrap()[0]
+                    .game
+                    .rom_path,
+                rom
+            );
+            assert_eq!(favorites::flatten_favorites(&storage).unwrap(), 1);
+            favorites::remove_favorite(&storage, &fav.marker_filename, None).unwrap();
+            assert!(
+                favorites::list_favorites(&storage)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            recents::add_recent(&storage, "sega_smd", "Sonic.md", rom).unwrap();
+            assert!(markers.join(recent).join("sega_smd@Sonic.md.rec").is_file());
+            assert_eq!(
+                recents::list_recents(&storage).await.unwrap()[0]
+                    .game
+                    .rom_path,
+                rom
+            );
+            recents::delete_recent(&storage, "sega_smd@Sonic.md.rec").unwrap();
+            assert!(recents::list_recents(&storage).await.unwrap().is_empty());
+            assert_eq!(fs::read(root.join(rom)).unwrap(), b"rom");
+            assert_eq!(root.join("library").exists(), base == "library");
+            assert_eq!(root.join("roms/_favorites").exists(), base == "roms");
+            assert_eq!(root.join("roms/_recent").exists(), base == "roms");
+        }
+    }
+
+    #[tokio::test]
+    async fn interrupted_migration_never_recreates_or_merges_marker_directories() {
+        use crate::{favorites, recents};
+        use std::fs;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let data = StorageLocation::from_path(root.into(), StorageKind::Sd);
+        fs::create_dir_all(root.join("roms/_favorites")).unwrap();
+        let original = root.join("roms/_favorites/sega_smd@Old.md.fav");
+        fs::write(&original, "old").unwrap();
+        let legacy = StorageLocation::from_path(root.into(), StorageKind::Sd)
+            .resolve_library(&data)
+            .unwrap();
+        fs::create_dir(root.join("library")).unwrap();
+        let partial = legacy.clone().resolve_library(&data).unwrap();
+        assert!(!partial.same_library(&legacy));
+        assert!(
+            favorites::add_favorite(&partial, "sega_smd", "New.md", true)
+                .await
+                .is_err()
+        );
+        assert!(recents::add_recent(&partial, "sega_smd", "New.md", "New.md").is_err());
+        assert_eq!(fs::read_dir(root.join("library")).unwrap().count(), 0);
+        assert!(
+            favorites::list_favorites(&partial)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(fs::read(original).unwrap(), b"old");
+        fs::create_dir(root.join("library/favorites")).unwrap();
+        let ready = partial.clone().resolve_library(&data).unwrap();
+        assert!(!ready.same_library(&partial));
+        favorites::add_favorite(&ready, "sega_smd", "New.md", true)
+            .await
+            .unwrap();
+        assert!(
+            root.join("library/favorites/sega_smd/sega_smd@New.md.fav")
+                .exists()
+        );
+        assert!(partial.library_pending());
+        assert!(ready.library_pending());
+        fs::create_dir(root.join("library/recent")).unwrap();
+        let complete = ready.clone().resolve_library(&data).unwrap();
+        assert!(!complete.library_pending());
+        assert!(!complete.same_library(&ready));
+        fs::remove_dir(root.join("library/recent")).unwrap();
+        fs::write(root.join("library/recent"), "unexpected file").unwrap();
+        assert!(ready.resolve_library(&data).is_err());
+    }
+
+    #[test]
+    fn local_sd_markers_are_independent_of_rom_storage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sd = StorageLocation::from_path(tmp.path().join("sd"), StorageKind::Sd);
+        std::fs::create_dir_all(sd.root.join("library/favorites")).unwrap();
+        for kind in [StorageKind::Nfs, StorageKind::Usb, StorageKind::Nvme] {
+            let mut storage = StorageLocation::from_path(tmp.path().join(kind.as_str()), kind);
+            let roms = storage.roms_dir();
+            assert_eq!(storage.favorites_dir(), roms.join("_favorites"));
+            storage = storage.resolve_library(&sd).unwrap();
+            assert_eq!(storage.favorites_dir(), sd.root.join("library/favorites"));
+            assert_eq!(
+                storage.local_library_dir(),
+                Some(sd.root.join("library").as_path())
+            );
+            assert_eq!(storage.roms_dir(), roms);
+            std::fs::create_dir_all(storage.root.join("library/recent")).unwrap();
+            let selected = storage.clone().resolve_library(&storage).unwrap();
+            assert!(!selected.same_library(&storage));
+            assert_eq!(selected.recents_dir(), selected.root.join("library/recent"));
+            assert_eq!(selected.local_library_dir().is_some(), kind.is_local());
+        }
     }
 
     #[test]

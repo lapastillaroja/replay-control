@@ -507,6 +507,7 @@ mod ssr {
             "skin_id": skin,
             "skin_css": skin_css,
             "storage_kind": storage_kind,
+            "library_key": state.library_key(),
             "storage_status": storage_status,
             "rom_watcher_status": rom_watcher_status,
             "updates": &*state.updates.read().expect("updates lock"),
@@ -1188,10 +1189,10 @@ mod ssr {
 
         // Watch storage exactly once, including boots without a usable mount.
         // In that case the watcher starts the pipeline on None -> Some.
-        api::background::spawn_storage_watcher(app_state.clone());
         if app_state.has_storage() {
             api::background::spawn_boot_tasks(&app_state);
         }
+        api::background::spawn_storage_watcher(app_state.clone());
 
         register_server_functions();
         let site_root_abs = std::fs::canonicalize(&cli.site_root).unwrap_or_else(|e| {

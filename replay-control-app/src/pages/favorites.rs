@@ -105,7 +105,7 @@ where
             favorites.update(|list| {
                 list.retain(|f| f.fav.marker_filename != marker);
             });
-            let _ = server_fns::remove_favorite(fav_filename, sub).await;
+            let _ = server_fns::remove_favorite(crate::page_library_key(), fav_filename, sub).await;
         });
     };
 
@@ -700,7 +700,7 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
 
         if let Some(p) = p {
             leptos::task::spawn_local(async move {
-                match server_fns::organize_favorites(p, s, keep).await {
+                match server_fns::organize_favorites(crate::page_library_key(), p, s, keep).await {
                     Ok(result) => {
                         let locale = use_i18n().locale.get_untracked();
                         let msg = format!("{} {}", result.organized, t(locale, Key::OrganizeDone));
@@ -721,7 +721,7 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
         busy.set(true);
         status.set(None);
         leptos::task::spawn_local(async move {
-            match server_fns::flatten_favorites().await {
+            match server_fns::flatten_favorites(crate::page_library_key()).await {
                 Ok(count) => {
                     let locale = use_i18n().locale.get_untracked();
                     let msg = if count == 0 {
@@ -1051,7 +1051,7 @@ fn SystemFavoritesContent(favs: Vec<FavoriteWithArt>) -> impl IntoView {
             favorites.update(|list| {
                 list.retain(|f| f.fav.marker_filename != marker);
             });
-            let _ = server_fns::remove_favorite(fav_filename, sub).await;
+            let _ = server_fns::remove_favorite(crate::page_library_key(), fav_filename, sub).await;
         });
     };
 

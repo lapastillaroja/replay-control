@@ -71,20 +71,30 @@ pub async fn add_favorite(
 
     let fav_filename = format!("{system_folder}@{rom_filename}.fav");
 
-    let target_dir = if grouped_by_system {
-        storage.favorites_dir().join(system_folder)
-    } else {
-        storage.favorites_dir()
-    };
-
-    let fav_path = target_dir.join(&fav_filename);
-    write_favorite_marker(target_dir, fav_path.clone(), rom_relative_path.to_string()).await?;
-
     let subfolder = if grouped_by_system {
         system_folder.to_string()
     } else {
         String::new()
     };
+    let storage = storage.clone();
+    let folder = subfolder.clone();
+    let marker = fav_filename.clone();
+    let contents = rom_relative_path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let root = storage.favorites_dir();
+        storage.prepare_marker_dir(&root)?;
+        let target = root.join(folder);
+        if grouped_by_system {
+            std::fs::create_dir_all(&target).map_err(|e| Error::io(&target, e))?;
+        }
+        let path = target.join(marker);
+        if path.exists() {
+            return Err(Error::FavoriteExists(path));
+        }
+        std::fs::write(&path, contents).map_err(|e| Error::io(&path, e))
+    })
+    .await
+    .map_err(|e| Error::Other(format!("add_favorite task panicked: {e}")))??;
 
     let date_added = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -98,27 +108,6 @@ pub async fn add_favorite(
         subfolder,
         date_added,
     })
-}
-
-/// mkdir + write-unless-exists on the blocking pool. Factored out because the
-/// sync variant of `add_favorite` (below) uses the same steps inline.
-async fn write_favorite_marker(
-    target_dir: PathBuf,
-    fav_path: PathBuf,
-    contents: String,
-) -> Result<()> {
-    let work = move || -> Result<()> {
-        std::fs::create_dir_all(&target_dir).map_err(|e| Error::io(&target_dir, e))?;
-        if fav_path.exists() {
-            return Err(Error::FavoriteExists(fav_path));
-        }
-        std::fs::write(&fav_path, contents).map_err(|e| Error::io(&fav_path, e))
-    };
-    {
-        tokio::task::spawn_blocking(work)
-            .await
-            .map_err(|e| Error::Other(format!("add_favorite task panicked: {e}")))?
-    }
 }
 
 /// Remove a favorite by its .fav filename and optional subfolder.

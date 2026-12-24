@@ -131,7 +131,7 @@ pub fn add_recent(
     rom_path: &str,
 ) -> Result<()> {
     let recents_dir = storage.recents_dir();
-    std::fs::create_dir_all(&recents_dir).map_err(|e| Error::io(&recents_dir, e))?;
+    storage.prepare_marker_dir(&recents_dir)?;
 
     let rec_filename = format!("{system_folder}@{rom_filename}.rec");
     let rec_path = recents_dir.join(&rec_filename);

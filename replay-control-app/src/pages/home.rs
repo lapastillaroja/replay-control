@@ -48,7 +48,7 @@ pub fn HomePage() -> impl IntoView {
                 // dropped"). Running it after this returns avoids that.
                 leptos::task::spawn_local(async move {
                     removed.update(|markers| markers.push(marker_filename.clone()));
-                    if server_fns::delete_recent(marker_filename.clone())
+                    if server_fns::delete_recent(crate::page_library_key(), marker_filename.clone())
                         .await
                         .is_err()
                     {

@@ -79,6 +79,16 @@ use types::{NowPlayingState, RomWatcherStatus, StorageStatus};
 #[cfg(any(feature = "ssr", feature = "hydrate"))]
 const INITIAL_NOW_PLAYING_GLOBAL: &str = "__REPLAY_INITIAL_NOW_PLAYING";
 
+pub(crate) fn page_library_key() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return document()
+        .get_element_by_id("library-key")
+        .and_then(|meta| meta.get_attribute("content"))
+        .unwrap_or_default();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
+}
+
 /// The HTML shell wrapping the App component for SSR.
 #[cfg(feature = "ssr")]
 #[component]
@@ -114,6 +124,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+                <meta id="library-key" content=state.library_key() />
                 <meta name="theme-color" content=theme_color />
                 <meta name="apple-mobile-web-app-capable" content="yes" />
                 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -434,8 +445,6 @@ fn SseEventsListener() -> impl IntoView {
 
         // `None` until the `init` event below seeds it.
         let current_skin = expect_context::<RwSignal<Option<SkinId>>>();
-        // Track the last storage kind to detect real transitions.
-        let last_storage_kind = RwSignal::new(String::new());
 
         // Capture signals before closures.
         let update_state_signal = use_context::<RwSignal<UpdateState>>();
@@ -499,6 +508,17 @@ fn SseEventsListener() -> impl IntoView {
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
 
+                    if matches!(event_type, "init" | "StorageChanged")
+                        && let Some(key) = payload.get("library_key").and_then(|v| v.as_str())
+                        && !key.is_empty()
+                        && key != page_library_key()
+                        && let Some(window) = web_sys::window()
+                        && window.location().pathname().ok().as_deref() != Some("/updating")
+                    {
+                        let _ = window.location().reload();
+                        return;
+                    }
+
                     if matches!(event_type, "init" | "UpdatesChecked")
                         && let Some(signal) = update_state_signal
                         && let Some(value) = payload.get("updates")
@@ -514,10 +534,6 @@ fn SseEventsListener() -> impl IntoView {
                             // restarted after replay.cfg changed while this tab stayed open.
                             if let Some(index) = apply_skin_payload(&payload) {
                                 current_skin.set(Some(index));
-                            }
-                            if let Some(kind) = payload.get("storage_kind").and_then(|v| v.as_str())
-                            {
-                                last_storage_kind.set(kind.to_string());
                             }
                             if let Some(sig) = corruption_signal {
                                 sig.set(corruption_status_from_payload(&payload));
@@ -551,20 +567,6 @@ fn SseEventsListener() -> impl IntoView {
                         "SkinChanged" => {
                             if let Some(index) = apply_skin_payload(&payload) {
                                 current_skin.set(Some(index));
-                            }
-                        }
-                        "StorageChanged" => {
-                            if let Some(new_kind) =
-                                payload.get("storage_kind").and_then(|v| v.as_str())
-                            {
-                                let prev = last_storage_kind.get_untracked();
-                                if !prev.is_empty() && prev != new_kind {
-                                    // Storage changed — reload to re-fetch all data.
-                                    if let Some(window) = web_sys::window() {
-                                        let _ = window.location().reload();
-                                    }
-                                }
-                                last_storage_kind.set(new_kind.to_string());
                             }
                         }
                         "CorruptionChanged" => {

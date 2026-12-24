@@ -360,10 +360,12 @@ pub async fn get_recents() -> Result<Vec<RecentWithArt>, ServerFnError> {
 }
 
 #[server(prefix = "/sfn")]
-pub async fn delete_recent(marker_filename: String) -> Result<(), ServerFnError> {
+pub async fn delete_recent(
+    library_key: String,
+    marker_filename: String,
+) -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "delete recents").await?;
-    let storage = state.storage();
+    let storage = super::library_for_mutation(&state, "delete recents", &library_key).await?;
     recents::delete_recent(&storage, &marker_filename)
         .map_err(|e| ServerFnError::new(e.to_string()))?;
     // Bust the in-memory recents cache (and recommendations, which key off
