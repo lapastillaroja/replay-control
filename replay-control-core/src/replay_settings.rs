@@ -1,12 +1,13 @@
 //! Managed game overrides shared by the UI and native API validation.
-use crate::replay_api::{ReplayConfigSnapshot, StatusResponse};
+use crate::replay_api::{ConfigKind, InfoResponse, ReplayConfigSnapshot, StatusResponse};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReplaySetting {
     Ambiscan,
     IntegerScale,
-    VideoFilter,
+    DisplayFilter,
+    AnalogFilter,
     Gamma,
     MonitorX,
     MonitorY,
@@ -14,10 +15,11 @@ pub enum ReplaySetting {
 }
 
 impl ReplaySetting {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ambiscan,
         Self::IntegerScale,
-        Self::VideoFilter,
+        Self::DisplayFilter,
+        Self::AnalogFilter,
         Self::Gamma,
         Self::MonitorX,
         Self::MonitorY,
@@ -27,7 +29,8 @@ impl ReplaySetting {
         match self {
             Self::Ambiscan => "replay_video_ambiscan",
             Self::IntegerScale => "replay_video_integer_scale",
-            Self::VideoFilter => "replay_video_filter",
+            Self::DisplayFilter => "replay_video_filter",
+            Self::AnalogFilter => "replay_video_analog_filter",
             Self::Gamma => "replay_video_gamma",
             Self::MonitorX => "replay_video_monitor_x",
             Self::MonitorY => "replay_video_monitor_y",
@@ -38,7 +41,8 @@ impl ReplaySetting {
         match self {
             Self::Ambiscan => (0, 3, 1),
             Self::IntegerScale => (0, 5, 1),
-            Self::VideoFilter => (0, 4, 1),
+            Self::AnalogFilter => (0, 4, 1),
+            Self::DisplayFilter => (0, 10, 1),
             Self::Gamma => (5, 15, 1),
             Self::MonitorX | Self::MonitorY => (-64, 64, 2),
             Self::Volume => (0, 10, 1),
@@ -50,7 +54,8 @@ impl ReplaySetting {
         match self {
             Self::Ambiscan => "video_ambiscan",
             Self::IntegerScale => "video_integer_scale",
-            Self::VideoFilter => "video_filter",
+            Self::DisplayFilter => "video_filter",
+            Self::AnalogFilter => "video_analog_filter",
             Self::Gamma => "video_gamma",
             Self::MonitorX => "video_monitor_x",
             Self::MonitorY => "video_monitor_y",
@@ -108,9 +113,48 @@ impl ReplaySetting {
         Some((next_position != default_position).then_some(next_position + min))
     }
 
-    pub fn available_on_display(self, display: VideoSettingsDisplay) -> bool {
-        display != VideoSettingsDisplay::Crt
-            || !matches!(self, Self::IntegerScale | Self::VideoFilter)
+    pub fn is_filter(self) -> bool {
+        matches!(self, Self::DisplayFilter | Self::AnalogFilter)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VideoControls {
+    display: VideoSettingsDisplay,
+    analog: bool,
+    display_filter: bool,
+}
+
+impl VideoControls {
+    pub fn new(
+        display: VideoSettingsDisplay,
+        info: Option<&InfoResponse>,
+        crt_type: Option<&str>,
+    ) -> Self {
+        let capable = info.is_some_and(|info| {
+            info.model.starts_with("Raspberry Pi 4") || info.model.starts_with("Raspberry Pi 5")
+        });
+        // A multi-frequency CRT profile alone doesn't prove the active
+        // game is using its high-resolution mode.
+        let high_res_crt = display == VideoSettingsDisplay::Crt
+            && matches!(crt_type, Some("arcade_31" | "arcade_15_25_31"))
+            && info
+                .and_then(|info| info.display_resolution.as_ref())
+                .is_some_and(|res| res.height >= 480);
+        Self {
+            display,
+            analog: capable,
+            display_filter: capable && (display == VideoSettingsDisplay::Lcd || high_res_crt),
+        }
+    }
+
+    pub fn allows(self, setting: ReplaySetting) -> bool {
+        match setting {
+            ReplaySetting::IntegerScale => self.display != VideoSettingsDisplay::Crt,
+            ReplaySetting::DisplayFilter => self.display_filter,
+            ReplaySetting::AnalogFilter => self.analog,
+            _ => true,
+        }
     }
 }
 
@@ -122,20 +166,10 @@ pub enum VideoSettingsDisplay {
 }
 
 impl VideoSettingsDisplay {
-    /// RePlayOS 2.1 reports the resolved display type, including Auto mode.
-    /// Older builds omit it, so retain the configured-mode fallback.
-    pub fn from_status_and_video_mode(status: &StatusResponse, mode: Option<&str>) -> Self {
+    pub fn from_status(status: &StatusResponse) -> Self {
         match status.screen_type.as_deref() {
             Some(value) if value.eq_ignore_ascii_case("crt") => Self::Crt,
             Some(value) if value.eq_ignore_ascii_case("lcd") => Self::Lcd,
-            _ => Self::from_video_mode(mode),
-        }
-    }
-
-    pub fn from_video_mode(mode: Option<&str>) -> Self {
-        match mode {
-            Some("1") => Self::Crt,
-            Some("3" | "4" | "5" | "6" | "7" | "8" | "9" | "11" | "12" | "13") => Self::Lcd,
             _ => Self::Unknown,
         }
     }
@@ -153,6 +187,14 @@ impl ActiveGameIdentity {
         self.system == system
             && rom_path.starts_with(&format!("/roms/{system}/"))
             && self.game_file.ends_with(rom_path)
+    }
+
+    pub fn has_folder(&self) -> bool {
+        self.game_file
+            .split_once(&format!("/roms/{}/", self.system))
+            .is_some_and(|(_, path)| {
+                path.contains('/') && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+            })
     }
 
     pub fn from_status(status: &StatusResponse) -> Option<Self> {
@@ -179,7 +221,18 @@ pub struct SettingOverride {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OverrideScope {
     System,
+    Folder,
     Game,
+}
+
+impl OverrideScope {
+    pub fn kind(self) -> ConfigKind {
+        match self {
+            Self::Game => ConfigKind::Game,
+            Self::Folder => ConfigKind::Folder,
+            Self::System => ConfigKind::Core,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -228,7 +281,7 @@ pub struct ActiveOverrideConfigs {
     pub game: ActiveOverrideConfig,
     pub system: ActiveOverrideConfig,
     #[serde(default)]
-    pub folder_configured: bool,
+    pub folder: Option<ActiveOverrideConfig>,
 }
 
 impl ActiveOverrideConfig {
@@ -239,11 +292,24 @@ impl ActiveOverrideConfig {
         folder: Option<&ReplayConfigSnapshot>,
         core: &ReplayConfigSnapshot,
         global: &ReplayConfigSnapshot,
-        display: VideoSettingsDisplay,
+        controls: VideoControls,
     ) -> Self {
+        let selected = match scope {
+            OverrideScope::Game => Some(game),
+            OverrideScope::Folder => folder,
+            OverrideScope::System => Some(core),
+        };
+        let configured = selected.is_some_and(|snapshot| snapshot.configured);
+        let parent = match scope {
+            OverrideScope::Game if !configured => {
+                Some(folder.filter(|f| f.configured).unwrap_or(core))
+            }
+            OverrideScope::Folder if !configured => Some(core),
+            _ => None,
+        };
         let overrides = ReplaySetting::ALL
             .into_iter()
-            .filter(|setting| setting.available_on_display(display))
+            .filter(|setting| controls.allows(*setting))
             .map(|setting| {
                 let read = |snapshot: &ReplayConfigSnapshot| {
                     snapshot
@@ -255,14 +321,8 @@ impl ActiveOverrideConfig {
                     .and_then(|value| setting.parse(&value));
                 SettingOverride {
                     setting,
-                    value: read(match scope {
-                        OverrideScope::Game => game,
-                        OverrideScope::System => core,
-                    }),
-                    inherited: (scope == OverrideScope::Game && !game.configured)
-                        .then(|| folder.filter(|folder| folder.configured).unwrap_or(core))
-                        .and_then(read)
-                        .or(global_default),
+                    value: selected.and_then(read),
+                    inherited: parent.and_then(read).or(global_default),
                     global_default,
                 }
             })
@@ -270,10 +330,7 @@ impl ActiveOverrideConfig {
         Self {
             identity,
             scope,
-            configured: match scope {
-                OverrideScope::Game => game.configured,
-                OverrideScope::System => core.configured,
-            },
+            configured,
             overrides,
         }
     }
@@ -457,7 +514,7 @@ mod tests {
             None,
             &core,
             &global,
-            VideoSettingsDisplay::Unknown,
+            VideoControls::new(VideoSettingsDisplay::Unknown, None, None),
         );
         assert!(!config.configured);
         let x = config
@@ -480,7 +537,7 @@ mod tests {
             None,
             &core,
             &global,
-            VideoSettingsDisplay::Unknown,
+            VideoControls::new(VideoSettingsDisplay::Unknown, None, None),
         );
         let x = system
             .overrides
@@ -497,7 +554,7 @@ mod tests {
             None,
             &core,
             &global,
-            VideoSettingsDisplay::Unknown,
+            VideoControls::new(VideoSettingsDisplay::Unknown, None, None),
         );
         let x = configured
             .overrides
@@ -561,7 +618,7 @@ mod tests {
             Some(&folder),
             &core,
             &global,
-            VideoSettingsDisplay::Lcd,
+            VideoControls::new(VideoSettingsDisplay::Lcd, None, None),
         );
         let inherited = |setting| {
             config
@@ -574,6 +631,25 @@ mod tests {
         assert_eq!(inherited(ReplaySetting::MonitorX), Some(6));
         assert_eq!(inherited(ReplaySetting::MonitorY), Some(2));
 
+        for (snapshot, expected) in [(&game, Some(4)), (&folder, Some(0))] {
+            let config = ActiveOverrideConfig::from_snapshots(
+                identity.clone(),
+                OverrideScope::Folder,
+                &game,
+                Some(snapshot),
+                &core,
+                &global,
+                VideoControls::new(VideoSettingsDisplay::Lcd, None, None),
+            );
+            let x = config
+                .overrides
+                .iter()
+                .find(|e| e.setting == ReplaySetting::MonitorX)
+                .unwrap();
+            assert_eq!(config.configured, snapshot.configured);
+            assert_eq!(x.inherited, expected);
+        }
+
         let mut saved_game = game;
         saved_game.configured = true;
         let config = ActiveOverrideConfig::from_snapshots(
@@ -583,7 +659,7 @@ mod tests {
             Some(&folder),
             &core,
             &global,
-            VideoSettingsDisplay::Lcd,
+            VideoControls::new(VideoSettingsDisplay::Lcd, None, None),
         );
         let x = config
             .overrides
@@ -601,28 +677,21 @@ mod tests {
 
     #[test]
     fn crt_hides_lcd_only_settings() {
-        assert_eq!(
-            VideoSettingsDisplay::from_video_mode(Some("1")),
-            VideoSettingsDisplay::Crt
-        );
-        assert_eq!(
-            VideoSettingsDisplay::from_video_mode(Some("5")),
-            VideoSettingsDisplay::Lcd
-        );
-        assert_eq!(
-            VideoSettingsDisplay::from_video_mode(Some("0")),
-            VideoSettingsDisplay::Unknown
-        );
         for setting in ReplaySetting::ALL {
+            let crt = VideoControls::new(VideoSettingsDisplay::Crt, None, None);
             assert_eq!(
-                setting.available_on_display(VideoSettingsDisplay::Crt),
-                !matches!(
-                    setting,
-                    ReplaySetting::IntegerScale | ReplaySetting::VideoFilter
-                )
+                crt.allows(setting),
+                !setting.is_filter() && setting != ReplaySetting::IntegerScale
             );
-            assert!(setting.available_on_display(VideoSettingsDisplay::Unknown));
-            assert!(setting.available_on_display(VideoSettingsDisplay::Lcd));
+            for display in [VideoSettingsDisplay::Unknown, VideoSettingsDisplay::Lcd] {
+                assert_eq!(
+                    VideoControls::new(display, None, None).allows(setting),
+                    !matches!(
+                        setting,
+                        ReplaySetting::AnalogFilter | ReplaySetting::DisplayFilter
+                    )
+                );
+            }
         }
         let global: ReplayConfigSnapshot =
             serde_json::from_str(r#"{"config":{"video_mode":"1"}}"#).unwrap();
@@ -637,38 +706,27 @@ mod tests {
             None,
             &ReplayConfigSnapshot::default(),
             &global,
-            VideoSettingsDisplay::Crt,
+            VideoControls::new(VideoSettingsDisplay::Crt, None, None),
         );
         assert_eq!(config.overrides.len(), 5);
     }
 
     #[test]
-    fn resolved_screen_type_overrides_automatic_and_configured_video_mode() {
-        let mut status: StatusResponse = serde_json::from_str(r#"{"screen_type":"crt"}"#).unwrap();
-        assert_eq!(
-            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("0")),
-            VideoSettingsDisplay::Crt
-        );
-        assert_eq!(
-            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("5")),
-            VideoSettingsDisplay::Crt
-        );
-        status.screen_type = Some("LCD".into());
-        assert_eq!(
-            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("1")),
-            VideoSettingsDisplay::Lcd
-        );
-        status.screen_type = None;
-        assert_eq!(
-            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("1")),
-            VideoSettingsDisplay::Crt
-        );
-        status.screen_type = Some("unknown".into());
-        assert_eq!(
-            VideoSettingsDisplay::from_status_and_video_mode(&status, Some("5")),
-            VideoSettingsDisplay::Lcd
-        );
+    fn display_uses_the_resolved_screen_type() {
+        for (screen, expected) in [
+            (Some("crt"), VideoSettingsDisplay::Crt),
+            (Some("LCD"), VideoSettingsDisplay::Lcd),
+            (None, VideoSettingsDisplay::Unknown),
+            (Some("unknown"), VideoSettingsDisplay::Unknown),
+        ] {
+            let status = StatusResponse {
+                screen_type: screen.map(str::to_owned),
+                ..Default::default()
+            };
+            assert_eq!(VideoSettingsDisplay::from_status(&status), expected);
+        }
     }
+
     #[test]
     fn missing_game_is_not_an_identity() {
         assert_eq!(
@@ -678,9 +736,51 @@ mod tests {
     }
 
     #[test]
-    fn legacy_override_payload_has_no_folder_scope() {
+    fn root_game_can_omit_folder_scope() {
         let payload = r#"{"game":{"identity":{"system":"snes","game_file":"/roms/snes/game.sfc"},"scope":"Game","configured":false,"overrides":[]},"system":{"identity":{"system":"snes","game_file":"/roms/snes/game.sfc"},"scope":"System","configured":false,"overrides":[]}}"#;
         let configs: ActiveOverrideConfigs = serde_json::from_str(payload).unwrap();
-        assert!(!configs.folder_configured);
+        assert!(configs.folder.is_none());
+    }
+    #[test]
+    fn video_filters_follow_model_and_active_output() {
+        let pi4: InfoResponse = serde_json::from_str(
+            r#"{"model":"Raspberry Pi 4 Model B","display_resolution":{"height":480}}"#,
+        )
+        .unwrap();
+        let pi3: InfoResponse = serde_json::from_str(r#"{"model":"Raspberry Pi 3"}"#).unwrap();
+        for (display, model, profile, analog, effect) in [
+            (VideoSettingsDisplay::Lcd, &pi3, None, false, false),
+            (VideoSettingsDisplay::Lcd, &pi4, None, true, true),
+            (
+                VideoSettingsDisplay::Crt,
+                &pi4,
+                Some("generic_15"),
+                true,
+                false,
+            ),
+            (
+                VideoSettingsDisplay::Crt,
+                &pi4,
+                Some("arcade_31"),
+                true,
+                true,
+            ),
+        ] {
+            let controls = VideoControls::new(display, Some(model), profile);
+            assert_eq!(controls.allows(ReplaySetting::AnalogFilter), analog);
+            assert_eq!(controls.allows(ReplaySetting::DisplayFilter), effect);
+        }
+        let mut low_res = pi4;
+        low_res.display_resolution.as_mut().unwrap().height = 240;
+        assert!(
+            !VideoControls::new(
+                VideoSettingsDisplay::Crt,
+                Some(&low_res),
+                Some("arcade_15_25_31")
+            )
+            .allows(ReplaySetting::DisplayFilter)
+        );
+        assert_eq!(ReplaySetting::DisplayFilter.parse("10"), Some(10));
+        assert_eq!(ReplaySetting::AnalogFilter.parse("5"), None);
     }
 }

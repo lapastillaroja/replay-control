@@ -396,7 +396,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::WifiSsid => "Nombre de red (SSID)",
         Key::WifiPassword => "Contraseña",
         Key::WifiCountry => "Código de país",
-        Key::WifiMode => "Modo de seguridad",
         Key::WifiHidden => "Red oculta",
 
         // NFS settings
@@ -458,6 +457,18 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsTitle => "Ajustes de vídeo y audio",
         Key::GameSettingsHint => "Para este juego y pantalla.",
         Key::GameSettingsGameScope => "Juego",
+        Key::GameSettingsFolderScope => "Carpeta",
+        Key::FolderSettingsHint => "Para los juegos de esta carpeta en esta pantalla.",
+        Key::FolderSettingsSaved => "Ajustes de carpeta guardados",
+        Key::RemoveFolderSettings => "Eliminar ajustes de carpeta",
+        Key::RemoveFolderSettingsConfirm => {
+            "¿Eliminar los ajustes de esta carpeta y pantalla, incluidas las opciones del emulador, y reiniciar el juego?"
+        }
+        Key::FolderSettingsRemoved => "Ajustes de carpeta eliminados. Reiniciando el juego.",
+        Key::FolderSettingsAlreadyRemoved => "Esta carpeta no tiene ajustes guardados",
+        Key::FolderSettingsRemovedRefresh => {
+            "Ajustes de carpeta eliminados. Actualiza la página cuando se reinicie el juego."
+        }
         Key::GameSettingsSystemScope => "Sistema",
         Key::GameSettingsDefaultNotice => {
             "«Predeterminado» usa el ajuste global de RePlayOS, no el del sistema."
@@ -483,11 +494,22 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsScaleFull => "Completa",
         Key::GameSettingsScaleFullOverscan => "Overscan completo",
         Key::GameSettingsScaleVerticalOverscan => "Overscan vertical",
-        Key::GameSettingsVideoFilter => "Filtro de vídeo (solo LCD)",
+        Key::GameSettingsDisplayFilter => "Filtro de pantalla",
+        Key::GameSettingsAnalogFilter => "Filtro analógico",
+        Key::GameSettingsFilterMaximum => "Máximo",
+        Key::GameSettingsCrtTv => "Televisor CRT",
+        Key::GameSettingsGridDark => "Rejilla LCD oscura",
+        Key::GameSettingsLcdRgb => "LCD RGB",
+        Key::GameSettingsLcdBgr => "LCD BGR",
+        Key::GameSettingsLcdDmg => "LCD DMG",
+        Key::GameSettingsGridLight => "Rejilla LCD clara",
+        Key::GameSettingsRgb => "RGB",
+        Key::GameSettingsSVideo => "S-Video",
+        Key::GameSettingsComposite => "Vídeo compuesto",
+        Key::GameSettingsDitherBlending => "Mezcla de tramado",
         Key::GameSettingsFilterLight => "Ligero",
         Key::GameSettingsFilterMedium => "Medio",
         Key::GameSettingsFilterStrong => "Fuerte",
-        Key::GameSettingsFilterBlack => "Negro",
         Key::GameSettingsGamma => "Gamma",
         Key::GameSettingsMonitorX => "Posición horizontal",
         Key::GameSettingsMonitorY => "Posición vertical",

@@ -39,11 +39,9 @@ pub fn WifiPage() -> impl IntoView {
 fn WifiForm(config: server_fns::WifiConfig) -> impl IntoView {
     let i18n = use_i18n();
 
-    let mode_available = config.mode_available;
     let ssid = RwSignal::new(config.ssid);
     let password = RwSignal::new(String::new());
     let country = RwSignal::new(config.country);
-    let mode = RwSignal::new(config.mode);
     let hidden = RwSignal::new(config.hidden);
 
     let show_password = RwSignal::new(false);
@@ -56,11 +54,10 @@ fn WifiForm(config: server_fns::WifiConfig) -> impl IntoView {
         let ssid = ssid.get();
         let password = password.get();
         let country = country.get();
-        let mode = mode_available.then(|| mode.get());
         let hidden = hidden.get();
 
         leptos::task::spawn_local(async move {
-            match server_fns::save_wifi_config(ssid, password, country, mode, hidden).await {
+            match server_fns::save_wifi_config(ssid, password, country, hidden).await {
                 Ok(msg) => {
                     let locale = use_i18n().locale.get_untracked();
                     status.set(Some((
@@ -115,17 +112,6 @@ fn WifiForm(config: server_fns::WifiConfig) -> impl IntoView {
                     maxlength=2
                 />
             </div>
-
-            <Show when=move || mode_available>
-                <div class="form-field">
-                    <label class="form-label">{move || t(i18n.locale.get(), Key::WifiMode)}</label>
-                    <select class="form-input" bind:value=mode>
-                        <option value="transition">"WPA2/WPA3 (Transition)"</option>
-                        <option value="wpa2">"WPA2 Only"</option>
-                        <option value="wpa3">"WPA3 Only"</option>
-                    </select>
-                </div>
-            </Show>
 
             <div class="form-field form-field-check">
                 <label class="form-label">{move || t(i18n.locale.get(), Key::WifiHidden)}</label>

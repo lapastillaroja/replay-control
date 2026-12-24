@@ -390,7 +390,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::WifiSsid => "Network Name (SSID)",
         Key::WifiPassword => "Password",
         Key::WifiCountry => "Country Code",
-        Key::WifiMode => "Security Mode",
         Key::WifiHidden => "Hidden Network",
 
         // NFS settings
@@ -450,6 +449,18 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsTitle => "Video & Audio Settings",
         Key::GameSettingsHint => "For this game and screen.",
         Key::GameSettingsGameScope => "Game",
+        Key::GameSettingsFolderScope => "Folder",
+        Key::FolderSettingsHint => "For games in this folder on this screen.",
+        Key::FolderSettingsSaved => "Folder settings saved",
+        Key::RemoveFolderSettings => "Remove Folder Settings",
+        Key::RemoveFolderSettingsConfirm => {
+            "Remove settings for this folder and screen, including emulator options, and restart the game?"
+        }
+        Key::FolderSettingsRemoved => "Folder settings removed. Restarting the game.",
+        Key::FolderSettingsAlreadyRemoved => "This folder has no saved settings",
+        Key::FolderSettingsRemovedRefresh => {
+            "Folder settings removed. Refresh after the game restarts."
+        }
         Key::GameSettingsSystemScope => "System",
         Key::GameSettingsDefaultNotice => {
             "Default uses the global RePlayOS setting, not the System setting."
@@ -475,11 +486,22 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsScaleFull => "Full",
         Key::GameSettingsScaleFullOverscan => "Full overscan",
         Key::GameSettingsScaleVerticalOverscan => "Vertical overscan",
-        Key::GameSettingsVideoFilter => "Video filter (LCD only)",
+        Key::GameSettingsDisplayFilter => "Display filter",
+        Key::GameSettingsAnalogFilter => "Analog filter",
+        Key::GameSettingsFilterMaximum => "Maximum",
+        Key::GameSettingsCrtTv => "CRT TV",
+        Key::GameSettingsGridDark => "LCD grid dark",
+        Key::GameSettingsLcdRgb => "LCD RGB",
+        Key::GameSettingsLcdBgr => "LCD BGR",
+        Key::GameSettingsLcdDmg => "LCD DMG",
+        Key::GameSettingsGridLight => "LCD grid light",
+        Key::GameSettingsRgb => "RGB",
+        Key::GameSettingsSVideo => "S-Video",
+        Key::GameSettingsComposite => "Composite",
+        Key::GameSettingsDitherBlending => "Dither blending",
         Key::GameSettingsFilterLight => "Light",
         Key::GameSettingsFilterMedium => "Medium",
         Key::GameSettingsFilterStrong => "Strong",
-        Key::GameSettingsFilterBlack => "Black",
         Key::GameSettingsGamma => "Gamma",
         Key::GameSettingsMonitorX => "Horizontal position",
         Key::GameSettingsMonitorY => "Vertical position",

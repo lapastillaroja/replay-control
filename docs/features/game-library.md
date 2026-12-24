@@ -65,7 +65,7 @@ From a user perspective, a three-disc game appears as one game with the combined
 
 ## PlayStation Portable
 
-On RePlayOS 1.8 or newer, put PSP games in the `sony_psp` ROM folder. Replay Control recognizes `.elf`, `.iso`, `.cso`, `.prx`, `.pbp`, and `.chd` files. Extract `.zip` archives before rescanning the library.
+Put PSP games in the `sony_psp` ROM folder. Replay Control recognizes `.elf`, `.iso`, `.cso`, `.prx`, `.pbp`, and `.chd` files. Extract `.zip` archives before rescanning the library.
 
 ## Arcade Names
 

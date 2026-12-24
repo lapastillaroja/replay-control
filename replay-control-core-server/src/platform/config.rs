@@ -250,10 +250,6 @@ impl ReplayConfig {
         self.inner.get("wifi_country")
     }
 
-    pub fn wifi_mode(&self) -> Option<&str> {
-        self.inner.get("wifi_mode")
-    }
-
     pub fn wifi_hidden(&self) -> bool {
         self.inner.get("wifi_hidden").unwrap_or("false") == "true"
     }

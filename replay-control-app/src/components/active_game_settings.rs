@@ -12,7 +12,68 @@ use replay_control_core::replay_settings::{
     OverrideSettingsOutcome, ReplaySetting,
 };
 
-type GameDefaults = StoredValue<Vec<(ReplaySetting, RwSignal<Option<i32>>)>>;
+#[derive(Clone, Copy)]
+struct SavedSettings {
+    configured: RwSignal<bool>,
+    values: StoredValue<Vec<(ReplaySetting, RwSignal<Option<i32>>)>>,
+}
+
+impl SavedSettings {
+    fn new(config: &ActiveOverrideConfig) -> Self {
+        Self {
+            configured: RwSignal::new(config.configured),
+            values: StoredValue::new(
+                config
+                    .overrides
+                    .iter()
+                    .map(|entry| (entry.setting, RwSignal::new(entry.value)))
+                    .collect(),
+            ),
+        }
+    }
+
+    fn value(self, setting: ReplaySetting) -> RwSignal<Option<i32>> {
+        self.values.with_value(|entries| {
+            entries
+                .iter()
+                .find(|(key, _)| *key == setting)
+                .expect("shared control set")
+                .1
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SavedOverrides {
+    game: SavedSettings,
+    folder: Option<SavedSettings>,
+    system: SavedSettings,
+}
+
+impl SavedOverrides {
+    fn inherited(
+        self,
+        scope: OverrideScope,
+        setting: ReplaySetting,
+        global: Option<i32>,
+    ) -> Signal<Option<i32>> {
+        Signal::derive(move || {
+            let parent = match scope {
+                OverrideScope::Game if !self.game.configured.get() => self
+                    .folder
+                    .filter(|folder| folder.configured.get())
+                    .unwrap_or(self.system),
+                OverrideScope::Folder
+                    if !self.folder.is_some_and(|folder| folder.configured.get()) =>
+                {
+                    self.system
+                }
+                _ => return global,
+            };
+            parent.value(setting).get().or(global)
+        })
+    }
+}
 
 #[component]
 pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
@@ -22,11 +83,23 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
     let refresh = RwSignal::new(0u64);
     let scope = RwSignal::new(OverrideScope::Game);
     let game_notice = RwSignal::new(None::<(bool, String)>);
+    let folder_notice = RwSignal::new(None::<(bool, String)>);
     let system_notice = RwSignal::new(None::<(bool, String)>);
     let config = LocalResource::new(move || {
         refresh.get();
         server_fns::get_active_override_configs()
     });
+    let has_folder = move || {
+        config
+            .read()
+            .as_ref()
+            .is_some_and(|r| r.as_ref().is_ok_and(|data| data.folder.is_some()))
+    };
+    let hint = move || match scope.get() {
+        OverrideScope::Game => Key::GameSettingsHint,
+        OverrideScope::Folder => Key::FolderSettingsHint,
+        OverrideScope::System => Key::SystemSettingsHint,
+    };
     let reload = Callback::new(move |()| refresh.update(|value| *value += 1));
     view! {
         <section class="section">
@@ -40,6 +113,14 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
                     on:click=move |_| scope.set(OverrideScope::Game)>
                     {move || t(i18n.locale.get(), Key::GameSettingsGameScope)}
                 </button>
+                <Show when=has_folder>
+                <button type="button" class="compact-control"
+                    class:is-active=move || scope.get() == OverrideScope::Folder
+                    aria-pressed=move || if scope.get() == OverrideScope::Folder { "true" } else { "false" }
+                    on:click=move |_| scope.set(OverrideScope::Folder)>
+                    {move || t(i18n.locale.get(), Key::GameSettingsFolderScope)}
+                </button>
+                </Show>
                 <button type="button" class="compact-control"
                     class:is-active=move || scope.get() == OverrideScope::System
                     aria-pressed=move || if scope.get() == OverrideScope::System { "true" } else { "false" }
@@ -48,8 +129,9 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
                 </button>
               </div>
             </div>
-            <p class="form-hint">{move || t(i18n.locale.get(), if scope.get() == OverrideScope::Game { Key::GameSettingsHint } else { Key::SystemSettingsHint })}</p>
+            <p class="form-hint">{move || t(i18n.locale.get(), hint())}</p>
             <div hidden=move || scope.get() != OverrideScope::Game><StatusMessage status=game_notice dismiss_success_after_ms=5_000 /></div>
+            <div hidden=move || scope.get() != OverrideScope::Folder><StatusMessage status=folder_notice dismiss_success_after_ms=5_000 /></div>
             <div hidden=move || scope.get() != OverrideScope::System><StatusMessage status=system_notice dismiss_success_after_ms=5_000 /></div>
             <ClientOnly fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
             <ErrorBoundary fallback=move |_| view! {
@@ -68,18 +150,26 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
                                 <p class="form-hint">{move || t(i18n.locale.get(), Key::GameSettingsChanged)}</p>
                             }.into_any());
                         }
-                        let game_settings_saved = RwSignal::new(data.game.configured);
-                        let folder_settings_saved = data.folder_configured;
+                        if data.folder.is_none() && scope.get_untracked() == OverrideScope::Folder {
+                            scope.set(OverrideScope::Game);
+                        }
+                        let saved = SavedOverrides {
+                            game: SavedSettings::new(&data.game),
+                            folder: data.folder.as_ref().map(SavedSettings::new),
+                            system: SavedSettings::new(&data.system),
+                        };
                         let saving = RwSignal::new(false);
-                        let game_defaults = StoredValue::new(data.game.overrides.iter().map(|entry| {
-                            (entry.setting, RwSignal::new(entry.inherited))
-                        }).collect());
                         Ok(view! {
                             <div class="active-game-settings-scope-content" hidden=move || scope.get() != OverrideScope::Game>
-                                <ActiveGameSettingsForm config=data.game reload notice=game_notice game_settings_saved folder_settings_saved game_defaults saving />
+                                <ActiveGameSettingsForm config=data.game reload notice=game_notice saved saving />
                             </div>
+                            {data.folder.map(|folder| view! {
+                                <div class="active-game-settings-scope-content" hidden=move || scope.get() != OverrideScope::Folder>
+                                    <ActiveGameSettingsForm config=folder reload notice=folder_notice saved saving />
+                                </div>
+                            })}
                             <div class="active-game-settings-scope-content" hidden=move || scope.get() != OverrideScope::System>
-                                <ActiveGameSettingsForm config=data.system reload notice=system_notice game_settings_saved folder_settings_saved game_defaults saving />
+                                <ActiveGameSettingsForm config=data.system reload notice=system_notice saved saving />
                             </div>
                         }.into_any())
                     })}
@@ -96,62 +186,52 @@ fn ActiveGameSettingsForm(
     config: ActiveOverrideConfig,
     reload: Callback<()>,
     notice: RwSignal<Option<(bool, String)>>,
-    game_settings_saved: RwSignal<bool>,
-    folder_settings_saved: bool,
-    game_defaults: GameDefaults,
+    saved: SavedOverrides,
     saving: RwSignal<bool>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let scope = config.scope;
-    let settings_saved = if scope == OverrideScope::Game {
-        game_settings_saved
-    } else {
-        RwSignal::new(config.configured)
+    let current = match scope {
+        OverrideScope::Game => saved.game,
+        OverrideScope::Folder => saved
+            .folder
+            .expect("folder editor requires folder settings"),
+        OverrideScope::System => saved.system,
+    };
+    let settings_saved = current.configured;
+    let higher_priority = move || {
+        saved.game.configured.get()
+            || (scope == OverrideScope::System
+                && saved.folder.is_some_and(|folder| folder.configured.get()))
     };
     let identity = StoredValue::new(config.identity);
     let entries: Vec<_> = config
         .overrides
         .into_iter()
         .map(|entry| {
-            let inherited = if scope == OverrideScope::Game {
-                game_defaults.with_value(|defaults| {
-                    defaults
-                        .iter()
-                        .find(|(setting, _)| *setting == entry.setting)
-                        .map(|(_, value)| *value)
-                        .expect("game setting has inherited value")
-                })
-            } else {
-                RwSignal::new(entry.inherited)
-            };
             (
                 entry.setting,
-                inherited,
-                entry.global_default,
-                RwSignal::new(entry.value),
+                saved.inherited(scope, entry.setting, entry.global_default),
+                current.value(entry.setting),
                 RwSignal::new(entry.value),
             )
         })
         .collect();
     let values = StoredValue::new(entries.clone());
     let has_overrides = move || {
-        values.with_value(|entries| {
-            entries
-                .iter()
-                .any(|(_, _, _, _, value)| value.get().is_some())
-        })
+        values.with_value(|entries| entries.iter().any(|(_, _, _, value)| value.get().is_some()))
     };
     let has_changes = move || {
         values.with_value(|entries| {
             entries
                 .iter()
-                .any(|(_, _, _, original, value)| original.get() != value.get())
+                .any(|(_, _, original, value)| original.get() != value.get())
         })
     };
     let reset_all = move |_| {
         notice.set(None);
         values.with_value(|entries| {
-            for (_, _, _, _, value) in entries {
+            for (_, _, _, value) in entries {
                 value.set(None);
             }
         });
@@ -168,7 +248,7 @@ fn ActiveGameSettingsForm(
             changes: values.with_value(|entries| {
                 entries
                     .iter()
-                    .filter_map(|(setting, _, _, original, value)| {
+                    .filter_map(|(setting, _, original, value)| {
                         let current = value.get_untracked();
                         if original.get_untracked() != current {
                             Some(OverrideChange {
@@ -187,10 +267,10 @@ fn ActiveGameSettingsForm(
             let (ok, key) = match result {
                 Ok(OverrideSettingsOutcome::Applied) => (
                     true,
-                    if scope == OverrideScope::Game {
-                        Key::GameSettingsApplied
-                    } else {
-                        Key::SystemSettingsSaved
+                    match scope {
+                        OverrideScope::Game => Key::GameSettingsApplied,
+                        OverrideScope::Folder => Key::FolderSettingsSaved,
+                        OverrideScope::System => Key::SystemSettingsSaved,
                     },
                 ),
                 Ok(OverrideSettingsOutcome::GameChanged) => (false, Key::GameSettingsChanged),
@@ -204,29 +284,10 @@ fn ActiveGameSettingsForm(
             if ok {
                 settings_saved.set(true);
                 values.with_value(|entries| {
-                    for (_, inherited, global_default, original, value) in entries {
+                    for (_, _, original, value) in entries {
                         original.set(value.get_untracked());
-                        if scope == OverrideScope::Game {
-                            inherited.set(*global_default);
-                        }
                     }
                 });
-                if scope == OverrideScope::System
-                    && !game_settings_saved.get_untracked()
-                    && !folder_settings_saved
-                {
-                    game_defaults.with_value(|defaults| {
-                        values.with_value(|entries| {
-                            for (setting, _, global_default, _, value) in entries {
-                                if let Some((_, inherited)) =
-                                    defaults.iter().find(|(key, _)| key == setting)
-                                {
-                                    inherited.set(value.get_untracked().or(*global_default));
-                                }
-                            }
-                        });
-                    });
-                }
             }
             notice.try_set(Some((ok, t(i18n.locale.get_untracked(), key).to_string())));
             if matches!(key, Key::GameSettingsChanged) {
@@ -236,7 +297,7 @@ fn ActiveGameSettingsForm(
     };
     view! {
         <div class="active-game-settings-body">
-            <Show when=move || game_settings_saved.get() || (scope == OverrideScope::System && folder_settings_saved)>
+            <Show when=higher_priority>
                 <p class="active-game-settings-priority">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="active-game-settings-priority-icon">
                         <circle cx="12" cy="12" r="9" />
@@ -244,13 +305,13 @@ fn ActiveGameSettingsForm(
                     </svg>
                     <span>{move || t(i18n.locale.get(), match scope {
                         OverrideScope::Game => Key::GameSettingsDefaultNotice,
-                        OverrideScope::System if game_settings_saved.get() => Key::SystemSettingsGameOverrideNotice,
-                        OverrideScope::System => Key::SystemSettingsFolderOverrideNotice,
+                        OverrideScope::Folder | OverrideScope::System if saved.game.configured.get() => Key::SystemSettingsGameOverrideNotice,
+                        OverrideScope::Folder | OverrideScope::System => Key::SystemSettingsFolderOverrideNotice,
                     })}</span>
                 </p>
             </Show>
             <div class="active-game-overrides-grid">
-                {entries.into_iter().map(|(setting,inherited,_,_,value)| view! {
+                {entries.into_iter().map(|(setting,inherited,_,value)| view! {
                     <OverrideRow setting inherited value saving />
                 }).collect_view()}
             </div>
@@ -259,7 +320,7 @@ fn ActiveGameSettingsForm(
                     <RemoveSettingsButton identity scope notice reload settings_saved saving />
                 </Show>
                 <button type="button" class="form-btn form-btn-secondary active-game-settings-action active-game-settings-reset"
-                    class:active-game-settings-reset-saved=move || scope == OverrideScope::System && settings_saved.get()
+                    class:active-game-settings-reset-saved=move || scope != OverrideScope::Game && settings_saved.get()
                     title=move || t(i18n.locale.get(), Key::GameSettingsResetAll)
                     aria-label=move || t(i18n.locale.get(), Key::GameSettingsResetAll)
                     disabled=move || saving.get() || !has_overrides() on:click=reset_all>
@@ -297,6 +358,13 @@ fn RemoveSettingsButton(
                 Key::GameSettingsRemoved,
                 Key::GameSettingsAlreadyRemoved,
                 Key::GameSettingsRemovedRefresh,
+            ),
+            OverrideScope::Folder => (
+                Key::RemoveFolderSettings,
+                Key::RemoveFolderSettingsConfirm,
+                Key::FolderSettingsRemoved,
+                Key::FolderSettingsAlreadyRemoved,
+                Key::FolderSettingsRemovedRefresh,
             ),
             OverrideScope::System => (
                 Key::RemoveSystemSettings,
@@ -351,6 +419,10 @@ fn RemoveSettingsButton(
                                         if config.game.identity == identity
                                             && !match scope {
                                                 OverrideScope::Game => config.game.configured,
+                                                OverrideScope::Folder => config
+                                                    .folder
+                                                    .as_ref()
+                                                    .is_none_or(|folder| folder.configured),
                                                 OverrideScope::System => config.system.configured,
                                             } =>
                                     {
@@ -439,7 +511,7 @@ fn SettingsActionIcon(kind: SettingsActionIconKind) -> impl IntoView {
 #[component]
 fn OverrideRow(
     setting: ReplaySetting,
-    inherited: RwSignal<Option<i32>>,
+    inherited: Signal<Option<i32>>,
     value: RwSignal<Option<i32>>,
     saving: RwSignal<bool>,
 ) -> impl IntoView {
@@ -493,7 +565,8 @@ fn setting_label(setting: ReplaySetting) -> Key {
     match setting {
         ReplaySetting::Ambiscan => Key::GameSettingsAmbiscan,
         ReplaySetting::IntegerScale => Key::GameSettingsIntegerScale,
-        ReplaySetting::VideoFilter => Key::GameSettingsVideoFilter,
+        ReplaySetting::DisplayFilter => Key::GameSettingsDisplayFilter,
+        ReplaySetting::AnalogFilter => Key::GameSettingsAnalogFilter,
         ReplaySetting::Gamma => Key::GameSettingsGamma,
         ReplaySetting::MonitorX => Key::GameSettingsMonitorX,
         ReplaySetting::MonitorY => Key::GameSettingsMonitorY,
@@ -503,9 +576,13 @@ fn setting_label(setting: ReplaySetting) -> Key {
 
 fn setting_value(setting: ReplaySetting, value: i32, locale: Locale) -> String {
     let key = match (setting, value) {
-        (ReplaySetting::Ambiscan | ReplaySetting::IntegerScale | ReplaySetting::VideoFilter, 0) => {
-            Some(Key::GameSettingsOff)
-        }
+        (
+            ReplaySetting::Ambiscan
+            | ReplaySetting::IntegerScale
+            | ReplaySetting::DisplayFilter
+            | ReplaySetting::AnalogFilter,
+            0,
+        ) => Some(Key::GameSettingsOff),
         (ReplaySetting::Ambiscan, 1) => Some(Key::GameSettingsAmbiscanFlat),
         (ReplaySetting::Ambiscan, 2) => Some(Key::GameSettingsAmbiscanRadial),
         (ReplaySetting::Ambiscan, 3) => Some(Key::GameSettingsAmbiscanSmart),
@@ -514,10 +591,20 @@ fn setting_value(setting: ReplaySetting, value: i32, locale: Locale) -> String {
         (ReplaySetting::IntegerScale, 3) => Some(Key::GameSettingsScaleFull),
         (ReplaySetting::IntegerScale, 4) => Some(Key::GameSettingsScaleFullOverscan),
         (ReplaySetting::IntegerScale, 5) => Some(Key::GameSettingsScaleVerticalOverscan),
-        (ReplaySetting::VideoFilter, 1) => Some(Key::GameSettingsFilterLight),
-        (ReplaySetting::VideoFilter, 2) => Some(Key::GameSettingsFilterMedium),
-        (ReplaySetting::VideoFilter, 3) => Some(Key::GameSettingsFilterStrong),
-        (ReplaySetting::VideoFilter, 4) => Some(Key::GameSettingsFilterBlack),
+        (ReplaySetting::DisplayFilter, 1) => Some(Key::GameSettingsFilterLight),
+        (ReplaySetting::DisplayFilter, 2) => Some(Key::GameSettingsFilterMedium),
+        (ReplaySetting::DisplayFilter, 3) => Some(Key::GameSettingsFilterStrong),
+        (ReplaySetting::DisplayFilter, 4) => Some(Key::GameSettingsFilterMaximum),
+        (ReplaySetting::DisplayFilter, 5) => Some(Key::GameSettingsCrtTv),
+        (ReplaySetting::DisplayFilter, 6) => Some(Key::GameSettingsGridDark),
+        (ReplaySetting::DisplayFilter, 7) => Some(Key::GameSettingsLcdRgb),
+        (ReplaySetting::DisplayFilter, 8) => Some(Key::GameSettingsLcdBgr),
+        (ReplaySetting::DisplayFilter, 9) => Some(Key::GameSettingsLcdDmg),
+        (ReplaySetting::DisplayFilter, 10) => Some(Key::GameSettingsGridLight),
+        (ReplaySetting::AnalogFilter, 1) => Some(Key::GameSettingsRgb),
+        (ReplaySetting::AnalogFilter, 2) => Some(Key::GameSettingsSVideo),
+        (ReplaySetting::AnalogFilter, 3) => Some(Key::GameSettingsComposite),
+        (ReplaySetting::AnalogFilter, 4) => Some(Key::GameSettingsDitherBlending),
         _ => None,
     };
     if let Some(key) = key {
@@ -527,5 +614,29 @@ fn setting_value(setting: ReplaySetting, value: i32, locale: Locale) -> String {
         ReplaySetting::Volume => format!("{}%", value * 10),
         ReplaySetting::MonitorX | ReplaySetting::MonitorY => format!("{value:+}"),
         _ => setting.encode(value),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_display_named_presets_in_all_locales() {
+        for locale in [Locale::En, Locale::Es, Locale::Ja] {
+            for setting in [ReplaySetting::DisplayFilter, ReplaySetting::AnalogFilter] {
+                for value in 0..=setting.bounds().1 {
+                    assert_ne!(setting_value(setting, value, locale), value.to_string());
+                }
+            }
+        }
+        assert_eq!(
+            setting_value(ReplaySetting::DisplayFilter, 10, Locale::En),
+            "LCD grid light"
+        );
+        assert_eq!(
+            setting_value(ReplaySetting::AnalogFilter, 4, Locale::En),
+            "Dither blending"
+        );
     }
 }

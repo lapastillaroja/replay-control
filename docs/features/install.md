@@ -1,6 +1,6 @@
 # Installation
 
-Replay Control runs alongside RePlayOS on a Raspberry Pi. You can install it from the Pi or from another computer on the same network.
+Replay Control requires RePlayOS 2.2.19 or newer on a Raspberry Pi. You can install it from the Pi or from another computer on the same network.
 
 ## Install on the Pi
 

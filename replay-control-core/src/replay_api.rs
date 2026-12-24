@@ -1,6 +1,6 @@
 //! Pure wire types for the official RePlayOS REST API.
 //!
-//! RePlayOS ≥ 1.8.0 (minimum supported) serves `http://<device>:55356/api/v1` from the frontend
+//! RePlayOS serves `http://<device>:55356/api/v1` from the frontend
 //! process, gated on the `system_net_control` config option and authenticated
 //! with the `X-RePlay-Token` header (the "Net Control code"). The native
 //! client lives in `replay_control_core_server::replay_api`; this module holds
@@ -68,7 +68,7 @@ pub struct StatusResponse {
     pub core_file: Option<String>,
     #[serde(default)]
     pub core_info: Option<String>,
-    /// Resolved CRT/LCD mode of the active display (RePlayOS 2.1+).
+    /// Resolved CRT/LCD mode of the active display.
     #[serde(default)]
     pub screen_type: Option<String>,
     /// CRT-photo freeze state (`halted` in `get_status`, official since 1.7.4).
@@ -164,11 +164,7 @@ pub struct PlaytimeGame {
 }
 
 /// Minimum RePlayOS version Replay Control supports as `(major, minor, patch)`.
-///
-/// 1.8.0 introduced the named skin configuration Replay Control uses for skin
-/// sync, in addition to the stable typed config API introduced in 1.7.4.
-/// Gating on this floor keeps those contracts unconditional.
-pub const MIN_SUPPORTED: (u32, u32, u32) = (1, 8, 0);
+pub const MIN_SUPPORTED: (u32, u32, u32) = (2, 2, 19);
 
 /// Parse a RePlayOS version string into a comparable `(major, minor, patch)`.
 ///
@@ -194,17 +190,8 @@ pub fn parse_replayos_version(version: &str) -> Option<(u32, u32, u32)> {
 }
 
 /// Whether a reported RePlayOS version meets the [`MIN_SUPPORTED`] floor.
-///
-/// Fail-OPEN on unparseable input: if the version string carries no recognizable
-/// version number we treat the device as supported. RePlayOS could change its
-/// version string format in a future release, and locking working users out on
-/// a parse miss is worse than letting a config call surface its own error. Only
-/// a *successfully parsed* version below the floor is reported as unsupported.
 pub fn is_supported_replayos_version(version: &str) -> bool {
-    match parse_replayos_version(version) {
-        Some(parsed) => parsed >= MIN_SUPPORTED,
-        None => true,
-    }
+    parse_replayos_version(version).is_some_and(|parsed| parsed >= MIN_SUPPORTED)
 }
 
 /// [`MIN_SUPPORTED`] rendered as `"major.minor.patch"` for user-facing messages.
@@ -226,7 +213,7 @@ pub struct Resolution {
     pub refresh_hz: f64,
 }
 
-/// `get_info` payload (RePlayOS ≥ 1.7.4): hardware, resources, the connected
+/// `get_info` payload: hardware, resources, the connected
 /// display, and the running game's native resolution.
 ///
 /// `game_resolution` can describe the boot-menu core and is `null` only while
@@ -281,8 +268,6 @@ impl InsiderCapabilities {
 /// RC features whose availability depends on the connected RePlayOS build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayFeature {
-    GameSettings,
-    BasicPlaytime,
     GameCube,
     Wii,
     Triforce,
@@ -307,14 +292,6 @@ impl ReplayFeature {
             "nintendo_vb" => Some(Self::VirtualBoy),
             "sony_ps2" => Some(Self::PlayStation2),
             _ => None,
-        }
-    }
-
-    pub fn minimum_version(self) -> (u32, u32, u32) {
-        match self {
-            Self::GameSettings | Self::BasicPlaytime => MIN_SUPPORTED,
-            Self::GameCube | Self::PlayStation2 | Self::LinkPlay => (2, 0, 0),
-            Self::Wii | Self::Triforce | Self::VirtualBoy => (2, 0, 52),
         }
     }
 
@@ -365,10 +342,11 @@ impl DeviceCapabilities {
         let Some(version) = parse_replayos_version(&self.version) else {
             return Some(FeatureRestriction::UnknownVersion);
         };
-        let minimum = feature.minimum_version();
-        if version < minimum {
+        if version < MIN_SUPPORTED {
             return Some(FeatureRestriction::RequiresVersion(
-                minimum.0, minimum.1, minimum.2,
+                MIN_SUPPORTED.0,
+                MIN_SUPPORTED.1,
+                MIN_SUPPORTED.2,
             ));
         }
         if feature
@@ -438,26 +416,12 @@ pub struct DiscInfo {
 }
 
 /// `get_config?type=…` payload.
-///
-/// `modification_num` is a session-local change counter (resets on frontend
-/// restart). The `wifi_*`/`nfs_*` families, passwords, and tokens are absent
-/// from `config` entirely — those stay readable only from replay.cfg.
-///
-/// NOTE: the official docs (replayos.com/rest_api) describe this body as
-/// `{"type","configured","config"}`, but the 1.7.4 device actually returns
-/// `modification_num` + `config` — verified on the dev Pi 2026-06-14. The only
-/// real 1.7.4 change was the endpoint rename (`get_replay_config` →
-/// `get_config?type=…`, old names now 404), not the body. The documented shape
-/// still deserializes (unknown fields ignored), so a future firmware that
-/// matches the docs is tolerated too.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReplayConfigSnapshot {
     #[serde(default, rename = "type")]
     pub kind: String,
     #[serde(default)]
     pub configured: bool,
-    #[serde(default)]
-    pub modification_num: u64,
     #[serde(default)]
     pub config: BTreeMap<String, serde_json::Value>,
 }
@@ -520,12 +484,12 @@ impl ReplayLogLevel {
 }
 
 /// Config domain selected by the `type=` query parameter of
-/// `get_config` / `set_config` (RePlayOS ≥ 1.7.4).
+/// `get_config` / `set_config`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConfigKind {
     Replay,
     Core,
-    /// Active game's containing-folder overrides (RePlayOS 2.1+).
+    /// Active game's containing-folder overrides.
     Folder,
     Game,
 }
@@ -654,15 +618,7 @@ pub enum ReplayApiStatus {
     },
     /// Stored token rejected (the code was reset on the TV) — user re-onboards.
     Unauthorized,
-    /// RePlayOS can't be remote-controlled. Two causes:
-    /// - No Net Control API at all (RePlayOS older than 1.7.x or the feature
-    ///   off): detected pre-onboarding by the absence of the
-    ///   `system_net_control` key in replay.cfg (`version: None`).
-    /// - API present but the firmware is below the [`MIN_SUPPORTED`] floor
-    ///   (e.g. 1.7.3, whose config endpoints 404): detected after a successful
-    ///   `get_version` whose value parses below 1.7.4 (`version: Some(...)`).
-    ///
-    /// Either way the user must update RePlayOS on the TV.
+    /// Net Control is missing or the reported version does not meet MIN_SUPPORTED.
     Unsupported {
         version: Option<String>,
     },
@@ -838,21 +794,6 @@ mod tests {
 
     #[test]
     fn config_snapshot_models_nesting() {
-        // Real 1.7.4 `get_config?type=replay` body (verified on the dev Pi):
-        // {modification_num, config} — NOT the {type,configured,config} the docs claim.
-        let snapshot: ReplayConfigSnapshot = serde_json::from_str(
-            r#"{"modification_num":0,"config":{"system_storage":"nfs","rcheevos_enabled":"true"}}"#,
-        )
-        .unwrap();
-        assert_eq!(snapshot.modification_num, 0);
-        assert_eq!(snapshot.get_str("system_storage"), Some("nfs"));
-        assert_eq!(snapshot.get_str("missing"), None);
-    }
-
-    #[test]
-    fn config_snapshot_tolerates_documented_shape() {
-        // Current documented shape; the older modification counter remains
-        // optional for compatibility with deployed 1.7/1.8 builds.
         let snapshot: ReplayConfigSnapshot = serde_json::from_str(
             r#"{"type":"replay","configured":true,"config":{"system_storage":"nfs"}}"#,
         )
@@ -956,12 +897,10 @@ mod tests {
         ] {
             assert_eq!(
                 capabilities.restriction(feature),
-                Some(FeatureRestriction::RequiresVersion(2, 0, 0))
+                Some(FeatureRestriction::RequiresVersion(2, 2, 19))
             );
         }
-        assert_eq!(capabilities.restriction(ReplayFeature::GameSettings), None);
-        assert_eq!(capabilities.restriction(ReplayFeature::BasicPlaytime), None);
-        for version in ["2.0", "RePlayOS v2.0.0-beta", "2.0.47", "3.0.0"] {
+        for version in ["2.2.19", "RePlayOS v2.5.2", "3.0.0"] {
             capabilities.version = version.into();
             assert_eq!(capabilities.restriction(ReplayFeature::GameCube), None);
             assert_eq!(capabilities.restriction(ReplayFeature::LinkPlay), None);
@@ -992,9 +931,9 @@ mod tests {
     }
 
     #[test]
-    fn replayos_2_0_52_systems_have_version_and_dolphin_gates() {
+    fn dolphin_and_virtual_boy_respect_the_shared_minimum() {
         let mut capabilities = DeviceCapabilities {
-            version: "RePlayOS v2.0.51".into(),
+            version: "RePlayOS v2.2.18".into(),
             insider: InsiderCapabilities {
                 insider_enabled: Some(true),
                 insider_features: vec!["gamecube".into(), "vulkan".into()],
@@ -1009,10 +948,10 @@ mod tests {
         ] {
             assert_eq!(
                 capabilities.restriction(feature),
-                Some(FeatureRestriction::RequiresVersion(2, 0, 52))
+                Some(FeatureRestriction::RequiresVersion(2, 2, 19))
             );
         }
-        capabilities.version = "RePlayOS v2.0.52".into();
+        capabilities.version = "RePlayOS v2.2.19".into();
         capabilities.insider.insider_enabled = Some(false);
         for feature in [ReplayFeature::Wii, ReplayFeature::Triforce] {
             assert_eq!(
@@ -1029,7 +968,7 @@ mod tests {
     #[test]
     fn vulkan_launch_gate_accepts_public_vulkan_and_checks_selected_renderer() {
         let mut capabilities = DeviceCapabilities {
-            version: "RePlayOS v2.0.59".into(),
+            version: "RePlayOS v2.2.19".into(),
             insider: InsiderCapabilities {
                 insider_enabled: Some(false),
                 insider_features: vec![],
@@ -1076,7 +1015,7 @@ mod tests {
     #[test]
     fn vulkan_hardware_gate_uses_model_not_insider_feature_membership() {
         let info: InfoResponse = serde_json::from_str(
-            r#"{"version":"RePlayOS v2.0.59","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":[]}"#,
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":[]}"#,
         )
         .unwrap();
         let mut capabilities = DeviceCapabilities::from(info);
@@ -1085,7 +1024,7 @@ mod tests {
         assert_eq!(capabilities.restriction(ReplayFeature::GameCube), None);
 
         let pi4: InfoResponse = serde_json::from_str(
-            r#"{"version":"RePlayOS v2.0.59","model":"Raspberry Pi 4 Model B Rev 1.5","insider_enabled":true,"insider_features":["vulkan"]}"#,
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 4 Model B Rev 1.5","insider_enabled":true,"insider_features":["vulkan"]}"#,
         )
         .unwrap();
         let mut capabilities = DeviceCapabilities::from(pi4);
@@ -1100,7 +1039,7 @@ mod tests {
     #[test]
     fn replayos_2_1_public_dolphin_and_insider_ps2() {
         let info: InfoResponse = serde_json::from_str(
-            r#"{"version":"RePlayOS v2.1.0","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"]}"#,
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"]}"#,
         )
         .unwrap();
         let mut capabilities = DeviceCapabilities::from(info);
@@ -1217,32 +1156,13 @@ mod tests {
     }
 
     #[test]
-    fn is_supported_at_exact_minimum() {
-        assert!(is_supported_replayos_version("RePlayOS v1.8.0"));
-    }
-
-    #[test]
-    fn is_supported_above_minimum() {
-        assert!(is_supported_replayos_version("RePlayOS v1.8.1"));
-        assert!(is_supported_replayos_version("RePlayOS v2.0.0"));
-    }
-
-    #[test]
-    fn is_unsupported_below_minimum() {
-        assert!(!is_supported_replayos_version("RePlayOS v1.7.10"));
-        assert!(!is_supported_replayos_version("RePlayOS v1.7.3"));
-        assert!(!is_supported_replayos_version("RePlayOS v1.6.9"));
-        assert!(!is_supported_replayos_version("RePlayOS v1.0.0"));
-        assert!(!is_supported_replayos_version("v0.9"));
-    }
-
-    #[test]
-    fn unparseable_version_fails_open() {
-        // A version string we can't parse is treated as supported so a future
-        // format change doesn't lock users out.
-        assert!(is_supported_replayos_version("RePlayOS"));
-        assert!(is_supported_replayos_version(""));
-        assert!(is_supported_replayos_version("unknown"));
+    fn supported_versions_start_at_2_2_19() {
+        for version in ["1.8.0", "2.0.52", "2.1.0", "2.2.18", "unknown", ""] {
+            assert!(!is_supported_replayos_version(version), "{version}");
+        }
+        for version in ["RePlayOS v2.2.19", "2.5.2", "3.0.0"] {
+            assert!(is_supported_replayos_version(version), "{version}");
+        }
     }
 
     #[test]

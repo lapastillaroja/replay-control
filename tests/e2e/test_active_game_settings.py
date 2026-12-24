@@ -18,6 +18,7 @@ def test_override_steps_hold_and_explicit_apply(page):
     errors = []
     writes = []
     removals = []
+    expected_controls = set()
     saved = {'game': False, 'system': False}
     page.on('pageerror', lambda error: errors.append(str(error)))
     def intercept(route):
@@ -25,6 +26,8 @@ def test_override_steps_hold_and_explicit_apply(page):
         if 'get_active_override_configs' in url:
             response = route.fetch()
             config = response.json()
+            expected_controls.clear()
+            expected_controls.update(entry['setting'] for entry in config['game']['overrides'])
             config['game']['configured'] = saved['game']
             config['system']['configured'] = saved['system']
             system_values = {entry['setting']: entry for entry in config['system']['overrides']}
@@ -86,15 +89,16 @@ def test_override_steps_hold_and_explicit_apply(page):
     page.set_viewport_size({'width': 1280, 'height': 800})
     expect(visible_apply.locator('.active-game-settings-action-label')).to_be_visible()
     row_count = visible_rows.count()
-    assert row_count in (5, 7), row_count
+    assert row_count == len(expected_controls)
+    assert 5 <= row_count <= 8
     volume = visible_rows.filter(has=page.get_by_text('Volume', exact=True))
     expect(volume.locator('.compact-control-value')).to_have_text('Default')
-    if row_count == 5:
-        expect(page.get_by_text('Integer scale (LCD only)')).to_have_count(0)
-        expect(page.get_by_text('Video filter (LCD only)')).to_have_count(0)
-    else:
-        expect(visible_rows.get_by_text('Integer scale (LCD only)')).to_be_visible()
-        expect(visible_rows.get_by_text('Video filter (LCD only)')).to_be_visible()
+    for setting, label in {
+        'IntegerScale': 'Integer scale (LCD only)',
+        'DisplayFilter': 'Display filter',
+        'AnalogFilter': 'Analog filter',
+    }.items():
+        expect(visible_rows.get_by_text(label, exact=True)).to_have_count(int(setting in expected_controls))
     monitor_x = visible_rows.filter(has=page.get_by_text('Horizontal position', exact=True))
     page.get_by_role('button', name='System', exact=True).click()
     expect(page.get_by_role('button', name='System', exact=True)).to_have_class(re.compile(r'\bis-active\b'))

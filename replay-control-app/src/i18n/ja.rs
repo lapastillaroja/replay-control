@@ -394,7 +394,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::WifiSsid => "ネットワーク名（SSID）",
         Key::WifiPassword => "パスワード",
         Key::WifiCountry => "国コード",
-        Key::WifiMode => "セキュリティモード",
         Key::WifiHidden => "非表示ネットワーク",
 
         // NFS settings
@@ -456,6 +455,18 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsTitle => "映像・音声設定",
         Key::GameSettingsHint => "このゲームと画面用。",
         Key::GameSettingsGameScope => "ゲーム",
+        Key::GameSettingsFolderScope => "フォルダー",
+        Key::FolderSettingsHint => "このフォルダー内のゲームと現在の画面に適用します。",
+        Key::FolderSettingsSaved => "フォルダー設定を保存しました",
+        Key::RemoveFolderSettings => "フォルダー設定を削除",
+        Key::RemoveFolderSettingsConfirm => {
+            "エミュレーターのオプションを含む、このフォルダーと画面の設定を削除し、ゲームを再起動しますか？"
+        }
+        Key::FolderSettingsRemoved => "フォルダー設定を削除しました。ゲームを再起動しています。",
+        Key::FolderSettingsAlreadyRemoved => "このフォルダーに保存された設定はありません",
+        Key::FolderSettingsRemovedRefresh => {
+            "フォルダー設定を削除しました。ゲームの再起動後にページを更新してください。"
+        }
         Key::GameSettingsSystemScope => "システム",
         Key::GameSettingsDefaultNotice => {
             "「デフォルト」はシステム設定ではなく、RePlayOSの全体設定を使います。"
@@ -479,11 +490,22 @@ pub fn translate(key: Key) -> &'static str {
         Key::GameSettingsScaleFull => "フル",
         Key::GameSettingsScaleFullOverscan => "フルオーバースキャン",
         Key::GameSettingsScaleVerticalOverscan => "垂直オーバースキャン",
-        Key::GameSettingsVideoFilter => "映像フィルター（LCDのみ）",
+        Key::GameSettingsDisplayFilter => "画面フィルター",
+        Key::GameSettingsAnalogFilter => "アナログフィルター",
+        Key::GameSettingsFilterMaximum => "最大",
+        Key::GameSettingsCrtTv => "ブラウン管テレビ",
+        Key::GameSettingsGridDark => "LCD グリッド（暗）",
+        Key::GameSettingsLcdRgb => "LCD RGB",
+        Key::GameSettingsLcdBgr => "LCD BGR",
+        Key::GameSettingsLcdDmg => "LCD DMG",
+        Key::GameSettingsGridLight => "LCD グリッド（明）",
+        Key::GameSettingsRgb => "RGB",
+        Key::GameSettingsSVideo => "S映像",
+        Key::GameSettingsComposite => "コンポジット",
+        Key::GameSettingsDitherBlending => "ディザ合成",
         Key::GameSettingsFilterLight => "弱",
         Key::GameSettingsFilterMedium => "中",
         Key::GameSettingsFilterStrong => "強",
-        Key::GameSettingsFilterBlack => "黒",
         Key::GameSettingsGamma => "ガンマ",
         Key::GameSettingsMonitorX => "水平位置",
         Key::GameSettingsMonitorY => "垂直位置",

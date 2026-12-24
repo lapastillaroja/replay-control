@@ -225,7 +225,7 @@ mod tests {
 
     use super::*;
 
-    const VERSION_BODY: &str = r#"{"version":"RePlayOS v1.8.0"}"#;
+    const VERSION_BODY: &str = r#"{"version":"RePlayOS v2.2.19"}"#;
 
     fn api_with(
         base_url: String,
@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(
             status,
             ReplayApiStatus::Active {
-                version: "RePlayOS v1.8.0".to_string()
+                version: "RePlayOS v2.2.19".to_string()
             }
         );
         assert!(api.status().is_active());
@@ -255,38 +255,37 @@ mod tests {
 
     #[tokio::test]
     async fn probe_below_min_version_is_unsupported() {
-        // 1.7.4 has the typed API but predates the supported 1.8.0 contract.
         let (api, _rx) = api_with(
-            mock_replay_api("200 OK", r#"{"version":"RePlayOS v1.7.4"}"#),
+            mock_replay_api("200 OK", r#"{"version":"RePlayOS v2.2.18"}"#),
             Some("123456"),
         );
         assert_eq!(
             api.probe().await,
             ReplayApiStatus::Unsupported {
-                version: Some("RePlayOS v1.7.4".to_string())
+                version: Some("RePlayOS v2.2.18".to_string())
             }
         );
     }
 
     #[tokio::test]
     async fn probe_at_min_version_is_active() {
-        // VERSION_BODY is exactly 1.8.0 — the floor — and reaches Active above
-        // in `probe_reaches_active`; this asserts a newer build also passes.
         let (api, _rx) = api_with(
-            mock_replay_api("200 OK", r#"{"version":"RePlayOS v1.8.0"}"#),
+            mock_replay_api("200 OK", r#"{"version":"RePlayOS v2.2.19"}"#),
             Some("123456"),
         );
         assert!(api.probe().await.is_active());
     }
 
     #[tokio::test]
-    async fn probe_unparseable_version_fails_open_to_active() {
-        // A version string we can't parse must not lock the user out.
+    async fn probe_requires_a_known_supported_version() {
         let (api, _rx) = api_with(
             mock_replay_api("200 OK", r#"{"version":"RePlayOS"}"#),
             Some("123456"),
         );
-        assert!(api.probe().await.is_active());
+        assert!(matches!(
+            api.probe().await,
+            ReplayApiStatus::Unsupported { .. }
+        ));
     }
 
     #[tokio::test]
@@ -367,7 +366,7 @@ mod tests {
     async fn report_error_maps_into_the_state_machine() {
         let (api, _rx) = api_with(refused_replay_api(), Some("123456"));
         api.set_status(ReplayApiStatus::Active {
-            version: "RePlayOS v1.7.4".into(),
+            version: "RePlayOS v2.2.18".into(),
         });
 
         // Call-specific failures don't change connection state.

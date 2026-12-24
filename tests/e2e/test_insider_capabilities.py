@@ -28,11 +28,11 @@ def open_authenticated(page, path):
 
 @pytest.mark.parametrize("system", ["nintendo_gc", "sony_ps2"])
 @pytest.mark.parametrize("version,enabled,features,locked", [
-    ("2.0.47", True, ["gamecube", "playstation2", "vulkan"], False),
-    ("2.0.47", False, ["gamecube", "playstation2", "vulkan"], True),
-    ("2.0.47", False, ["vulkan"], True),
-    ("2.0.0", None, ["vulkan"], True),
-    ("2.0.47", "error", [], True),
+    ("2.2.19", True, ["gamecube", "playstation2", "vulkan"], False),
+    ("2.2.19", False, ["gamecube", "playstation2", "vulkan"], True),
+    ("2.2.19", False, ["vulkan"], True),
+    ("2.2.19", None, ["vulkan"], True),
+    ("2.2.19", "error", [], True),
     ("1.8.0", None, [], True),
     ("1.8.0", True, ["gamecube", "playstation2"], True),
     ("unknown", True, [], True),
@@ -44,7 +44,7 @@ def test_launch_access_without_changing_device(page, system, version, enabled, f
     payload["version"] = version
     reason = "Could not check RePlayOS capabilities" if enabled == "error" else "requires active RePlayOS Insider"
     if version == "1.8.0":
-        reason = "requires RePlayOS 2.0.0 or newer"
+        reason = "requires RePlayOS 2.2.19 or newer"
     elif version == "unknown":
         reason = "version is unknown"
     capability_requests = []
@@ -82,7 +82,7 @@ def test_launch_access_without_changing_device(page, system, version, enabled, f
 
 def test_vulkan_required_launch_is_disabled_with_guidance(page):
     payload = {
-        "version": "2.0.59",
+        "version": "2.2.19",
         "insider_enabled": True,
         "insider_features": ["gamecube", "playstation2", "vulkan"],
         "video_engine": "opengles",
@@ -120,7 +120,7 @@ def test_insider_activation_is_separate_from_saved_token(page):
     expect(page.locator("#replayos-insider-token")).to_have_value("")
 
 
-@pytest.mark.parametrize("version,available", [("1.8.0", False), ("2.0.0", True), ("unknown", False)])
+@pytest.mark.parametrize("version,available", [("1.8.0", False), ("2.2.19", True), ("unknown", False)])
 def test_link_play_version_gate(page, version, available):
     requests = []
     def intercept(route):
@@ -135,7 +135,7 @@ def test_link_play_version_gate(page, version, available):
     if available:
         expect(page.locator("#link-play-mode")).to_be_visible(timeout=30000)
     else:
-        reason = "requires RePlayOS 2.0.0" if version == "1.8.0" else "version is unknown"
+        reason = "requires RePlayOS 2.2.19" if version == "1.8.0" else "version is unknown"
         expect(page.locator(".link-play-unavailable")).to_contain_text(reason, timeout=30000)
         expect(page.locator("#link-play-mode")).to_have_count(0)
         assert not requests

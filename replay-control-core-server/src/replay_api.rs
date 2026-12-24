@@ -20,7 +20,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 
 use crate::http::shared_client;
-use replay_control_core::replay_settings::ActiveGameIdentity;
+use replay_control_core::replay_settings::{ActiveGameIdentity, OverrideScope};
 
 const TOKEN_HEADER: &str = "X-RePlay-Token";
 
@@ -192,24 +192,60 @@ impl ReplayApiClient {
     }
 
     /// RePlayOS 2 checks the full active game identity immediately before
-    /// writing. A mismatch returns `409 Target Changed` without applying any
-    /// option. Callers on older firmware must use `set_config` instead.
-    pub async fn set_game_config_for_target(
+    /// writing. A mismatch returns `409 Target Changed` without applying changes.
+    pub async fn set_override(
         &self,
+        scope: OverrideScope,
         identity: &ActiveGameIdentity,
         changes: &[(&str, &str)],
     ) -> Result<(), ApiError> {
-        self.set_config_for_target(ConfigKind::Game, changes, Some(identity))
+        self.set_config_for_target(scope.kind(), changes, Some(identity))
             .await
     }
 
-    pub async fn set_core_config_for_target(
+    /// Only delete the profile the user confirmed. RePlayOS checks these
+    /// guards on the frontend thread immediately before removing the file.
+    pub async fn delete_override(
         &self,
-        identity: &ActiveGameIdentity,
-        changes: &[(&str, &str)],
-    ) -> Result<(), ApiError> {
-        self.set_config_for_target(ConfigKind::Core, changes, Some(identity))
+        scope: OverrideScope,
+        target: &ActiveGameIdentity,
+    ) -> Result<bool, ApiError> {
+        let kind = scope.kind();
+        let query = Self::config_query(kind, Some(target));
+        match self
+            .get_json::<serde_json::Value>("delete_config", &query)
             .await
+        {
+            Ok(body)
+                if body["command"] == "delete_config"
+                    && body["type"] == kind.as_str()
+                    && body["deleted"] == true =>
+            {
+                Ok(true)
+            }
+            Ok(_) => Err(ApiError::Decode {
+                reason: "Unconfirmed profile deletion".into(),
+            }),
+            Err(ApiError::BadStatus {
+                status: 404,
+                message,
+            }) if message == "Configuration Not Found" => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn config_query(
+        kind: ConfigKind,
+        target: Option<&ActiveGameIdentity>,
+    ) -> Vec<(&'static str, String)> {
+        let mut query = vec![("type", kind.as_str().to_string())];
+        if let Some(target) = target {
+            query.push(("system", target.system.clone()));
+            if matches!(kind, ConfigKind::Game | ConfigKind::Folder) {
+                query.push(("game_file", target.game_file.clone()));
+            }
+        }
+        query
     }
 
     async fn set_config_for_target(
@@ -218,14 +254,7 @@ impl ReplayApiClient {
         changes: &[(&str, &str)],
         target: Option<&ActiveGameIdentity>,
     ) -> Result<(), ApiError> {
-        let mut query = Vec::with_capacity(1 + changes.len() * 2);
-        query.push(("type", kind.as_str().to_string()));
-        if let Some(target) = target {
-            query.push(("system", target.system.clone()));
-            if kind == ConfigKind::Game {
-                query.push(("game_file", target.game_file.clone()));
-            }
-        }
+        let mut query = Self::config_query(kind, target);
         for (option, value) in changes {
             query.push(("option", (*option).to_string()));
             query.push(("value", (*value).to_string()));
@@ -404,6 +433,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn deletion_requires_positive_confirmation_and_classifies_missing_profiles() {
+        let target = ActiveGameIdentity {
+            system: "nintendo_gc".into(),
+            game_file: "/media/nfs/roms/nintendo_gc/Disc 1.iso".into(),
+        };
+        let system = ReplayApiClient::config_query(ConfigKind::Core, Some(&target));
+        assert_eq!(
+            system,
+            vec![("type", "core".into()), ("system", target.system.clone())]
+        );
+        let game = ReplayApiClient::config_query(ConfigKind::Game, Some(&target));
+        let folder = ReplayApiClient::config_query(OverrideScope::Folder.kind(), Some(&target));
+        assert_eq!(folder[0].1, "folder");
+        assert_eq!(folder[1..], game[1..]);
+        let base = serve(
+            "200 OK",
+            r#"{"command":"delete_config","type":"folder","deleted":true}"#,
+        );
+        assert!(
+            client_for(base)
+                .delete_override(OverrideScope::Folder, &target)
+                .await
+                .unwrap()
+        );
+        assert_eq!(game[2], ("game_file", target.game_file.clone()));
+        for (status, body, expected) in [
+            (
+                "200 OK",
+                r#"{"command":"delete_config","type":"game","deleted":true}"#,
+                Some(true),
+            ),
+            (
+                "200 OK",
+                r#"{"command":"delete_config","type":"core","deleted":true}"#,
+                None,
+            ),
+            (
+                "200 OK",
+                r#"{"command":"delete_config","type":"game","deleted":false}"#,
+                None,
+            ),
+            (
+                "404 Not Found",
+                r#"{"error":"Configuration Not Found"}"#,
+                Some(false),
+            ),
+            ("404 Not Found", r#"{"error":"Not Found"}"#, None),
+            ("409 Conflict", r#"{"error":"Target Changed"}"#, None),
+        ] {
+            let client = client_for(serve(status, body));
+            assert_eq!(
+                client
+                    .delete_override(OverrideScope::Game, &target)
+                    .await
+                    .ok(),
+                expected
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn game_config_target_is_encoded_and_target_change_is_reported() {
         use std::io::{Read, Write};
         use std::net::TcpListener;
@@ -432,7 +522,11 @@ mod tests {
             game_file: "/media/nfs/roms/arcade_fbneo/Game One.zip".into(),
         };
         let error = client_for(format!("http://{address}/api/v1"))
-            .set_game_config_for_target(&identity, &[("replay_video_filter", "3")])
+            .set_override(
+                OverrideScope::Game,
+                &identity,
+                &[("replay_video_filter", "3")],
+            )
             .await
             .unwrap_err();
         assert!(matches!(

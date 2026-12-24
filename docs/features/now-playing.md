@@ -33,7 +33,7 @@ All controls act on whatever RePlayOS currently has loaded, so they work the sam
 
 Replay Control uses the official RePlayOS Net Control API to read the current status. When RePlayOS reports a loaded game, Replay Control matches that game to the local library and sends the result to connected browsers.
 
-Newer RePlayOS builds can report the system halt state. Replay Control treats halt as distinct from pause and shows halt first when both are present. Older RePlayOS 1.7.3 status responses do not include halt state, so the app keeps the previous paused/menu mapping on those builds.
+When the system is halted and the game is paused, Replay Control shows the halt state first.
 
 The browser receives the current state as part of the first page load, so the player bar can appear immediately after refresh. Live updates then keep the page current without browser polling.
 
