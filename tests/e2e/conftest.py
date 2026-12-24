@@ -188,6 +188,7 @@ def set_mock_downloads(fail: bool):
 def goto_settings(page):
     """Navigate to /settings and wait for the update controls to be hydrated."""
     page.goto(f"{PI_URL}/settings", wait_until="load", timeout=30000)
+    wait_hydrated(page)
     page.locator(SEL_HYDRATED_UPDATE_CONTROLS).wait_for(timeout=15000)
     page.locator(SEL_CHANNEL_SELECT).wait_for(timeout=10000)
 
@@ -209,11 +210,11 @@ def wait_for_banner(page, timeout=30000):
 
 
 def wait_for_banner_text(page, text: str, timeout=30000):
-    """Wait for the update banner to be visible and contain specific text."""
+    """Wait for the offered version, which can also appear in release notes."""
     from playwright.sync_api import expect
 
     banner = wait_for_banner(page, timeout=timeout)
-    expect(banner).to_contain_text(text, timeout=timeout)
+    expect(banner.locator(".update-banner-title")).to_contain_text(text, timeout=timeout)
     return banner
 
 

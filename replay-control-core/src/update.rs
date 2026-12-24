@@ -120,6 +120,10 @@ pub enum UpdateChannel {
 }
 
 impl UpdateChannel {
+    pub fn accepts(self, version: &Version, prerelease: bool) -> bool {
+        self == Self::Beta || (!prerelease && version.pre.is_empty())
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Stable => "stable",

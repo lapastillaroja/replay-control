@@ -18,6 +18,7 @@ pub use replay_control_core::update::{
 };
 
 use crate::http::shared_client;
+use crate::settings::SettingsStore;
 
 /// Classification of a release asset by filename.
 /// Order of checks matters: `replay-control-app` and `replay-catalog` are
@@ -78,11 +79,23 @@ fn nuke_paths(dir: &Path, script: &Path) {
 }
 
 /// Read `available.json` from the update temp directory.
-pub fn read_available_update() -> Option<AvailableUpdate> {
-    read_available_in(Path::new(UPDATE_DIR)).filter(|update| {
-        maintenance_update(env!("CARGO_PKG_VERSION"), &update.version).is_some()
-            && update.tag.strip_prefix('v').unwrap_or(&update.tag) == update.version
-    })
+pub fn read_available_update(store: &SettingsStore) -> Option<AvailableUpdate> {
+    let update = read_available_in(Path::new(UPDATE_DIR))?;
+    let settings = store.load();
+    let channel = UpdateChannel::from_str_value(settings.update_channel());
+    cached_update(update, channel, settings.skipped_version())
+}
+
+fn cached_update(
+    update: AvailableUpdate,
+    channel: UpdateChannel,
+    skipped: Option<&str>,
+) -> Option<AvailableUpdate> {
+    let version = maintenance_update(env!("CARGO_PKG_VERSION"), &update.version)?;
+    (channel.accepts(&version, update.prerelease)
+        && skipped != Some(update.version.as_str())
+        && update.tag.strip_prefix('v').unwrap_or(&update.tag) == update.version)
+        .then_some(update)
 }
 
 fn read_available_in(dir: &Path) -> Option<AvailableUpdate> {
@@ -368,14 +381,13 @@ pub async fn check_github_update(
         if version <= current {
             continue;
         }
-        let stable = !release.prerelease && version.pre.is_empty();
         if version.major > current.major {
-            if stable {
+            if UpdateChannel::Stable.accepts(&version, release.prerelease) {
                 newer_major = newer_major.max(Some(version));
             }
             continue;
         }
-        if (stable || *channel == UpdateChannel::Beta)
+        if channel.accepts(&version, release.prerelease)
             && best
                 .as_ref()
                 .is_none_or(|(previous, _)| version > *previous)
@@ -600,6 +612,22 @@ DEF456 *replay-catalog.tar.gz
             binary_size: 10_000_000,
             site_size: 4_000_000,
             catalog_size: 8_000_000,
+        }
+    }
+
+    #[test]
+    fn cached_offer_respects_channel_and_skip_after_restart() {
+        let current = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+        let next = format!("{}.{}.0", current.major, current.minor + 1);
+        let stable = sample_update(&next);
+        assert!(cached_update(stable.clone(), UpdateChannel::Stable, None).is_some());
+        assert!(cached_update(stable.clone(), UpdateChannel::Beta, Some(&next)).is_none());
+
+        let mut flagged = stable;
+        flagged.prerelease = true;
+        for beta in [flagged, sample_update(&format!("{next}-beta.1"))] {
+            assert!(cached_update(beta.clone(), UpdateChannel::Stable, None).is_none());
+            assert!(cached_update(beta, UpdateChannel::Beta, None).is_some());
         }
     }
 

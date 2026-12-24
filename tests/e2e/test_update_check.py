@@ -104,8 +104,7 @@ class TestChannelSwitch:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
         page.locator(SEL_CHANNEL_SELECT).last.select_option("beta")
 
@@ -127,8 +126,7 @@ class TestCheckButton:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        banner = wait_for_banner_text(page, MOCK_STABLE_VERSION)
         # Betas are hidden behind a toggle on the stable channel, not absent
         # from the DOM — the toggle's own label ("Show beta releases") always
         # contains the word "beta", so assert the beta *version* is what's
@@ -149,15 +147,17 @@ class TestVersionDisplay:
 
 class TestStableUpdate:
 
-    def test_stable_banner_shows_version(self, clean_pi, page):
-        set_channel("stable")
+    def test_restart_on_stable_discards_cached_beta(self, clean_pi, page):
         goto_settings(page)
         click_check(page)
+        wait_for_banner_text(page, MOCK_BETA_VERSION)
 
-        banner = wait_for_banner(page)
-        text = banner.text_content()
-        assert MOCK_STABLE_VERSION in text
-        assert MOCK_BETA_VERSION not in text
+        set_channel("stable")
+        goto_settings(page)
+        title = page.locator(f"{SEL_BANNER} .update-banner-title")
+        expect(title.filter(has_text=MOCK_BETA_VERSION)).to_have_count(0)
+        click_check(page)
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
 
 class TestChannelDropdown:
