@@ -330,6 +330,10 @@ fn populate_normalized_titles(
             } else {
                 entry.normalized_title = title_utils::normalize_title_for_metadata(stem);
             }
+        } else if matches!(system, "scummvm" | "native_games") {
+            entry.normalized_title = title_utils::normalize_title_for_metadata(
+                entry.display_name.as_deref().unwrap_or(stem),
+            );
         } else {
             entry.normalized_title = title_utils::normalize_title_for_metadata(stem);
         }

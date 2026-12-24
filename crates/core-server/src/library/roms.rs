@@ -162,6 +162,10 @@ pub fn scan_fingerprint(roms: &[RomEntry]) -> String {
                 rom.game.rom_filename.as_str(),
                 rom.size_bytes,
                 rom.mtime_nanos,
+                match rom.game.system.as_str() {
+                    "native_games" | "scummvm" => rom.game.display_name.as_deref(),
+                    _ => None,
+                },
             )
         })
         .collect();
@@ -169,7 +173,10 @@ pub fn scan_fingerprint(roms: &[RomEntry]) -> String {
 
     let mut hasher = crc32fast::Hasher::new();
     hasher.update(b"replay-control-scan-v1\0");
-    for (path, filename, size, mtime) in rows {
+    for (path, filename, size, mtime, name) in rows {
+        if let Some(name) = name {
+            hash_str(&mut hasher, name);
+        }
         hash_str(&mut hasher, path);
         hash_str(&mut hasher, filename);
         hasher.update(&size.to_le_bytes());
@@ -252,6 +259,13 @@ async fn walk_raw_roms_blocking(
         }
         let mut raw = Vec::new();
         collect_raw_roms(&system_dir_for_walk, &roms_root, system, &mut raw)?;
+        // On-device scans can run before Net Control connects. Check the
+        // installed core registry once per ScummVM scan, even on a Pi 3.
+        if system.folder_name == "scummvm"
+            && let Ok(cores) = std::fs::read_to_string("/opt/replay/cores/cores.cfg")
+        {
+            filter_scummvm_shortcuts(&mut raw, &cores);
+        }
         Ok(raw)
     };
 
@@ -327,6 +341,10 @@ pub fn rename_rom(
         .map_err(|e| Error::io(&storage.root, e))?;
     if !canonical.starts_with(&root_canonical) {
         return Err(Error::Other("Path traversal detected".to_string()));
+    }
+
+    if is_scummvm_archive(system, &full_path) {
+        return Err(Error::Other(ARCHIVE_RENAME_REASON.into()));
     }
 
     let new_path = full_path
@@ -456,18 +474,17 @@ pub fn list_rom_group(
     });
 
     let self_contained_dir =
-        self_contained_folder_dir(system, &full_path, &storage.system_roms_dir(system));
+        self_contained_folder(system, &full_path, &storage.system_roms_dir(system));
     let has_self_contained_dir = self_contained_dir.is_some();
 
-    if let Some(dir) = self_contained_dir {
+    if let Some((dir, dir_size)) = self_contained_dir {
         // Self-contained folder-game (e.g. a standalone ScummVM .svm, no M3U
-        // wrapper — see `self_contained_folder_dir`): every data file the
+        // wrapper — see `self_contained_folder`): every data file the
         // game needs lives in this same folder as the marker file, unlike
         // the M3U/CHD-companion cases below where the marker sits *beside* a
         // same-named data directory. Replace the lone-file entry with the
         // whole folder so size and delete both reflect the real game, not
         // just the marker.
-        let dir_size = dir_total_size(&dir);
         group[0] = GroupedFile {
             path: dir,
             size_bytes: dir_size,
@@ -491,14 +508,13 @@ pub fn list_rom_group(
                 // Try resolving the referenced file to find its parent dir.
                 let resolved = resolve_m3u_reference(&normalized, parent_dir, &storage.roms_dir());
                 if let Some(ref_path) = resolved
-                    && let Some(game_dir) = ref_path.parent()
-                    && game_dir.is_dir()
+                    && let Some((game_dir, dir_size)) =
+                        self_contained_folder(system, &ref_path, &storage.system_roms_dir(system))
                     && game_dir != parent_dir
+                    && !group.iter().any(|file| file.path == game_dir)
                 {
-                    // The game data directory is the parent of the .svm file.
-                    let dir_size = dir_total_size(game_dir);
                     group.push(GroupedFile {
-                        path: game_dir.to_path_buf(),
+                        path: game_dir,
                         size_bytes: dir_size,
                         kind: FileKind::DataDir,
                     });
@@ -717,6 +733,16 @@ pub fn detect_disc_set(
     })
 }
 
+const ARCHIVE_RENAME_REASON: &str =
+    "Renaming a ScummVM archive disconnects it from its saved game data.";
+
+fn is_scummvm_archive(system: &str, path: &Path) -> bool {
+    matches!(system, "native_games" | "scummvm")
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("zsvm"))
+}
+
 /// Determine whether a ROM file can be safely renamed.
 ///
 /// Returns `(allowed, reason)` where `reason` explains why rename is blocked.
@@ -730,6 +756,10 @@ pub fn check_rename_allowed(
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+
+    if is_scummvm_archive(system, &full_path) {
+        return (false, Some(ARCHIVE_RENAME_REASON.into()));
+    }
 
     // CUE+BIN: renaming would break internal FILE directives.
     if ext == "cue" {
@@ -1001,7 +1031,7 @@ fn is_self_contained_folder_system(system: &str) -> bool {
     system == "scummvm"
 }
 
-/// Directory holding a self-contained folder-game's data, if `path` is a
+/// Directory and size of a self-contained folder-game, if `path` is a
 /// marker file for one — see [`is_self_contained_folder_system`]. The whole
 /// folder (marker included) is the unit for size and delete, since the
 /// marker already sits inside it — contrast [`arcade_chd_companion_dir`] and
@@ -1014,18 +1044,58 @@ fn is_self_contained_folder_system(system: &str) -> bool {
 /// The single authoritative definition of the convention, mirroring
 /// [`arcade_chd_companion_dir`] — scan and delete both call this so they
 /// can't drift apart.
-fn self_contained_folder_dir(system: &str, path: &Path, system_dir: &Path) -> Option<PathBuf> {
+fn self_contained_folder(system: &str, path: &Path, system_dir: &Path) -> Option<(PathBuf, u64)> {
     if !is_self_contained_folder_system(system) {
         return None;
     }
-    let ext_matches = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("svm") || ext.eq_ignore_ascii_case("scummvm"));
-    if !ext_matches {
+    let parent = path.parent()?;
+    if !is_scummvm_launcher(path) || parent == system_dir {
         return None;
     }
-    let parent = path.parent()?;
-    (parent.is_dir() && parent != system_dir).then(|| parent.to_path_buf())
+    let folder = parent.canonicalize().ok()?;
+    let root = system_dir.canonicalize().ok()?;
+    if folder == root || !folder.starts_with(root) || parent.is_symlink() {
+        return None;
+    }
+    scummvm_folder_size(path).map(|size| (parent.to_path_buf(), size))
+}
+
+fn is_scummvm_launcher(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svm") || ext.eq_ignore_ascii_case("scummvm"))
+}
+
+// Only a single launcher can claim a directory. Stop at the first
+// ambiguous entry rather than traversing a shared tree once per game.
+fn scummvm_folder_size(launcher: &Path) -> Option<u64> {
+    let mut pending = vec![launcher.parent()?.to_owned()];
+    let mut size = 0;
+    let mut found = false;
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).ok()? {
+            let entry = entry.ok()?;
+            let path = entry.path();
+            let metadata = entry.metadata().ok()?;
+            if metadata.is_dir() {
+                pending.push(path);
+            } else if !metadata.is_file() {
+                return None;
+            } else if path == launcher {
+                found = true;
+                size += metadata.len();
+            } else if is_scummvm_launcher(&path)
+                || is_scummvm_archive("scummvm", &path)
+                || path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("m3u"))
+            {
+                return None;
+            } else {
+                size += metadata.len();
+            }
+        }
+    }
+    found.then_some(size)
 }
 
 /// Compute the total size of all regular files under a directory. Best-effort:
@@ -1192,6 +1262,14 @@ struct RawRom {
     is_m3u: bool,
 }
 
+// Native Games and direct ScummVM launches shipped together. Keep
+// legacy wrappers on older installations and in standalone libraries.
+fn filter_scummvm_shortcuts(raw: &mut Vec<RawRom>, cores: &str) {
+    if cores.lines().any(|line| line.trim() == "[native_games]") {
+        raw.retain(|rom| !rom.is_m3u);
+    }
+}
+
 fn collect_raw_roms(
     dir: &Path,
     roms_root: &Path,
@@ -1257,9 +1335,9 @@ async fn materialize_rom_entry(system: &System, raw: Vec<RawRom>) -> Vec<RomEntr
         }
     } else {
         let filenames: Vec<&str> = raw.iter().map(|r| r.rom_filename.as_str()).collect();
-        let mut names = game_db::display_names_batch(system.folder_name, &filenames).await;
+        let names = game_db::display_names_batch(system.folder_name, &filenames).await;
         for r in raw {
-            let resolved = names.remove(&r.rom_filename);
+            let resolved = names.get(&r.rom_filename).cloned();
             let game =
                 GameRef::from_parts(system.folder_name, r.rom_filename, r.rom_path, resolved);
             out.push(RomEntry {
@@ -1385,31 +1463,27 @@ fn resolve_m3u_containers(raw: &mut Vec<RawRom>, roms_root: &Path, system: &Syst
 
         let kind = classify_m3u_container(system, &m3u_path);
         let mut child_indices = HashSet::new();
-        let mut child_dirs: Vec<PathBuf> = Vec::new();
+        let mut child_dirs = HashMap::new();
 
         for line in &lines {
             for child_idx in
                 matching_raw_indices_for_m3u_reference(line, m3u_parent, roms_root, &path_index)
             {
-                if child_idx == m3u_idx {
+                if child_idx == m3u_idx
+                    || (kind == M3uContainerKind::FolderLauncher
+                        && !is_scummvm_launcher(&raw_paths[child_idx]))
+                {
                     continue;
                 }
                 child_indices.insert(child_idx);
                 if kind == M3uContainerKind::FolderLauncher
-                    && let Some(parent) = raw_paths[child_idx].parent()
-                    && !child_dirs.iter().any(|dir| dir == parent)
+                    && let Some((parent, size)) = self_contained_folder(
+                        system.folder_name,
+                        &raw_paths[child_idx],
+                        &roms_root.join(system.folder_name),
+                    )
                 {
-                    child_dirs.push(parent.to_path_buf());
-                }
-            }
-        }
-
-        if kind == M3uContainerKind::FolderLauncher {
-            for child_dir in &child_dirs {
-                for (idx, path) in raw_paths.iter().enumerate() {
-                    if idx != m3u_idx && path.starts_with(child_dir) {
-                        child_indices.insert(idx);
-                    }
+                    child_dirs.insert(parent, size);
                 }
             }
         }
@@ -1420,7 +1494,7 @@ fn resolve_m3u_containers(raw: &mut Vec<RawRom>, roms_root: &Path, system: &Syst
         }
 
         let extra_size: u64 = if kind == M3uContainerKind::FolderLauncher {
-            child_dirs.iter().map(|dir| dir_total_size(dir)).sum()
+            child_dirs.values().sum()
         } else {
             child_indices.iter().map(|idx| raw[*idx].size_bytes).sum()
         };
@@ -1503,7 +1577,7 @@ fn resolve_arcade_chd_companions(raw: &mut [RawRom], roms_root: &Path, system: &
 }
 
 /// Fold a self-contained folder-game's real size into its own reported size
-/// at scan time — see [`self_contained_folder_dir`] for the convention and
+/// at scan time — see [`self_contained_folder`] for the convention and
 /// [`list_rom_group`]'s matching delete-side branch, which calls the same
 /// predicate so the two can't drift apart.
 fn resolve_self_contained_folders(raw: &mut [RawRom], roms_root: &Path, system: &System) {
@@ -1517,8 +1591,8 @@ fn resolve_self_contained_folders(raw: &mut [RawRom], roms_root: &Path, system: 
             continue; // handled by resolve_m3u_containers
         }
         let abs_path = raw_abs_path(rom, storage_root);
-        if let Some(dir) = self_contained_folder_dir(system.folder_name, &abs_path, &system_dir) {
-            rom.size_bytes = dir_total_size(&dir);
+        if let Some((_, size)) = self_contained_folder(system.folder_name, &abs_path, &system_dir) {
+            rom.size_bytes = size;
         }
     }
 }
@@ -1586,9 +1660,9 @@ fn is_rom_file(path: &Path, system: &System) -> bool {
     };
     let ext_lower = ext.to_string_lossy().to_lowercase();
 
-    // M3U files are always valid (multi-disc playlists)
+    // Native Games only accepts direct launches.
     if ext_lower == "m3u" {
-        return true;
+        return system.folder_name != "native_games";
     }
 
     if !system.extensions.iter().any(|e| *e == ext_lower) {
@@ -1721,6 +1795,113 @@ mod tests {
     use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[tokio::test]
+    async fn native_games_only_scans_directly_launchable_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let storage = StorageLocation::from_path(temp.path().to_path_buf(), StorageKind::Sd);
+        let dir = storage.system_roms_dir("native_games").join("Ports");
+        fs::create_dir_all(&dir).unwrap();
+        let formats = "scummvm svm zsvm win droid unx ios port apk yyp yyz gmd gmk gm6 gm81 exe anygm zgm zdkn zcoi";
+        for ext in formats.split_whitespace() {
+            fs::write(
+                dir.join(format!("test-{ext}.{}", ext.to_uppercase())),
+                "data",
+            )
+            .unwrap();
+        }
+        fs::write(dir.join("test.m3u"), "test-zgm.ZGM").unwrap();
+        fs::write(dir.join("test.zip"), "data").unwrap();
+        let games = list_roms(&storage, "native_games", RegionPreference::default(), None)
+            .await
+            .unwrap();
+        assert_eq!(games.len(), 20);
+        for ext in formats.split_whitespace() {
+            assert!(
+                games.iter().any(
+                    |rom| rom.game.rom_filename == format!("test-{ext}.{}", ext.to_uppercase())
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn scummvm_shared_directory_keeps_other_launchers_and_data() {
+        for sibling in ["Second.scummvm", "nested/Other.SVM", "Legacy.m3u"] {
+            let temp = tempfile::tempdir().unwrap();
+            let storage = StorageLocation::from_path(temp.path().to_owned(), StorageKind::Sd);
+            let dir = storage.system_roms_dir("scummvm").join("Shared");
+            fs::create_dir_all(dir.join("nested")).unwrap();
+            fs::write(dir.join("First.svm"), "first").unwrap();
+            fs::write(dir.join(sibling), "second").unwrap();
+            fs::write(dir.join("data.bin"), "shared").unwrap();
+            let path = "roms/scummvm/Shared/First.svm";
+            let group = list_rom_group(&storage, "scummvm", path).unwrap();
+            assert_eq!(group[0].kind, FileKind::Primary, "{sibling}");
+            delete_rom_group(&storage, "scummvm", path).unwrap();
+            assert!(dir.join(sibling).exists());
+            assert!(dir.join("data.bin").exists());
+        }
+    }
+
+    #[test]
+    fn scummvm_shared_directory_playlist_only_groups_its_target() {
+        let temp = tempfile::tempdir().unwrap();
+        let storage = StorageLocation::from_path(temp.path().to_owned(), StorageKind::Sd);
+        let root = storage.system_roms_dir("scummvm");
+        let dir = root.join("Shared");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(root.join("First.m3u"), "Shared/First.svm").unwrap();
+        fs::write(dir.join("First.svm"), "first").unwrap();
+        fs::write(dir.join("Second.scummvm"), "second").unwrap();
+        let system = systems::find_system("scummvm").unwrap();
+        let mut raw = Vec::new();
+        collect_raw_roms(&root, &storage.roms_dir(), system, &mut raw).unwrap();
+        resolve_m3u_containers(&mut raw, &storage.roms_dir(), system);
+        assert_eq!(raw.len(), 2);
+        assert!(raw.iter().any(|rom| rom.rom_filename == "Second.scummvm"));
+        delete_rom_group(&storage, "scummvm", "roms/scummvm/First.m3u").unwrap();
+        assert!(dir.join("Second.scummvm").is_file());
+    }
+
+    #[test]
+    fn scummvm_archive_is_preserved_beside_a_launcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let storage = StorageLocation::from_path(temp.path().to_path_buf(), StorageKind::Sd);
+        let dir = storage.system_roms_dir("scummvm").join("Games");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("other.svm"), "data").unwrap();
+        fs::write(dir.join("scumm_monkey.ZSVM"), "archive").unwrap();
+        fs::write(dir.join("old.m3u"), "other.svm").unwrap();
+        let mut raw = vec![];
+        collect_raw_roms(
+            &dir,
+            &storage.roms_dir(),
+            systems::find_system("scummvm").unwrap(),
+            &mut raw,
+        )
+        .unwrap();
+        filter_scummvm_shortcuts(&mut raw, "[scummvm]");
+        assert_eq!(raw.len(), 3);
+        filter_scummvm_shortcuts(&mut raw, "[scummvm]\n[native_games]");
+        assert_eq!(raw.len(), 2);
+        assert!(raw.iter().all(|rom| !rom.is_m3u));
+        let archive = "roms/scummvm/Games/scumm_monkey.ZSVM";
+        assert!(!check_rename_allowed(&storage, "scummvm", archive).0);
+        assert!(rename_rom(&storage, "scummvm", archive, "other.zsvm").is_err());
+        fs::write(
+            storage.system_roms_dir("scummvm").join("legacy.m3u"),
+            "Games/other.svm",
+        )
+        .unwrap();
+        delete_rom_group(&storage, "scummvm", "roms/scummvm/legacy.m3u").unwrap();
+        assert!(storage.root.join(archive).is_file());
+        fs::create_dir_all(dir.join("Archive")).unwrap();
+        let moved = dir.join("Archive/scumm_monkey.ZSVM");
+        fs::rename(storage.root.join(archive), &moved).unwrap();
+        delete_rom_group(&storage, "scummvm", "roms/scummvm/Games/other.svm").unwrap();
+        assert!(moved.is_file());
+    }
 
     #[tokio::test]
     async fn gamecube_and_ps2_scan_registered_formats() {

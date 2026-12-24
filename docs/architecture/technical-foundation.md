@@ -103,6 +103,8 @@ Pages use Leptos `Resource::new_blocking` for critical-path data (page structure
 
 ~34K console ROMs across 20+ systems (No-Intro + TheGamesDB + libretro-database) and broad arcade metadata (MAME 0.289 + MAME 2003+ + FBNeo + Flycast/Naomi/Atomiswave) are baked into a read-only `catalog.sqlite` shipped alongside the binary. The catalog pool serves SQL lookups from ROM filename stem or CRC32 hash to canonical game data (title, year, genre, developer, players) with no filesystem access beyond the `mmap`-ed catalog file.
 
+For local ScummVM title lookup, save the [RePlayOS game ID table](https://www.replayos.com/scummvm_db/) and run `python3 scripts/import-scummvm-names.py ids.html catalog.sqlite` after building the catalog. Restart RC and rescan. The optional table maps qualified IDs and unambiguous aliases only for ScummVM launchers and archives. Missing mappings retain filename-based titles. The source page and its data are excluded from release builds.
+
 For arcade ROMs the catalog stores **one row per (rom_name, source)** so each upstream's curation is preserved; the runtime merges fields per system using `arcade_source_priority`. See [Database Schema](database-schema.md#per-system-arcade-merge) for the merge semantics.
 
 Arcade entries are retained when they appear in the source metadata, including categories such as gambling, slot machine, computer, handheld, and electromechanical. This lets Replay Control identify ROMs that exist in user libraries even when they are outside the usual coin-op game set.

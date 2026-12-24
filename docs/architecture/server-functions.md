@@ -81,6 +81,8 @@ For a system RC maps to an `insider_features` ID, a listed ID requires `insider_
 
 The browser shares one capability snapshot across launch controls, refreshing on Net Control connection changes and every minute while connected. Request failures are not treated as legacy responses. The launch server function checks fresh capabilities before sending `load_game`, so a stale browser snapshot cannot bypass the gate. Link Play reads and writes enforce the same policy server-side. Expanded playtime metrics use optional fields: absent means unavailable, while an explicit zero remains zero. Their availability does not depend on a guessed version cutoff. Library reads, metadata enrichment, and Replay Control's own update channel do not use this gate.
 
+Native Games requires a Pi 4 or 5. RC gates Native Games and ScummVM archives at the documented 2.2.19 release. The two Insider ports require positive membership even when the device omits the feature list. Both the UI and server check the extension.
+
 The settings editor reads the current game and screen before and after loading the settings. RePlayOS includes the immediate folder for nested games and reports the active screen via `screen_type`. Saved sets take precedence in Game → Folder → System order. A saved set uses global values for its defaults. Forms share saved values and keep their edits separate.
 
 RC checks the model and active display before exposing or saving filter options. Analog filtering supports CRT on Pi 4 and 5. Display filtering on CRT requires a 31 kHz profile and at least 480 lines, a conservative estimate because the API omits horizontal frequency.

@@ -69,9 +69,10 @@ async fn read_replay_capabilities(api: &ReplayApi) -> Result<DeviceCapabilities,
 pub(crate) async fn ensure_game_launch_allowed(
     api: &ReplayApi,
     system: &str,
+    filename: &str,
     locale: Locale,
 ) -> Result<(), ServerFnError> {
-    let Some(feature) = ReplayFeature::for_system(system) else {
+    let Some(feature) = ReplayFeature::for_game(system, filename) else {
         return Ok(());
     };
     ensure_feature_available(api, feature, locale).await
@@ -1175,13 +1176,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn native_packages_use_a_per_game_launch_guard() {
+        let api = api_for(mock_replay_api(
+            "200 OK",
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2","replays","update_channel"],"config":{"video_engine":"opengles"}}"#,
+        ));
+        for path in ["Folder/Game.zgm", "monkey.svm", "Other/Game.exe"] {
+            ensure_game_launch_allowed(&api, "native_games", path, Locale::En)
+                .await
+                .unwrap();
+        }
+        for path in ["Folder/Game.zdkn", "Game.ZCOI"] {
+            assert!(
+                ensure_game_launch_allowed(&api, "native_games", path, Locale::En)
+                    .await
+                    .is_err()
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn insider_launch_guard_requires_active_access_for_vulkan_cores() {
         for system in ["nintendo_gc", "nintendo_wii", "arcade_triforce", "sony_ps2"] {
             let locked = api_for(mock_replay_api(
                 "200 OK",
                 r#"{"version":"2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["gamecube","playstation2","vulkan"],"config":{"video_engine":"vulkan"}}"#,
             ));
-            let error = ensure_game_launch_allowed(&locked, system, Locale::Es)
+            let error = ensure_game_launch_allowed(&locked, system, "test.iso", Locale::Es)
                 .await
                 .unwrap_err();
             assert!(
@@ -1193,16 +1214,17 @@ mod tests {
                 "200 OK",
                 r#"{"version":"2.2.19","model":"Raspberry Pi 5","insider_enabled":true,"insider_features":["gamecube","playstation2","vulkan"],"config":{"video_engine":"vulkan"}}"#,
             ));
-            ensure_game_launch_allowed(&allowed, system, Locale::En)
+            ensure_game_launch_allowed(&allowed, system, "test.iso", Locale::En)
                 .await
                 .unwrap();
             let public_without_insider = api_for(mock_replay_api(
                 "200 OK",
                 r#"{"version":"2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["vulkan"],"config":{"video_engine":"vulkan"}}"#,
             ));
-            let error = ensure_game_launch_allowed(&public_without_insider, system, Locale::En)
-                .await
-                .unwrap_err();
+            let error =
+                ensure_game_launch_allowed(&public_without_insider, system, "test.iso", Locale::En)
+                    .await
+                    .unwrap_err();
             assert!(
                 error
                     .to_string()
@@ -1212,7 +1234,7 @@ mod tests {
                 "200 OK",
                 r#"{"version":"2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":[],"config":{"video_engine":"vulkan"}}"#,
             ));
-            ensure_game_launch_allowed(&public_vulkan, system, Locale::En)
+            ensure_game_launch_allowed(&public_vulkan, system, "test.iso", Locale::En)
                 .await
                 .unwrap();
         }
@@ -1225,11 +1247,11 @@ mod tests {
             r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"],"config":{"video_engine":"vulkan"}}"#,
         ));
         for system in ["nintendo_gc", "nintendo_wii", "arcade_triforce"] {
-            ensure_game_launch_allowed(&api, system, Locale::En)
+            ensure_game_launch_allowed(&api, system, "test.iso", Locale::En)
                 .await
                 .unwrap();
         }
-        let error = ensure_game_launch_allowed(&api, "sony_ps2", Locale::En)
+        let error = ensure_game_launch_allowed(&api, "sony_ps2", "test.iso", Locale::En)
             .await
             .unwrap_err();
         assert!(
@@ -1245,7 +1267,7 @@ mod tests {
             "200 OK",
             r#"{"version":"2.2.19","model":"Raspberry Pi 5","insider_enabled":true,"insider_features":["gamecube","playstation2","vulkan"],"config":{"video_engine":"opengles"}}"#,
         ));
-        let error = ensure_game_launch_allowed(&api, "nintendo_wii", Locale::En)
+        let error = ensure_game_launch_allowed(&api, "nintendo_wii", "test.iso", Locale::En)
             .await
             .unwrap_err();
         assert!(
@@ -1294,18 +1316,18 @@ mod tests {
         ] {
             let api = api_for(mock_replay_api(status, body));
             assert!(
-                ensure_game_launch_allowed(&api, "nintendo_gc", Locale::En)
+                ensure_game_launch_allowed(&api, "nintendo_gc", "test.iso", Locale::En)
                     .await
                     .is_err()
             );
         }
         let offline = api_for(refused_replay_api());
         assert!(
-            ensure_game_launch_allowed(&offline, "sony_ps2", Locale::En)
+            ensure_game_launch_allowed(&offline, "sony_ps2", "test.iso", Locale::En)
                 .await
                 .is_err()
         );
-        ensure_game_launch_allowed(&offline, "sega_dc", Locale::En)
+        ensure_game_launch_allowed(&offline, "sega_dc", "test.iso", Locale::En)
             .await
             .unwrap();
     }

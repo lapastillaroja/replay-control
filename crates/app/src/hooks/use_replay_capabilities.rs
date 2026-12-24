@@ -103,12 +103,12 @@ pub fn use_replay_capabilities() -> ReplayCapabilities {
 }
 
 impl ReplayCapabilities {
-    pub fn launch_restricted_untracked(self, system: &str) -> bool {
+    pub fn launch_restricted_untracked(self, system: &str, filename: &str) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        return ReplayFeature::for_system(system).is_some();
+        return ReplayFeature::for_game(system, filename).is_some();
         #[cfg(target_arch = "wasm32")]
         {
-            let Some(feature) = ReplayFeature::for_system(system) else {
+            let Some(feature) = ReplayFeature::for_game(system, filename) else {
                 return false;
             };
             self.0.with_untracked(|state| match state {
@@ -119,12 +119,17 @@ impl ReplayCapabilities {
         }
     }
 
-    pub fn launch_restriction(self, system: &str, locale: Locale) -> Option<String> {
+    pub fn launch_restriction(
+        self,
+        system: &str,
+        filename: &str,
+        locale: Locale,
+    ) -> Option<String> {
         #[cfg(target_arch = "wasm32")]
         if matches!(&*self.0.read(), CapabilityState::NotConnected) {
             return None;
         }
-        self.feature_restriction(ReplayFeature::for_system(system)?, locale)
+        self.feature_restriction(ReplayFeature::for_game(system, filename)?, locale)
     }
 
     pub fn feature_restriction(self, feature: ReplayFeature, locale: Locale) -> Option<String> {

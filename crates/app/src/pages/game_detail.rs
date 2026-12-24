@@ -469,9 +469,19 @@ fn GameDetailContent(
     // Pre-fill rename with stem only (extension is displayed separately).
     let (file_stem, file_ext) = split_filename(&game.rom_filename);
     let rename_value = RwSignal::new(file_stem);
-    let file_ext_sv = StoredValue::new(file_ext);
     let rename_allowed = detail.rename_allowed;
-    let rename_reason = StoredValue::new(detail.rename_reason.clone());
+    let archive = matches!(system.as_str(), "scummvm" | "native_games")
+        && file_ext.eq_ignore_ascii_case("zsvm");
+    let file_ext_sv = StoredValue::new(file_ext);
+    let rename_reason = detail.rename_reason.map(|reason| {
+        move || {
+            if archive {
+                t(i18n.locale.get(), Key::ScummVmArchiveRename).to_string()
+            } else {
+                reason.clone()
+            }
+        }
+    });
 
     // Toggle favorite
     let remove_favorite = Callback::new(move |()| {
@@ -930,7 +940,7 @@ fn GameDetailContent(
                     system=system_sv
                 />
             </div>
-            {rename_reason.get_value().map(|reason| view! {
+            {rename_reason.map(|reason| view! {
                 <p class="game-action-note">{reason}</p>
             })}
         </section>
@@ -953,8 +963,13 @@ fn GameLaunchAction(
     let _ = return_to;
     let launch = ServerAction::<server_fns::LaunchGame>::new();
     let capabilities = use_replay_capabilities();
-    let restriction =
-        move || capabilities.launch_restriction(&system.get_value(), i18n.locale.get());
+    let restriction = move || {
+        capabilities.launch_restriction(
+            &system.get_value(),
+            &filename.get_value(),
+            i18n.locale.get(),
+        )
+    };
     let host_kind = Resource::new_blocking(|| (), |_| server_fns::get_host_kind());
     let initial_replay_api_status =
         Resource::new_blocking(|| (), |_| server_fns::get_replay_api_status());

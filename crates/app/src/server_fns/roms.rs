@@ -1140,7 +1140,7 @@ pub async fn launch_game(rom_path: String, return_to: String) -> Result<String, 
         .expect("prefs lock poisoned")
         .locale
         .unwrap_or_default();
-    ensure_game_launch_allowed(&api, system, locale).await?;
+    ensure_game_launch_allowed(&api, system, game_file, locale).await?;
 
     tracing::info!(rom = %rom_path, system, game_file, "launching game via RePlayOS API");
     if let Err(e) = api.client().load_game(system, game_file).await {

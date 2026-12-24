@@ -317,6 +317,7 @@ pub enum Key {
     WifiTitle,
     WifiSsid,
     WifiPassword,
+    ReplayNativeGamesUnavailable,
     WifiCountry,
     WifiHidden,
 
@@ -806,6 +807,7 @@ pub enum Key {
     UpdateNow,
     UpdateCheckButton,
     UpdateChecking,
+    ScummVmArchiveRename,
     UpdateChannelStable,
     UpdateChannelBeta,
     UpdateCurrentVersion,

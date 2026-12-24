@@ -391,6 +391,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::SkinSync => "Sincronizar con ReplayOS",
         Key::SkinSyncHint => "Al activarlo, el tema de la app sigue el ajuste de tema de ReplayOS.",
 
+        Key::ReplayNativeGamesUnavailable => "Native Games requiere una Raspberry Pi 4 o 5.",
         // WiFi configuration
         Key::WifiTitle => "Configuración Wi-Fi",
         Key::WifiSsid => "Nombre de red (SSID)",
@@ -961,6 +962,9 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::UpdateSkip => "Omitir esta versión",
         Key::UpdateNow => "Actualizar ahora",
+        Key::ScummVmArchiveRename => {
+            "Si cambias el nombre de un archivo de ScummVM, perderás el acceso a los cambios guardados en él."
+        }
         Key::UpdateCheckButton => "Buscar actualizaciones",
         Key::UpdateChecking => "Comprobando...",
         Key::UpdateChannelStable => "Estable",

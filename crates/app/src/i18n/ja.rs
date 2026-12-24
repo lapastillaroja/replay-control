@@ -387,6 +387,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::SkinCurrent => "現在",
         Key::SkinHint => "スキンを選択して適用します。",
         Key::SkinSync => "RePlayOSと同期",
+        Key::ReplayNativeGamesUnavailable => {
+            "Native Games には Raspberry Pi 4 または 5 が必要です。"
+        }
         Key::SkinSyncHint => "有効にすると、アプリのスキンがRePlayOSのスキン設定に従います。",
 
         // WiFi configuration
@@ -947,6 +950,9 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::UpdateSkip => "このバージョンをスキップ",
         Key::UpdateNow => "今すぐアップデート",
+        Key::ScummVmArchiveRename => {
+            "ScummVM のアーカイブ名を変更すると、保存した変更を読み込めなくなります。"
+        }
         Key::UpdateCheckButton => "アップデートを確認",
         Key::UpdateChecking => "確認中...",
         Key::UpdateChannelStable => "安定版",

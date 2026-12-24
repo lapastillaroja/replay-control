@@ -274,6 +274,9 @@ pub enum ReplayFeature {
     VirtualBoy,
     PlayStation2,
     LinkPlay,
+    NativeGames,
+    NativePort,
+    ScummVmArchive,
 }
 
 impl ReplayFeature {
@@ -284,8 +287,23 @@ impl ReplayFeature {
         )
     }
 
-    pub fn for_system(system: &str) -> Option<Self> {
+    pub fn for_game(system: &str, filename: &str) -> Option<Self> {
         match system {
+            "native_games" => {
+                let ext = filename.rsplit_once('.').map_or("", |(_, ext)| ext);
+                if ext.eq_ignore_ascii_case("zdkn") || ext.eq_ignore_ascii_case("zcoi") {
+                    Some(Self::NativePort)
+                } else {
+                    Some(Self::NativeGames)
+                }
+            }
+            "scummvm"
+                if filename
+                    .rsplit_once('.')
+                    .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("zsvm")) =>
+            {
+                Some(Self::ScummVmArchive)
+            }
             "nintendo_gc" => Some(Self::GameCube),
             "nintendo_wii" => Some(Self::Wii),
             "arcade_triforce" => Some(Self::Triforce),
@@ -309,6 +327,7 @@ pub enum FeatureRestriction {
     RequiresVersion(u32, u32, u32),
     UnknownVersion,
     InsiderRequired,
+    NativeGamesUnavailable,
     VulkanUnavailable,
     VulkanRequired,
 }
@@ -321,6 +340,8 @@ pub struct DeviceCapabilities {
     #[serde(flatten)]
     pub insider: InsiderCapabilities,
     #[serde(default)]
+    pub native_games_available: bool,
+    #[serde(default)]
     pub vulkan_available: bool,
     #[serde(default)]
     pub video_engine: Option<String>,
@@ -331,6 +352,8 @@ impl From<InfoResponse> for DeviceCapabilities {
         Self {
             version: info.version,
             insider: info.insider,
+            native_games_available: info.model.starts_with("Raspberry Pi 4")
+                || info.model.starts_with("Raspberry Pi 5"),
             vulkan_available: info.model.starts_with("Raspberry Pi 5"),
             video_engine: None,
         }
@@ -348,6 +371,18 @@ impl DeviceCapabilities {
                 MIN_SUPPORTED.1,
                 MIN_SUPPORTED.2,
             ));
+        }
+        if matches!(
+            feature,
+            ReplayFeature::NativeGames | ReplayFeature::NativePort
+        ) && !self.native_games_available
+        {
+            return Some(FeatureRestriction::NativeGamesUnavailable);
+        }
+        // The two 2.2 ports require membership even on builds that omit
+        // them from the documented insider_features list.
+        if feature == ReplayFeature::NativePort && self.insider.insider_enabled != Some(true) {
+            return Some(FeatureRestriction::InsiderRequired);
         }
         if feature
             .insider_key()
@@ -887,6 +922,7 @@ mod tests {
                 insider_enabled: Some(true),
                 insider_features: vec!["vulkan".into()],
             },
+            native_games_available: true,
             vulkan_available: true,
             video_engine: Some("vulkan".into()),
         };
@@ -938,6 +974,7 @@ mod tests {
                 insider_enabled: Some(true),
                 insider_features: vec!["gamecube".into(), "vulkan".into()],
             },
+            native_games_available: true,
             vulkan_available: true,
             video_engine: Some("vulkan".into()),
         };
@@ -973,6 +1010,7 @@ mod tests {
                 insider_enabled: Some(false),
                 insider_features: vec![],
             },
+            native_games_available: true,
             vulkan_available: true,
             video_engine: Some("opengles".into()),
         };
@@ -1304,5 +1342,44 @@ mod tests {
             classify(&s),
             Classification::Loaded { game_name, .. } if game_name == "Game.md"
         ));
+    }
+    #[test]
+    fn native_games_restrict_only_insider_packages_on_supported_boards() {
+        let mut caps = DeviceCapabilities::from(serde_json::from_str::<InfoResponse>(
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 4 Model B","insider_enabled":false,"insider_features":["native_ports"]}"#
+        ).unwrap());
+        let feature = |file| ReplayFeature::for_game("native_games", file).unwrap();
+        for file in ["game.zgm", "game.exe", "game.svm", "game.zsvm"] {
+            assert_eq!(caps.restriction(feature(file)), None);
+        }
+        for file in ["A/game.ZDKN", "game.zcoi"] {
+            assert_eq!(
+                caps.restriction(feature(file)),
+                Some(FeatureRestriction::InsiderRequired)
+            );
+        }
+        caps.insider.insider_enabled = Some(true);
+        assert_eq!(caps.restriction(feature("game.zdkn")), None);
+        caps.insider = InsiderCapabilities::default();
+        assert_eq!(
+            caps.restriction(feature("game.zdkn")),
+            Some(FeatureRestriction::InsiderRequired)
+        );
+        assert_eq!(caps.restriction(feature("game.zgm")), None);
+        caps.insider.insider_enabled = Some(true);
+        assert_eq!(caps.restriction(feature("game.zcoi")), None);
+        caps.native_games_available = false;
+        assert_eq!(
+            caps.restriction(feature("game.zgm")),
+            Some(FeatureRestriction::NativeGamesUnavailable)
+        );
+        let archive = ReplayFeature::for_game("scummvm", "game.ZSVM").unwrap();
+        assert_eq!(caps.restriction(archive), None);
+        caps.version = "v2.1.0".into();
+        assert!(matches!(
+            caps.restriction(archive),
+            Some(FeatureRestriction::RequiresVersion(..))
+        ));
+        assert_eq!(ReplayFeature::for_game("scummvm", "game.svm"), None);
     }
 }

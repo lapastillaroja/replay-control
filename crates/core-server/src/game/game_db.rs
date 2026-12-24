@@ -1,3 +1,5 @@
+use crate::catalog_pool::with_catalog;
+use crate::sqlite::table_exists;
 use replay_control_core::title_utils::{filename_stem, normalize_title_for_metadata};
 use rusqlite::OptionalExtension;
 use std::collections::HashMap;
@@ -406,8 +408,50 @@ fn catalog_description_key(filename_stem: &str) -> String {
     normalize_title_for_metadata(filename_stem)
 }
 
+fn scummvm_id(system: &str, filename: &str) -> Option<String> {
+    if !matches!(system, "scummvm" | "native_games") {
+        return None;
+    }
+    let (stem, extension) = filename.rsplit('/').next()?.rsplit_once('.')?;
+    ["svm", "scummvm", "zsvm"]
+        .iter()
+        .any(|ext| extension.eq_ignore_ascii_case(ext))
+        .then(|| stem.to_lowercase())
+}
+
+pub(crate) async fn scummvm_names(system: &str, files: &[&str]) -> HashMap<String, String> {
+    if !matches!(system, "scummvm" | "native_games") {
+        return HashMap::new();
+    }
+    let ids: Vec<_> = files
+        .iter()
+        .filter_map(|name| Some((name.to_string(), scummvm_id(system, name)?)))
+        .collect();
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    with_catalog(move |conn| {
+        let mut names = HashMap::new();
+        if !table_exists(conn, "scummvm_name") {
+            return Ok(names);
+        }
+        let mut stmt = conn.prepare_cached("SELECT title FROM scummvm_name WHERE id = ?1")?;
+        for (filename, id) in ids {
+            if let Some(title) = stmt.query_row([id], |row| row.get(0)).optional()? {
+                names.insert(filename, title);
+            }
+        }
+        Ok(names)
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Get the display name for a ROM file on a given system.
 pub async fn game_display_name(system: &str, filename: &str) -> Option<String> {
+    if let Some(name) = scummvm_names(system, &[filename]).await.remove(filename) {
+        return Some(name);
+    }
     let stem = filename_stem(filename);
 
     if let Some(entry) = lookup_game(system, stem).await {
@@ -474,6 +518,7 @@ pub async fn display_names_batch(system: &str, filenames: &[&str]) -> HashMap<St
             }
         }
 
+        out.extend(scummvm_names(system, filenames).await);
         out
     }
 }
@@ -688,6 +733,19 @@ pub async fn console_release_dates() -> Vec<(String, String, String, String, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scummvm_ids_are_specific_to_the_launcher_and_system() {
+        for system in ["scummvm", "native_games"] {
+            for extension in ["SVM", "ScummVM", "zsvm"] {
+                assert_eq!(
+                    scummvm_id(system, &format!("Sub/Sky_SKY.{extension}")).as_deref(),
+                    Some("sky_sky")
+                );
+            }
+        }
+        assert_eq!(scummvm_id("native_games", "sky_sky.zgm"), None);
+        assert_eq!(scummvm_id("ibm_pc", "sky_sky.svm"), None);
+    }
     use super::*;
     use crate::catalog_pool::{init_test_catalog, using_stub_data};
 

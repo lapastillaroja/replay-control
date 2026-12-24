@@ -35,7 +35,11 @@ pub fn use_launch_control(
     let launch_failed = RwSignal::new(false);
     let capabilities = use_replay_capabilities();
     let restriction = Signal::derive(move || {
-        capabilities.launch_restriction(&system.get_value(), i18n.locale.get())
+        capabilities.launch_restriction(
+            &system.get_value(),
+            &rom_filename.get_value(),
+            i18n.locale.get(),
+        )
     });
 
     let launch_game = Callback::new(move |()| {
@@ -51,7 +55,8 @@ pub fn use_launch_control(
 
     let on_launch = Callback::new(move |_: ()| {
         if launching.get_untracked()
-            || capabilities.launch_restricted_untracked(&system.get_value())
+            || capabilities
+                .launch_restricted_untracked(&system.get_value(), &rom_filename.get_value())
         {
             return;
         }

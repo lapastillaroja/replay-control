@@ -19,6 +19,16 @@ The library home shows every known system as a card with its display name, manuf
 
 Tap a system to open its game list.
 
+## Native Games
+
+On Raspberry Pi 4 and 5, RePlayOS 2.2.19 adds a **Native Games** collection for GameMaker, ScummVM and native ports. Replay Control lists these games together. GameMaker and ScummVM are public. The Duke Nukem II and Castle of Illusion ports require Insider access.
+
+- GameMaker requires `AnyGM.ini` from the current RePlayOS BIOS pack. Use `.zgm` for supported GameMaker ZIP archives.
+- ScummVM games can also stay in the separate **ScummVM** collection on all supported Pi models. Use a `.svm` or `.scummvm` launcher beside the game data, or a `.zsvm` archive. RePlayOS 2.2.19 loads these directly and no longer uses ScummVM playlists. Keep archive names stable so RePlayOS can find changes saved alongside each game.
+- Duke Nukem II (`.zdkn`) and Castle of Illusion (`.zcoi`) currently require Insider access.
+
+See the [RePlayOS Native Games setup guide](https://www.replayos.com/native_games/) for package formats and installation instructions.
+
 ## System Game List
 
 {{< screenshot "system-megadrive-mobile.png" "System game list" >}}

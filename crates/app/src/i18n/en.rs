@@ -387,6 +387,7 @@ pub fn translate(key: Key) -> &'static str {
 
         // WiFi configuration
         Key::WifiTitle => "Wi-Fi Configuration",
+        Key::ReplayNativeGamesUnavailable => "Native Games requires a Raspberry Pi 4 or 5.",
         Key::WifiSsid => "Network Name (SSID)",
         Key::WifiPassword => "Password",
         Key::WifiCountry => "Country Code",
@@ -945,6 +946,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::UpdateNow => "Update Now",
         Key::UpdateCheckButton => "Check for Updates",
         Key::UpdateChecking => "Checking...",
+        Key::ScummVmArchiveRename => {
+            "Renaming a ScummVM archive disconnects it from its saved game data."
+        }
         Key::UpdateChannelStable => "Stable",
         Key::UpdateChannelBeta => "Beta",
         Key::UpdateCurrentVersion => "Current version: v{0} ({1})",

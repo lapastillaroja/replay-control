@@ -346,6 +346,7 @@ pub async fn organize_favorites(
 /// Prefetched catalog data indexed by `(system, stem)`.
 #[derive(Default)]
 pub(crate) struct CatalogLookup {
+    scummvm: HashMap<String, String>,
     arcade: HashMap<(String, String), ArcadeGameInfo>,
     game: HashMap<(String, String), CanonicalGame>,
 }
@@ -362,6 +363,9 @@ impl CatalogLookup {
 
         let mut batch = CatalogLookup::default();
         for (system, rom_filenames) in &by_system {
+            batch
+                .scummvm
+                .extend(game_db::scummvm_names(system, rom_filenames).await);
             let is_arcade = systems::is_arcade_system(system);
             if is_arcade {
                 let stems: Vec<&str> = rom_filenames
@@ -766,7 +770,11 @@ pub(crate) fn build_game_ref(
 ) -> GameRef {
     let is_arcade = systems::is_arcade_system(system);
 
-    let resolved_name: Option<String> = if is_arcade {
+    let resolved_name: Option<String> = if matches!(system, "native_games" | "scummvm")
+        && batch.scummvm.contains_key(&rom_filename)
+    {
+        batch.scummvm.get(&rom_filename).cloned()
+    } else if is_arcade {
         let stem = replay_control_core::title_utils::filename_stem(&rom_filename);
         batch
             .arcade
