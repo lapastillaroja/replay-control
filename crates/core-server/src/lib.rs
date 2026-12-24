@@ -10,6 +10,7 @@ pub mod catalog_pool;
 pub mod data_dir;
 pub mod db_pool;
 pub mod external_metadata;
+pub mod insiders;
 pub mod launch;
 pub mod replay_api;
 pub mod replay_service;
