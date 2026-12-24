@@ -14,7 +14,7 @@ use crate::hooks::{confirm_replace_running_game, use_replay_capabilities};
 use crate::i18n::{Key, t, tf, use_i18n};
 #[cfg(feature = "hydrate")]
 use crate::server_fns::PlaytimeAvailability;
-use crate::server_fns::{self, RecommendedGame, RomDetail, VariantChip};
+use crate::server_fns::{self, RecommendedGame, RelatedGamesData, RomDetail, VariantChip};
 use crate::types::NowPlayingState;
 #[cfg(feature = "hydrate")]
 use crate::util::format_elapsed_short;
@@ -66,6 +66,11 @@ pub fn GameDetailPage() -> impl IntoView {
         |(sys, fname)| server_fns::get_rom_detail(sys, fname),
     );
     let focus_manuals = move || location.hash.read().trim_start_matches('#') == MANUALS_FRAGMENT;
+    // Randomized shelves must use the same snapshot on the server and during hydration.
+    let related = Resource::new_blocking(
+        move || (system(), filename()),
+        |(sys, fname)| server_fns::get_related_games(sys, fname),
+    );
 
     view! {
         <div class="page game-detail">
@@ -76,6 +81,7 @@ pub fn GameDetailPage() -> impl IntoView {
                         <GameDetailContent
                             detail=data
                             system=system()
+                            related
                             focus_manuals=Signal::derive(focus_manuals)
                         />
                     })
@@ -124,6 +130,7 @@ fn GameDetailSkeleton() -> impl IntoView {
 fn GameDetailContent(
     detail: RomDetail,
     system: String,
+    related: Resource<Result<RelatedGamesData, ServerFnError>>,
     focus_manuals: Signal<bool>,
 ) -> impl IntoView {
     let i18n = use_i18n();
@@ -916,11 +923,7 @@ fn GameDetailContent(
             focus_on_mount=focus_manuals
         />
 
-        // Related Games (lazy-loaded)
-        <RelatedGamesSection
-            system=system_sv
-            rom_filename=filename_sv
-        />
+        <RelatedGamesSection related />
 
         // Actions
         <section class="section">
@@ -1299,17 +1302,11 @@ fn GameDeleteAction(
 }
 
 /// Related games section: regional variants and "More Like This" (genre-based).
-/// Loads lazily via its own Resource so it never blocks the main page render.
 #[component]
 fn RelatedGamesSection(
-    system: StoredValue<String>,
-    rom_filename: StoredValue<String>,
+    related: Resource<Result<RelatedGamesData, ServerFnError>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
-    let related = Resource::new(
-        move || (system.get_value(), rom_filename.get_value()),
-        |(sys, fname)| server_fns::get_related_games(sys, fname),
-    );
 
     view! {
         <Transition fallback=|| ()>
