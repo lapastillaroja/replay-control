@@ -6,9 +6,11 @@ use leptos_router::hooks::use_query_map;
 
 use crate::components::filter_chips::FilterState;
 use crate::components::game_list_item::GameListItem;
+use crate::components::genre_dropdown::GenreDropdown;
+use crate::components::saved_searches::{SaveSearch, SearchParams};
 use crate::components::search_controls::{RandomGameButton, SearchControls};
 use crate::hooks::use_debounced;
-use crate::i18n::{Key, t, use_i18n};
+use crate::i18n::{Key, Locale, t, use_i18n};
 use crate::server_fns::{
     self, BoardMatch, BoardSearchResult, DeveloperMatch, DeveloperSearchResult,
     GlobalSearchResults, RomListEntry, SystemSearchGroup,
@@ -30,12 +32,11 @@ pub fn SearchPage() -> impl IntoView {
     let qm = query_map.read_untracked();
     let initial_query = qm.get("q").unwrap_or_default();
     let filters = FilterState::from_query_map(&qm);
+    let editing = qm.get("edit").as_deref() == Some("true");
     drop(qm);
 
     // Signals for user input.
     let search_input = RwSignal::new(initial_query);
-
-    let debounced_genre = RwSignal::new(filters.genre_untracked());
 
     // Recent searches (client-side, loaded from localStorage).
     // Start empty on both SSR and hydrate so the DOM matches during hydration.
@@ -59,115 +60,36 @@ pub fn SearchPage() -> impl IntoView {
     // Debounce the search input (400ms).
     let debounced_query = use_debounced(search_input, 400);
 
-    // Sync debounced query to URL + save to recent searches.
+    let current = Memo::new(move |_| SearchParams::read(search_input.get(), filters));
+    let submitted = Memo::new(move |_| SearchParams::read(debounced_query.get(), filters));
     #[cfg(feature = "hydrate")]
     {
-        // Both effects below skip their first run. On mount, the Leptos Router's
-        // pushState hasn't fired yet (it's deferred via an async channel). If we
-        // call replaceState before pushState, we overwrite the *previous* page's
-        // history entry with /search, making the browser back button appear broken.
-        let filters_initialized = StoredValue::new(false);
-
-        // When the debounced query changes, sync to URL and save recent search.
-        // Skip the first run: URL already reflects initial values and the
-        // Router's pushState hasn't completed yet (same reason as filters below).
-        let query_initialized = StoredValue::new(false);
-        Effect::new(move || {
-            let val = debounced_query.get();
-            if !query_initialized.get_value() {
-                query_initialized.set_value(true);
-                return;
-            }
-            update_url_params(&UrlParams {
-                query: &val,
-                hide_hacks: filters.hide_hacks.get_untracked(),
-                hide_translations: filters.hide_translations.get_untracked(),
-                hide_betas: filters.hide_betas.get_untracked(),
-                hide_clones: filters.hide_clones.get_untracked(),
-                multiplayer: filters.multiplayer_only.get_untracked(),
-                coop: filters.coop_only.get_untracked(),
-                has_achievements: filters.has_achievements.get_untracked(),
-                genre: &filters.genre.get_untracked(),
-                min_rating: filters.min_rating.get_untracked(),
-                min_year: filters.min_year.get_untracked(),
-                max_year: filters.max_year.get_untracked(),
-            });
-            if !val.trim().is_empty() {
-                save_recent_search(&val);
-                recent_searches.set(load_recent_searches());
-            }
-        });
-
-        // Immediate update for filter changes (no debounce needed).
-        Effect::new(move || {
-            let hh = filters.hide_hacks.get();
-            let ht = filters.hide_translations.get();
-            let hb = filters.hide_betas.get();
-            let hc = filters.hide_clones.get();
-            let mp = filters.multiplayer_only.get();
-            let co = filters.coop_only.get();
-            let ha = filters.has_achievements.get();
-            let g = filters.genre.get();
-            let mr = filters.min_rating.get();
-            let miny = filters.min_year.get();
-            let maxy = filters.max_year.get();
-            debounced_genre.set(g.clone());
-            // Skip the first run: URL already reflects initial values and the
-            // Router's pushState hasn't completed yet.
-            if !filters_initialized.get_value() {
-                filters_initialized.set_value(true);
-                return;
-            }
-            update_url_params(&UrlParams {
-                query: &debounced_query.get_untracked(),
-                hide_hacks: hh,
-                hide_translations: ht,
-                hide_betas: hb,
-                hide_clones: hc,
-                multiplayer: mp,
-                coop: co,
-                has_achievements: ha,
-                genre: &g,
-                min_rating: mr,
-                min_year: miny,
-                max_year: maxy,
-            });
-        });
+        // The router finishes pushState after mount. Replacing it on the first
+        // run would overwrite the previous history entry.
+        Effect::watch(
+            move || submitted.get(),
+            move |params, _, _| {
+                let url = params.href();
+                let _ = window().history().and_then(|history| {
+                    history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
+                });
+            },
+            false,
+        );
+        Effect::watch(
+            move || debounced_query.get(),
+            move |val, _, _| {
+                if !val.trim().is_empty() {
+                    save_recent_search(val);
+                    recent_searches.set(load_recent_searches());
+                }
+            },
+            false,
+        );
     }
 
-    // Search results resource.
-    // Tracked as a struct, not a tuple: Rust tuples only implement `PartialEq`
-    // up to 12 elements, and `Resource` needs it to detect input changes.
-    #[derive(Clone, PartialEq)]
-    struct SearchParams {
-        query: String,
-        hide_hacks: bool,
-        hide_translations: bool,
-        hide_betas: bool,
-        hide_clones: bool,
-        multiplayer_only: bool,
-        coop_only: bool,
-        has_achievements: bool,
-        genre: String,
-        min_rating: Option<f32>,
-        min_year: Option<u16>,
-        max_year: Option<u16>,
-    }
     let results = Resource::new(
-        move || SearchParams {
-            query: debounced_query.get(),
-            hide_hacks: filters.hide_hacks.get(),
-            hide_translations: filters.hide_translations.get(),
-            hide_betas: filters.hide_betas.get(),
-            hide_clones: filters.hide_clones.get(),
-            multiplayer_only: filters.multiplayer_only.get(),
-            coop_only: filters.coop_only.get(),
-            has_achievements: filters.has_achievements.get(),
-            genre: debounced_genre.get(),
-            min_rating: filters.min_rating.get(),
-            min_year: filters.min_year.get(),
-            max_year: filters.max_year.get(),
-        },
+        move || submitted.get(),
         |p| {
             server_fns::global_search(
                 p.query,
@@ -201,34 +123,10 @@ pub fn SearchPage() -> impl IntoView {
         |q| server_fns::search_by_board(q, 20),
     );
 
-    // Derived: show the "empty state" panel (recent searches + random game).
-    // Show whenever the search field is empty — don't gate on focus state because
-    // autofocus fires before hydration so the on:focus handler never triggers,
-    // and any stray blur event hides the panel with no way to recover.
-    let show_empty_panel = move || {
-        let q = search_input.get();
-        q.trim().is_empty()
-    };
-
-    // Handler: click a recent search chip.
+    let show_empty_panel = move || !current.read().searchable();
     let on_recent_click = move |query: String| {
         search_input.set(query.clone());
-        debounced_query.set(query.clone());
-        #[cfg(feature = "hydrate")]
-        update_url_params(&UrlParams {
-            query: &query,
-            hide_hacks: filters.hide_hacks.get_untracked(),
-            hide_translations: filters.hide_translations.get_untracked(),
-            hide_betas: filters.hide_betas.get_untracked(),
-            hide_clones: filters.hide_clones.get_untracked(),
-            multiplayer: filters.multiplayer_only.get_untracked(),
-            coop: filters.coop_only.get_untracked(),
-            has_achievements: filters.has_achievements.get_untracked(),
-            genre: &filters.genre.get_untracked(),
-            min_rating: filters.min_rating.get_untracked(),
-            min_year: filters.min_year.get_untracked(),
-            max_year: filters.max_year.get_untracked(),
-        });
+        debounced_query.set(query);
     };
 
     // Handler: remove a single recent search.
@@ -269,7 +167,7 @@ pub fn SearchPage() -> impl IntoView {
                 Ok::<_, server_fn::ServerFnError>(if genre_list.is_empty() {
                     None
                 } else {
-                    Some(view! { <crate::components::genre_dropdown::GenreDropdown genre=filters.genre genre_list /> })
+                    Some(view! { <GenreDropdown genre=filters.genre genre_list /> })
                 })
             })}
         </Suspense>
@@ -278,14 +176,18 @@ pub fn SearchPage() -> impl IntoView {
 
     view! {
         <div class="page search-page">
-            <SearchControls
-                query=search_input
-                filters
-                placeholder=Signal::derive(move || t(i18n.locale.get(), Key::SearchPlaceholder))
-                show_clones=Signal::derive(|| true)
-                autofocus=true
-                genre_dropdown=genre_dropdown
-            />
+            <div class="global-search-controls">
+                <SearchControls
+                    query=search_input
+                    filters
+                    placeholder=Signal::derive(move || t(i18n.locale.get(), Key::SearchPlaceholder))
+                    show_clones=Signal::derive(|| true)
+                    autofocus=true
+                    genre_dropdown=genre_dropdown
+                />
+
+                <SaveSearch current editing query=search_input filters />
+            </div>
 
             // Empty state panel: recent searches + random game.
             <Show when=show_empty_panel>
@@ -329,20 +231,9 @@ pub fn SearchPage() -> impl IntoView {
                 {move || Suspend::new(async move {
                     let locale = i18n.locale.get();
                     let data = results.await?;
-                    let q = debounced_query.get_untracked();
-                    let hh = filters.hide_hacks.get_untracked();
-                    let ht = filters.hide_translations.get_untracked();
-                    let hb = filters.hide_betas.get_untracked();
-                    let hc = filters.hide_clones.get_untracked();
-                    let mp = filters.multiplayer_only.get_untracked();
-                    let co = filters.coop_only.get_untracked();
-                    let ha = filters.has_achievements.get_untracked();
-                    let mr = filters.min_rating.get_untracked();
-                    let g = debounced_genre.get_untracked();
-                    let miny = filters.min_year.get_untracked();
-                    let maxy = filters.max_year.get_untracked();
+                    let params = submitted.get_untracked();
                     Ok::<_, server_fn::ServerFnError>(view! {
-                        <SearchResults data locale query=q hide_hacks=hh hide_translations=ht hide_betas=hb hide_clones=hc multiplayer_only=mp coop_only=co has_achievements=ha min_rating=mr genre=g min_year=miny max_year=maxy />
+                        <SearchResults data locale params />
                     })
                 })}
             </Suspense>
@@ -405,22 +296,7 @@ fn RecentSearches(
 
 /// Display search results grouped by system.
 #[component]
-fn SearchResults(
-    data: GlobalSearchResults,
-    locale: crate::i18n::Locale,
-    query: String,
-    hide_hacks: bool,
-    hide_translations: bool,
-    hide_betas: bool,
-    hide_clones: bool,
-    multiplayer_only: bool,
-    coop_only: bool,
-    has_achievements: bool,
-    min_rating: Option<f32>,
-    genre: String,
-    min_year: Option<u16>,
-    max_year: Option<u16>,
-) -> impl IntoView {
+fn SearchResults(data: GlobalSearchResults, locale: Locale, params: SearchParams) -> impl IntoView {
     let has_results = !data.groups.is_empty();
 
     if !has_results {
@@ -437,62 +313,18 @@ fn SearchResults(
         data.total_systems,
         t(locale, Key::SearchSystems)
     );
-    let summary = if query.is_empty() && !genre.is_empty() {
+    let summary = if params.query.is_empty() && !params.genre.is_empty() {
         format!(
             "{} {} — {}",
             t(locale, Key::SearchBrowsingGenre),
-            genre,
+            params.genre,
             count_summary
         )
     } else {
         count_summary
     };
 
-    // Build query string for "See all" links.
-    let filter_qs = StoredValue::new({
-        let mut params = Vec::new();
-        if !query.is_empty() {
-            params.push(format!("q={}", urlencoding::encode(&query)));
-        }
-        if hide_hacks {
-            params.push("hide_hacks=true".to_string());
-        }
-        if hide_translations {
-            params.push("hide_translations=true".to_string());
-        }
-        if hide_betas {
-            params.push("hide_betas=true".to_string());
-        }
-        if hide_clones {
-            params.push("hide_clones=true".to_string());
-        }
-        if multiplayer_only {
-            params.push("multiplayer=true".to_string());
-        }
-        if coop_only {
-            params.push("coop=true".to_string());
-        }
-        if has_achievements {
-            params.push("has_achievements=true".to_string());
-        }
-        if !genre.is_empty() {
-            params.push(format!("genre={}", urlencoding::encode(&genre)));
-        }
-        if let Some(mr) = min_rating {
-            params.push(format!("min_rating={mr}"));
-        }
-        if let Some(y) = min_year {
-            params.push(format!("min_year={y}"));
-        }
-        if let Some(y) = max_year {
-            params.push(format!("max_year={y}"));
-        }
-        if params.is_empty() {
-            String::new()
-        } else {
-            format!("?{}", params.join("&"))
-        }
-    });
+    let filter_qs = StoredValue::new(params.query_string());
 
     view! {
         <p class="search-summary">{summary}</p>
@@ -512,11 +344,7 @@ fn SearchResults(
 
 /// A single system's search result group.
 #[component]
-fn SystemGroup(
-    group: SystemSearchGroup,
-    locale: crate::i18n::Locale,
-    filter_qs: String,
-) -> impl IntoView {
+fn SystemGroup(group: SystemSearchGroup, locale: Locale, filter_qs: String) -> impl IntoView {
     let header_text = format!("{} ({})", group.system_display, group.total_matches);
     let see_all_href = format!("/games/{}{}", group.system, filter_qs);
 
@@ -562,11 +390,7 @@ fn SearchResultItem(result: RomListEntry) -> impl IntoView {
 
 /// "Games by [Developer]" compact list block.
 #[component]
-fn DeveloperBlock(
-    data: DeveloperSearchResult,
-    locale: crate::i18n::Locale,
-    query: String,
-) -> impl IntoView {
+fn DeveloperBlock(data: DeveloperSearchResult, locale: Locale, query: String) -> impl IntoView {
     let title = format!(
         "{} {} ({})",
         t(locale, Key::SearchGamesBy),
@@ -607,7 +431,7 @@ fn DeveloperBlock(
 fn OtherDevelopersList(
     developers: Vec<DeveloperMatch>,
     query: String,
-    locale: crate::i18n::Locale,
+    locale: Locale,
 ) -> impl IntoView {
     let heading = format!("{} \"{}\"", t(locale, Key::SearchOtherDevelopers), query,);
 
@@ -635,11 +459,7 @@ fn OtherDevelopersList(
 /// additional boards (e.g. "cps" → CPS-1/2/3), `OtherBoardsList` shows them
 /// below as a `developer-match-list`.
 #[component]
-fn BoardBlock(
-    data: BoardSearchResult,
-    locale: crate::i18n::Locale,
-    query: String,
-) -> impl IntoView {
+fn BoardBlock(data: BoardSearchResult, locale: Locale, query: String) -> impl IntoView {
     let title = format!(
         "{} {} ({})",
         t(locale, Key::SearchGamesOn),
@@ -676,11 +496,7 @@ fn BoardBlock(
 /// Additional board matches surfaced as a `developer-match-list` (same
 /// styling as `OtherDevelopersList`).
 #[component]
-fn OtherBoardsList(
-    boards: Vec<BoardMatch>,
-    query: String,
-    locale: crate::i18n::Locale,
-) -> impl IntoView {
+fn OtherBoardsList(boards: Vec<BoardMatch>, query: String, locale: Locale) -> impl IntoView {
     let heading = format!("{} \"{}\"", t(locale, Key::SearchOtherBoards), query);
 
     view! {
@@ -697,76 +513,6 @@ fn OtherBoardsList(
                 }
             }).collect::<Vec<_>>()}
         </section>
-    }
-}
-
-/// Grouped URL parameters for browser-side search page state synchronization.
-#[cfg(feature = "hydrate")]
-struct UrlParams<'a> {
-    query: &'a str,
-    hide_hacks: bool,
-    hide_translations: bool,
-    hide_betas: bool,
-    hide_clones: bool,
-    genre: &'a str,
-    multiplayer: bool,
-    coop: bool,
-    has_achievements: bool,
-    min_rating: Option<f32>,
-    min_year: Option<u16>,
-    max_year: Option<u16>,
-}
-
-/// Update URL query params without navigating (replace mode).
-#[cfg(feature = "hydrate")]
-fn update_url_params(p: &UrlParams<'_>) {
-    if let Some(window) = web_sys::window() {
-        let mut params = Vec::new();
-        if !p.query.is_empty() {
-            params.push(format!("q={}", urlencoding::encode(p.query)));
-        }
-        if p.hide_hacks {
-            params.push("hide_hacks=true".to_string());
-        }
-        if p.hide_translations {
-            params.push("hide_translations=true".to_string());
-        }
-        if p.hide_betas {
-            params.push("hide_betas=true".to_string());
-        }
-        if p.hide_clones {
-            params.push("hide_clones=true".to_string());
-        }
-        if p.multiplayer {
-            params.push("multiplayer=true".to_string());
-        }
-        if p.coop {
-            params.push("coop=true".to_string());
-        }
-        if p.has_achievements {
-            params.push("has_achievements=true".to_string());
-        }
-        if !p.genre.is_empty() {
-            params.push(format!("genre={}", urlencoding::encode(p.genre)));
-        }
-        if let Some(mr) = p.min_rating {
-            params.push(format!("min_rating={mr}"));
-        }
-        if let Some(y) = p.min_year {
-            params.push(format!("min_year={y}"));
-        }
-        if let Some(y) = p.max_year {
-            params.push(format!("max_year={y}"));
-        }
-        let qs = if params.is_empty() {
-            String::new()
-        } else {
-            format!("?{}", params.join("&"))
-        };
-        let url = format!("/search{qs}");
-        let _ = window
-            .history()
-            .and_then(|h| h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url)));
     }
 }
 

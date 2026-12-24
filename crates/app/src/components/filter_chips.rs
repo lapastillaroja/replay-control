@@ -114,6 +114,7 @@ fn FilterChip(signal: RwSignal<bool>, label_key: Key) -> impl IntoView {
                     "filter-chip"
                 }
             }
+            aria-pressed=move || signal.get().to_string()
             on:click=move |_| signal.update(|v| *v = !*v)
         >
             {move || t(i18n.locale.get(), label_key)}

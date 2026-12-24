@@ -8,7 +8,9 @@
 
 use super::*;
 #[cfg(feature = "ssr")]
-use replay_control_core_server::library_db::LibraryDb;
+use replay_control_core::title_utils::filename_stem;
+#[cfg(feature = "ssr")]
+use replay_control_core_server::library_db::{LibraryDb, SearchFilter};
 
 /// Developer search result: a matched developer with their games.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,7 +106,7 @@ pub(crate) async fn catalog_genre(system: &str, rom_filename: &str) -> String {
 
     let is_arcade = systems::is_arcade_system(system);
 
-    let stem = replay_control_core::title_utils::filename_stem(rom_filename);
+    let stem = filename_stem(rom_filename);
     if is_arcade {
         arcade_db::lookup_arcade_game(system, stem)
             .await
@@ -163,6 +165,7 @@ pub async fn global_search(
         && genre.is_empty()
         && !multiplayer_only
         && !coop_only
+        && !has_achievements
         && min_rating.is_none()
         && min_year.is_none()
         && max_year.is_none()
@@ -179,7 +182,7 @@ pub async fn global_search(
     let candidates = state
         .library_reader
         .read(move |conn| {
-            let filter = replay_control_core_server::library_db::SearchFilter {
+            let filter = SearchFilter {
                 hide_hacks,
                 hide_translations,
                 hide_betas,
@@ -479,7 +482,6 @@ async fn facet_games_page(
     filters: FacetFilters,
 ) -> Option<FacetPage> {
     use replay_control_core::systems::system_display_name;
-    use replay_control_core_server::library_db::SearchFilter;
 
     let limit = limit.clamp(1, 200);
     let system_filter: Option<String> = (!system.is_empty()).then_some(system);

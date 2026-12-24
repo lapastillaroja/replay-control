@@ -1,0 +1,54 @@
+.modern .global-search-controls {
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: var(--control-border);
+    padding: var(--panel-space);
+    margin-bottom: var(--panel-space);
+}
+.modern .global-search-controls .search-page-input {
+    font-size: clamp(1rem, 1.4vw, 1.35rem);
+    background: var(--bg);
+    border: var(--control-border);
+}
+.modern .global-search-controls .search-filters { gap: .5rem; margin: 0; }
+.modern .global-search-controls :is(.filter-chip,.filter-genre-select) {
+    min-height: 38px;
+    border-radius: 12px;
+    padding-inline: .85rem;
+}
+.modern .global-search-controls .filter-genre-select { padding-right: 1.6rem; }
+.modern .global-search-controls .filter-chip[aria-pressed=true] {
+    background: var(--accent);
+    color: var(--text-on-accent);
+}
+.search-tools, .saved-row {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    flex-wrap: wrap;
+    padding-block: .8rem;
+    border-top: var(--control-border);
+}
+.search-tools { margin-top: 1rem; }
+.search-tools .search-name { flex: 1 1 14rem; min-width: 0; max-width: 32rem; }
+.search-tools .form-hint { flex-basis: 100%; margin: 0; }
+.search-tools button, .saved-row :is(button,a:not(:first-child)) {
+    border: var(--control-border);
+    background: var(--control-bg);
+    color: var(--text);
+    border-radius: 10px;
+    padding: .6rem .9rem;
+    font-size: .9rem;
+    cursor: pointer;
+}
+.search-tools .save-search { background: var(--accent); color: var(--text-on-accent); }
+.search-tools button:disabled { opacity: .5; cursor: default; }
+.search-tools .search-reset { margin-right: auto; }
+.saved-search-settings { padding-block: .75rem; }
+.saved-row a:first-child { margin-right: auto; color: var(--text); }
+.saved-row .delete-search { color: var(--error); }
+.saved-row, .saved-searches .discover-link { overflow-wrap: anywhere; white-space: normal; max-width: 100%; }
+@media (max-width: 560px) {
+    .search-tools .search-name { order: -1; flex-basis: 100%; }
+    .saved-row a:first-child { flex-basis: 100%; }
+}

@@ -22,6 +22,7 @@ pub mod replay_api_status_banner;
 pub mod resources_section;
 pub mod rom_list;
 pub mod rom_watcher_banner;
+pub mod saved_searches;
 pub mod search_controls;
 pub mod setup_checklist;
 pub mod stat_card;

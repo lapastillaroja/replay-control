@@ -11,6 +11,7 @@ use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::game_section_row::GameSectionRow;
 use crate::components::game_shelf::GameShelf;
 use crate::components::hero_card::{FeaturedControls, FeaturedGame, GameScrollCard};
+use crate::components::saved_searches::SavedLinks;
 use crate::components::setup_checklist::SetupChecklist;
 use crate::components::stat_card::StatCard;
 use crate::components::system_card::SystemCard;
@@ -127,6 +128,7 @@ pub fn HomePage() -> impl IntoView {
                     </Suspense>
                 </section>
 
+                <SavedLinks />
                 <div id="home-discover" class="home-discover">
                     <Suspense fallback=move || view! { <RecommendationsSkeleton /> }>
                         {move || Suspend::new(async move {

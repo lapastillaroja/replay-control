@@ -154,6 +154,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
 pub fn App() -> impl IntoView {
     provide_i18n();
     ui::provide_interface();
+    components::saved_searches::provide_saved_searches();
     provide_confirm_dialog();
 
     let update_state = RwSignal::new(UpdateState::default());
