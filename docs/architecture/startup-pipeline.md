@@ -151,9 +151,11 @@ On a **standalone host**, the RePlayOS config watcher is inactive. The selected 
 
 **Method**: `spawn_rom_watcher()`
 
-Only starts for local storage kinds (SD, USB, NVMe) -- skipped for NFS because inotify doesn't detect changes from other NFS clients.
+ROM and library directories are registered independently for local storage. A failed registration retries every 10 seconds. NFS directories are skipped because inotify cannot reliably detect changes from other clients.
 
-Uses `notify::recommended_watcher` in recursive mode on the `roms/` directory. Events are debounced (3-second window) to batch rapid filesystem changes (bulk copy). On change:
+RePlayOS owns migration from `roms/_favorites` and `roms/_recent` to `library/favorites` and `library/recent` on the selected data drive. Once `library/` exists, Replay Control waits for missing directories there. Changing data location refreshes the lists and connected browsers without reopening the ROM databases.
+
+Uses `notify::recommended_watcher` in recursive mode on local roots. Events are debounced (3-second window) to batch rapid filesystem changes (bulk copy). On change:
 
 - Extracts the affected system folder name from the event path.
 - Invalidates in-memory/user caches without pre-clearing durable rows.
