@@ -54,6 +54,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::StatsFavorites => "Favorites",
         Key::CountGames => "{0} games",
         Key::CountGamesPartial => "{0} / {1} games",
+        Key::FavoritesSummary => "Favourites {0} · Systems {1}",
         Key::CountFavorites => "{0} favorites",
         Key::CountFavoritesPartial => "{0} / {1} favorites",
 

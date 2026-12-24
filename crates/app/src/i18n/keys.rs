@@ -50,6 +50,7 @@ pub enum Key {
     StatsFavorites,
     CountGames,
     CountGamesPartial,
+    FavoritesSummary,
     CountFavorites,
     CountFavoritesPartial,
 

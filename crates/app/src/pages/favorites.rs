@@ -111,9 +111,27 @@ fn FavoritesContent(
         let favs = favorites.read();
         let mut systems = std::collections::HashSet::new();
         for f in favs.iter() {
-            systems.insert(f.fav.game.system.clone());
+            systems.insert(&f.fav.game.system);
         }
         systems.len()
+    };
+
+    let list_summary = move || {
+        let locale = i18n.locale.get();
+        let total = total_count().to_string();
+        if !filter_text.read().is_empty() {
+            let matches = filtered_favorites().len().to_string();
+            return tf(locale, Key::CountFavoritesPartial, &[&matches, &total]);
+        }
+        if modern {
+            tf(
+                locale,
+                Key::FavoritesSummary,
+                &[&total, &system_count().to_string()],
+            )
+        } else {
+            tf(locale, Key::CountFavorites, &[&total])
+        }
     };
 
     // Sort by date_added descending to find the most recently added favorites.
@@ -270,18 +288,20 @@ fn FavoritesContent(
             </div>
             <div class="favorites-browser">
                 <OrganizePanel favorites modern />
-                <section class="section favorites-stats">
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-value">{total_count}</div>
-                            <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
+                {(!modern).then(|| view! {
+                    <section class="section favorites-stats">
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-value">{total_count}</div>
+                                <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value">{system_count}</div>
+                                <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
+                            </div>
                         </div>
-                        <div class="stat-card">
-                            <div class="stat-value">{system_count}</div>
-                            <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
-                        </div>
-                    </div>
-                </section>
+                    </section>
+                })}
                 <section class="section favorites-collection">
                     <div class="page-header">
                         <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesAll)}</h2>
@@ -307,20 +327,7 @@ fn FavoritesContent(
                                 </button>
                             </Show>
                         </div>
-                        <span class="fav-filter-count">
-                            {
-                                let filtered_for_count = filtered_favorites;
-                                move || {
-                                    let filtered = filtered_for_count().len();
-                                    let total = total_count();
-                                    if filter_text.read().is_empty() {
-                                        tf(i18n.locale.get(), Key::CountFavorites, &[&total.to_string()])
-                                    } else {
-                                        tf(i18n.locale.get(), Key::CountFavoritesPartial, &[&filtered.to_string(), &total.to_string()])
-                                    }
-                                }
-                            }
-                        </span>
+                        <span class="fav-filter-count">{list_summary}</span>
                     </div>
 
                     <Show when=move || !filter_text.read().is_empty() && filtered_signal.read().is_empty()>
