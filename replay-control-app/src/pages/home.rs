@@ -55,7 +55,7 @@ pub fn HomePage() -> impl IntoView {
                     recents_signal.update(|v| {
                         v.remove(idx);
                     });
-                    if server_fns::delete_recent(marker_filename.clone())
+                    if server_fns::delete_recent(crate::page_library_key(), marker_filename.clone())
                         .await
                         .is_err()
                     {

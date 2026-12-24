@@ -105,6 +105,9 @@ fn external_metadata_write_cache_kib() -> i64 {
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
+use std::time::Duration;
+use tokio::sync::Mutex;
+use tokio::time::timeout;
 
 use replay_control_core::error::Result as CoreResult;
 use replay_control_core::runtime_env::HostKind;
@@ -129,6 +132,7 @@ pub enum ConfigEvent {
     },
     StorageChanged {
         storage_kind: String,
+        library_key: String,
     },
     UpdatesChecked {
         updates: UpdateCheck,
@@ -238,7 +242,8 @@ pub struct AppState {
     active_mount_signature: Arc<std::sync::RwLock<Option<String>>>,
     /// Config/mount events and retry ticks must not reopen storage pools at
     /// the same time. The lock covers config reload through activation.
-    storage_redetect_lock: Arc<tokio::sync::Mutex<()>>,
+    storage_redetect_lock: Arc<Mutex<()>>,
+    nfs_probe: Arc<Mutex<()>>,
     /// Serializes deferred identity hashing batches. Hashing is intentionally
     /// background work, but multiple rebuild/rescan/startup batches must not
     /// compete with each other.
@@ -577,7 +582,18 @@ impl AppState {
                 }
                 Ok(config) => {
                     let wanted = config.storage_mode().to_string();
-                    match StorageLocation::detect(&config) {
+                    let detected = StorageLocation::detect(&config).and_then(|storage| {
+                        if storage.kind == StorageKind::Nfs || !storage.is_ready() {
+                            return Ok(storage);
+                        }
+                        let data = storage.replay_data_location(&config);
+                        storage.resolve_library(&data)
+                    });
+                    match detected {
+                        // Let the background watcher probe network mounts after HTTP starts.
+                        Ok(storage) if storage.kind == StorageKind::Nfs => {
+                            (None, Some(config), StorageStatus::WaitingForMount)
+                        }
                         Ok(storage) if storage.is_ready() => {
                             (Some(storage), Some(config), StorageStatus::Ready)
                         }
@@ -844,7 +860,8 @@ impl AppState {
             rom_watcher_generation: Arc::new(AtomicU64::new(0)),
             storage_generation: Arc::new(AtomicU64::new(0)),
             active_mount_signature: Arc::new(std::sync::RwLock::new(active_mount_signature)),
-            storage_redetect_lock: Arc::new(tokio::sync::Mutex::new(())),
+            storage_redetect_lock: Arc::new(Mutex::new(())),
+            nfs_probe: Arc::new(Mutex::new(())),
             identity_phase: Arc::new(tokio::sync::Mutex::new(())),
             asset_health: Arc::new(std::sync::RwLock::new(initial_issues)),
         };
@@ -1341,7 +1358,8 @@ impl AppState {
         };
         let wanted = config.storage_mode().to_string();
         let current_kind = self.active_storage_kind();
-        let new_storage = match StorageLocation::detect(&config) {
+        let detected = StorageLocation::detect(&config);
+        let new_storage = match detected {
             Ok(storage) => storage,
             Err(e) => {
                 let status = StorageStatus::Misconfigured {
@@ -1395,30 +1413,40 @@ impl AppState {
             )
         };
 
-        if activate {
-            // A mount can appear before its ROM directories are readable.
-            // Check a newly selected location and a recovered mount, but never
-            // walk an unchanged healthy NFS share on the catch-up tick.
-            if probe_storage_ready(&new_storage).await == StorageProbe::NotReady {
-                tracing::debug!(
-                    "redetect_storage: probe at {} not yet ready; deferring",
-                    new_storage.root.display()
-                );
-                self.cancel_storage_scans_if_ready();
-                self.set_storage_status(StorageStatus::Misconfigured {
-                    wanted,
-                    current_kind,
-                    reason: format!(
-                        "{} is mounted but its roms directory is not readable yet",
-                        new_storage.root.display()
-                    ),
-                });
+        let data = new_storage.replay_data_location(&config);
+        if !activate && !data.kind.is_local() {
+            let current = self.storage();
+            if current.local_library_dir().is_none() && !current.library_pending() {
                 return Ok(false);
             }
         }
 
+        let resolved = self.probe_library(new_storage, data, activate).await;
+        let new_storage = match resolved {
+            Ok(storage) => storage,
+            Err(reason) => {
+                self.cancel_storage_scans_if_ready();
+                self.set_storage_status(StorageStatus::Misconfigured {
+                    wanted,
+                    current_kind,
+                    reason,
+                });
+                return Ok(false);
+            }
+        };
+
         if !activate {
-            return Ok(false);
+            if self.storage().same_library(&new_storage) {
+                return Ok(false);
+            }
+            // Changing Data Location does not require reopening the ROM databases.
+            *self.storage.write().expect("storage lock poisoned") = Some(new_storage);
+            self.library.invalidate_favorites().await;
+            self.library.invalidate_recents().await;
+            self.invalidate_user_caches().await;
+            background::restart_rom_watcher(self);
+            self.notify_storage_changed();
+            return Ok(true);
         }
 
         {
@@ -1494,10 +1522,7 @@ impl AppState {
                 replay_control_core_server::settings::UserPreferences::load(&self.settings);
             *self.prefs.write().expect("prefs lock poisoned") = new_prefs;
 
-            let kind = self.storage().kind.as_str().to_string();
-            let _ = self
-                .events_tx
-                .send(ConfigEvent::StorageChanged { storage_kind: kind });
+            self.notify_storage_changed();
 
             // None->Some transition: start background pipeline and ROM watcher.
             if !had_storage {
@@ -1510,6 +1535,62 @@ impl AppState {
             }
         }
         Ok(true)
+    }
+
+    fn notify_storage_changed(&self) {
+        let storage = self.storage();
+        let _ = self.events_tx.send(ConfigEvent::StorageChanged {
+            storage_kind: storage.kind.as_str().to_string(),
+            library_key: storage.library_key(),
+        });
+    }
+
+    pub fn library_key(&self) -> String {
+        self.storage
+            .read()
+            .expect("storage lock poisoned")
+            .as_ref()
+            .map(StorageLocation::library_key)
+            .unwrap_or_default()
+    }
+
+    async fn probe_library(
+        &self,
+        storage: StorageLocation,
+        data: StorageLocation,
+        activate: bool,
+    ) -> Result<StorageLocation, String> {
+        let is_local = data.kind.is_local() && (!activate || storage.kind.is_local());
+        let probe = async move {
+            if activate && probe_storage_ready(&storage).await == StorageProbe::NotReady {
+                return Err(format!(
+                    "{} is mounted but its roms directory is not readable yet",
+                    storage.root.display()
+                ));
+            }
+            tokio::task::spawn_blocking(move || storage.resolve_library(&data))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())
+        };
+        if is_local {
+            return probe.await;
+        }
+        // A timeout cannot cancel a hard-mounted NFS syscall. Keep the permit
+        // until the task actually finishes so retries cannot pile up.
+        let permit = self
+            .nfs_probe
+            .clone()
+            .try_lock_owned()
+            .map_err(|_| "Waiting for the previous NFS probe".to_string())?;
+        let task = tokio::spawn(async move {
+            let _permit = permit;
+            probe.await
+        });
+        timeout(Duration::from_secs(3), task)
+            .await
+            .map_err(|_| "NFS storage check timed out".to_string())?
+            .map_err(|e| e.to_string())?
     }
 
     pub(crate) fn config_file_path(&self) -> PathBuf {
@@ -1657,6 +1738,63 @@ pub(crate) fn build_waiting_page_test_state(storage_root: &std::path::Path) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pending_nfs_probe_never_queues_more_work_or_blocks_local_discovery() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = build_waiting_page_test_state(tmp.path());
+        let nfs = StorageLocation::from_path(tmp.path().join("share"), StorageKind::Nfs);
+        let sd = StorageLocation::from_path(tmp.path().join("sd"), StorageKind::Sd);
+        std::fs::create_dir_all(sd.root.join("library/favorites")).unwrap();
+        std::fs::create_dir_all(sd.root.join("library/recent")).unwrap();
+        let _stalled = state.nfs_probe.lock().await;
+        assert!(
+            state
+                .probe_library(nfs.clone(), nfs.clone(), true)
+                .await
+                .is_err()
+        );
+        let local = state.probe_library(nfs, sd.clone(), false).await.unwrap();
+        assert_eq!(local.favorites_dir(), sd.root.join("library/favorites"));
+        assert!(!local.library_pending());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn data_location_switch_notifies_tabs_and_rejects_stale_actions() {
+        use crate::server_fns::library_for_mutation;
+        let tmp = tempfile::tempdir().unwrap();
+        let state = build_waiting_page_test_state(tmp.path());
+        let storage = state.storage();
+        let sd = StorageLocation::from_path(tmp.path().join("sd"), StorageKind::Sd);
+        for base in [&storage, &sd] {
+            std::fs::create_dir_all(base.root.join("library/favorites")).unwrap();
+            std::fs::create_dir_all(base.root.join("library/recent")).unwrap();
+        }
+        let previous = storage.clone().resolve_library(&storage).unwrap();
+        let current = storage.resolve_library(&sd).unwrap();
+        let mut rx = state.events_tx.subscribe();
+        *state.storage.write().unwrap() = Some(current.clone());
+        state.notify_storage_changed();
+        let ConfigEvent::StorageChanged {
+            storage_kind,
+            library_key,
+        } = rx.recv().await.unwrap()
+        else {
+            panic!("missing storage notification");
+        };
+        assert_eq!(storage_kind, previous.kind.as_str());
+        assert_eq!(library_key, current.library_key());
+        assert_ne!(library_key, previous.library_key());
+        assert!(
+            library_for_mutation(&state, "organize", &previous.library_key())
+                .await
+                .is_err()
+        );
+        let checked = library_for_mutation(&state, "organize", &library_key)
+            .await
+            .unwrap();
+        assert_eq!(checked.favorites_dir(), sd.root.join("library/favorites"));
+    }
 
     #[test]
     fn selecting_sd_after_usb_is_a_storage_change_even_if_usb_remains_available() {

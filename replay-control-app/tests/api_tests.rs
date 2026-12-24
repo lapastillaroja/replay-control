@@ -292,3 +292,72 @@ async fn api_export_library_csv_all_systems_covers_every_rom() {
         assert!(csv.contains("sega_smd"), "uri={uri}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn external_marker_edits_refresh_both_layouts() {
+    use replay_control_app::api::background::spawn_rom_watcher;
+    use replay_control_app::types::RomWatcherStatus;
+    use replay_control_core_server::storage::{StorageKind, StorageLocation};
+    use std::fs;
+    use tokio::time::{Duration, sleep, timeout};
+
+    for kind in [StorageKind::Folder, StorageKind::Usb, StorageKind::Nfs] {
+        let env = TestEnv::new().await;
+        let state = &env.state;
+        let storage = if kind != StorageKind::Folder {
+            let roms = StorageLocation::from_path(env.tmp.clone(), kind);
+            let data = if kind == StorageKind::Nfs {
+                StorageLocation::from_path(env.tmp.join("sd"), StorageKind::Sd)
+            } else {
+                // Exercise both recursive roots with more directories than
+                // the original watcher's event channel could hold.
+                for n in 0..256 {
+                    fs::create_dir_all(roms.roms_dir().join(format!("system{n}"))).unwrap();
+                }
+                roms.clone()
+            };
+            fs::create_dir_all(data.root.join("library/favorites")).unwrap();
+            fs::create_dir_all(data.root.join("library/recent")).unwrap();
+            roms.resolve_library(&data).unwrap()
+        } else {
+            state.storage()
+        };
+        *state.storage.write().unwrap() = Some(storage.clone());
+        assert_eq!(state.library.get_favorites_count(&storage).await, 0);
+        assert!(
+            state
+                .library
+                .get_recents(&storage)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        spawn_rom_watcher(state);
+        timeout(Duration::from_secs(5), async {
+            while state.rom_watcher_status() != RomWatcherStatus::Active {
+                sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("watcher startup");
+
+        let group = storage.favorites_dir().join("Action");
+        fs::create_dir(&group).unwrap();
+        let rom = "roms/nintendo_nes/TestGame.nes";
+        fs::write(group.join("nintendo_nes@TestGame.nes.fav"), rom).unwrap();
+        fs::write(
+            storage.recents_dir().join("nintendo_nes@TestGame.nes.rec"),
+            rom,
+        )
+        .unwrap();
+        timeout(Duration::from_secs(12), async {
+            while state.library.get_favorites_count(&storage).await != 1
+                || state.library.get_recents(&storage).await.unwrap().len() != 1
+            {
+                sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .expect("external changes must invalidate cached lists");
+    }
+}

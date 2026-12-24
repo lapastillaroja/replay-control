@@ -6,7 +6,9 @@
 //! this layer drives them via their `pub(crate)` entry points.
 
 use replay_control_core_server::library_db::LibraryDb;
+use replay_control_core_server::storage::StorageLocation;
 use replay_control_core_server::update as update_io;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -224,9 +226,15 @@ pub fn spawn_storage_watcher(state: AppState) {
     tokio::spawn(async move {
         const CHECK_INTERVAL: Duration = Duration::from_secs(10);
         let mut healthy_ticks = 0;
+        if retry_state.storage_status() == StorageStatus::WaitingForMount
+            && let Err(error) = retry_state.reload_config_and_redetect_storage().await
+        {
+            tracing::warn!("Initial storage check failed: {error}");
+        }
         loop {
             tokio::time::sleep(CHECK_INTERVAL).await;
-            if !storage_check_due(&retry_state.storage_status(), &mut healthy_ticks) {
+            let pending = retry_state.has_storage() && retry_state.storage().library_pending();
+            if !pending && !storage_check_due(&retry_state.storage_status(), &mut healthy_ticks) {
                 continue;
             }
             if let Err(error) = retry_state.reload_config_and_redetect_storage().await {
@@ -398,102 +406,92 @@ fn is_config_event(event: &notify::Event, config_filename: &std::ffi::OsStr) -> 
             .any(|p| p.file_name().is_some_and(|n| n == config_filename))
 }
 
-/// Spawn a filesystem watcher on the `roms/` directory for local storage.
-///
-/// Only starts for local storage kinds (`Sd`, `Usb`, `Nvme`) where
-/// inotify works reliably. NFS is excluded because inotify does not
-/// detect changes made by other NFS clients. For NFS, users trigger
-/// rescans manually via the metadata page "Update" button.
 pub fn spawn_rom_watcher(state: &AppState) {
     let generation = state.rom_watcher_generation.load(Ordering::Relaxed);
     let storage = state.storage();
-    if !storage.kind.is_local() {
-        let reason = format!(
-            "Filesystem events are unreliable on {} storage; trigger manual rescan after copying ROMs",
-            storage.kind.as_str().to_uppercase()
-        );
-        tracing::debug!("ROM watcher skipped: {reason}");
-        state.set_rom_watcher_status(RomWatcherStatus::Skipped { reason });
+    if !storage.kind.is_local() && storage.local_library_dir().is_none() {
+        state.set_rom_watcher_status(RomWatcherStatus::Skipped {
+            reason: "Filesystem events are unreliable on NFS storage".into(),
+        });
         return;
     }
-
-    let roms_dir = storage.roms_dir();
-    if !roms_dir.exists() {
-        let reason = format!("ROM directory not found at {}", roms_dir.display());
-        tracing::debug!("ROM watcher skipped: {reason}");
-        state.set_rom_watcher_status(RomWatcherStatus::Skipped { reason });
-        return;
-    }
-
     let state = state.clone();
     tokio::spawn(async move {
-        match try_start_rom_watcher(state.clone(), roms_dir, generation).await {
-            Ok(()) => {
-                tracing::info!("ROM directory watcher active");
-                state.set_rom_watcher_status(RomWatcherStatus::Active);
-            }
-            Err(reason) => {
-                tracing::warn!(
-                    "ROM directory watcher could not be started ({reason}); \
-                         use manual rescan or restart to detect new ROMs"
-                );
-                state.set_rom_watcher_status(RomWatcherStatus::Failed { reason });
-            }
+        if let Err(reason) = try_start_rom_watcher(state.clone(), storage, generation).await {
+            tracing::warn!("Cannot start filesystem watcher: {reason}");
+            state.set_rom_watcher_status(RomWatcherStatus::Failed { reason });
         }
     });
 }
 
-/// Stop any existing local ROM watcher and start one for the current
-/// storage if that storage supports inotify. Does not touch the storage
-/// watcher, update checker, or now-playing detector.
 pub fn restart_rom_watcher(state: &AppState) {
     state.rom_watcher_generation.fetch_add(1, Ordering::Relaxed);
     spawn_rom_watcher(state);
 }
 
-/// Try to set up a `notify` filesystem watcher on the `roms/` directory.
-/// Returns an error string if the watcher could not be created or registered.
-///
-/// Watches recursively for create/modify/remove events. On change,
-/// extracts the affected system folder name from the event path and
-/// triggers `get_roms` + `enrich_system_library` after a debounce window.
-///
-/// When a top-level change is detected in the `roms/` directory itself
-/// (new system directory created), triggers a `get_systems` refresh.
+fn register_roots(
+    pending: &mut Vec<PathBuf>,
+    mut register: impl FnMut(&std::path::Path) -> notify::Result<()>,
+) -> RomWatcherStatus {
+    let mut failures = Vec::new();
+    pending.retain(|dir| match register(dir) {
+        Ok(()) => {
+            tracing::info!("Watching {} for changes", dir.display());
+            false
+        }
+        Err(e) => {
+            failures.push(format!("{}: {e}", dir.display()));
+            true
+        }
+    });
+    if failures.is_empty() {
+        RomWatcherStatus::Active
+    } else {
+        RomWatcherStatus::Failed {
+            reason: failures.join(", "),
+        }
+    }
+}
+
 async fn try_start_rom_watcher(
     state: AppState,
-    roms_dir: std::path::PathBuf,
+    watched: StorageLocation,
     generation: u64,
 ) -> Result<(), String> {
-    use notify::{RecursiveMode, Watcher, recommended_watcher};
+    use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
+    use std::sync::{Arc, Mutex};
 
-    let (tx, mut rx) = tokio::sync::mpsc::channel(64);
-
-    let mut watcher =
-        recommended_watcher(move |res: Result<notify::Event, notify::Error>| match res {
-            Ok(event) => {
-                let _ = tx.blocking_send(event);
+    // Recursive registration can itself produce more events than a channel
+    // holds. Never block notify's callback while watch() waits for that thread.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let changes = Arc::new(Mutex::new(RomChanges::default()));
+    let queued = changes.clone();
+    let source = watched.clone();
+    let mut watcher = RecommendedWatcher::new(
+        move |res: notify::Result<notify::Event>| match res {
+            Ok(event) if is_rom_event(&event) => {
+                queued
+                    .lock()
+                    .expect("watcher queue poisoned")
+                    .collect(&event, &source);
+                let _ = tx.try_send(());
             }
-            Err(e) => {
-                tracing::warn!("ROM watcher error: {e}");
-            }
-        })
-        .map_err(|e| format!("Could not create filesystem watcher: {e}"))?;
+            Ok(_) => {}
+            Err(e) => tracing::warn!("ROM watcher error: {e}"),
+        },
+        Config::default().with_event_kinds(EventKindMask::CORE),
+    )
+    .map_err(|e| format!("Could not create filesystem watcher: {e}"))?;
 
-    watcher
-        .watch(&roms_dir, RecursiveMode::Recursive)
-        .map_err(|e| {
-            format!(
-                "Could not watch {} (likely inotify max_user_watches exhausted): {e}",
-                roms_dir.display()
-            )
-        })?;
-
-    tracing::info!("Watching {} for ROM changes", roms_dir.display());
-
+    let mut pending: Vec<_> = watched
+        .kind
+        .is_local()
+        .then(|| watched.roms_dir())
+        .into_iter()
+        .chain(watched.local_library_dir().map(PathBuf::from))
+        .collect();
     tokio::spawn(async move {
-        let _watcher = watcher; // prevent drop
-
+        let mut retry = tokio::time::interval(Duration::from_secs(10));
         // Debounce: batch rapid filesystem events (e.g., bulk copy) before
         // triggering a rescan. 3 seconds balances responsiveness vs thrashing.
         const DEBOUNCE: Duration = Duration::from_secs(3);
@@ -505,72 +503,37 @@ async fn try_start_rom_watcher(
             }
 
             // Wait for the next event.
-            let event = tokio::select! {
-                event = rx.recv() => {
-                    let Some(event) = event else {
-                        tracing::warn!("ROM watcher channel closed");
-                        break;
-                    };
-                    event
-                }
-                _ = tokio::time::sleep(Duration::from_secs(1)) => {
+            tokio::select! {
+                _ = retry.tick(), if !pending.is_empty() => {
+                    let status = register_roots(&mut pending, |dir| watcher.watch(dir, RecursiveMode::Recursive));
+                    state.set_rom_watcher_status(status);
                     continue;
                 }
-            };
-
-            if !is_rom_event(&event) {
-                continue;
+                event = rx.recv() => if event.is_none() { break; },
+                _ = tokio::time::sleep(Duration::from_secs(1)) => continue,
             }
-
-            // Collect affected system folder names from this and subsequent
-            // events within the debounce window.
-            let mut affected_systems = std::collections::HashSet::new();
-            let mut roms_dir_changed = false;
-            let mut favorites_changed = false;
-            let mut recents_changed = false;
-            collect_rom_event_systems(
-                &event,
-                &roms_dir,
-                &mut affected_systems,
-                &mut roms_dir_changed,
-                &mut favorites_changed,
-                &mut recents_changed,
-            );
-
-            tracing::debug!("ROM change detected ({:?}), debouncing...", event.kind);
-
-            // Drain further events within the debounce window.
-            let deadline = tokio::time::Instant::now() + DEBOUNCE;
-            loop {
-                match tokio::time::timeout_at(deadline, rx.recv()).await {
-                    Ok(Some(ev)) => {
-                        if is_rom_event(&ev) {
-                            collect_rom_event_systems(
-                                &ev,
-                                &roms_dir,
-                                &mut affected_systems,
-                                &mut roms_dir_changed,
-                                &mut favorites_changed,
-                                &mut recents_changed,
-                            );
-                        }
-                    }
-                    Ok(None) => break, // Channel closed
-                    Err(_) => break,   // Debounce window expired
-                }
+            tokio::time::sleep(DEBOUNCE).await;
+            let _ = rx.try_recv();
+            if state.rom_watcher_generation.load(Ordering::Relaxed) != generation {
+                break;
             }
-
+            let RomChanges {
+                affected_systems,
+                roms_dir_changed,
+                favorites_changed,
+                recents_changed,
+            } = std::mem::take(&mut *changes.lock().expect("watcher queue poisoned"));
             // Favorites/recents invalidation is cheap (just clears the
             // cache; the next request rebuilds). Do it regardless of
             // whether a background scan is in progress, and regardless of
             // whether any ROM-file systems were affected in this batch.
             if favorites_changed {
-                tracing::debug!("ROM watcher: _favorites/ changed, invalidating cache");
+                tracing::debug!("ROM watcher: favorites changed, invalidating cache");
                 state.library.invalidate_favorites().await;
                 state.invalidate_user_caches().await;
             }
             if recents_changed {
-                tracing::debug!("ROM watcher: _recent/ changed, invalidating cache");
+                tracing::debug!("ROM watcher: recents changed, invalidating cache");
                 state.library.invalidate_after_launch().await;
             }
 
@@ -713,66 +676,104 @@ fn is_rom_event(event: &notify::Event) -> bool {
     )
 }
 
-/// Extract system folder names from event paths, detect top-level roms/
-/// directory changes, and flag favorites/recents changes.
-fn collect_rom_event_systems(
-    event: &notify::Event,
-    roms_dir: &std::path::Path,
-    affected_systems: &mut std::collections::HashSet<String>,
-    roms_dir_changed: &mut bool,
-    favorites_changed: &mut bool,
-    recents_changed: &mut bool,
-) {
-    for path in &event.paths {
-        let relative = match path.strip_prefix(roms_dir) {
-            Ok(rel) => rel,
-            Err(_) => continue,
-        };
+#[derive(Default)]
+struct RomChanges {
+    affected_systems: std::collections::HashSet<String>,
+    roms_dir_changed: bool,
+    favorites_changed: bool,
+    recents_changed: bool,
+}
 
-        // Get the first path component (the system folder name).
-        let mut components = relative.components();
-        let Some(first) = components.next() else {
-            // Event on roms/ directory itself.
-            *roms_dir_changed = true;
-            continue;
-        };
-
-        let system_name = first.as_os_str().to_string_lossy();
-
-        // Internal marker directories trigger targeted in-memory invalidation
-        // so remote/OS-level edits (e.g. a .fav symlink written outside
-        // the UI) propagate without a restart.
-        match system_name.as_ref() {
-            "_favorites" => {
-                *favorites_changed = true;
-                continue;
+impl RomChanges {
+    fn collect(&mut self, event: &notify::Event, storage: &StorageLocation) {
+        let roms = storage.roms_dir();
+        let favorites = storage.favorites_dir();
+        let recents = storage.recents_dir();
+        for path in &event.paths {
+            if path.starts_with(&favorites) {
+                self.favorites_changed = true;
+            } else if path.starts_with(&recents) {
+                self.recents_changed = true;
+            } else if let Ok(relative) = path.strip_prefix(&roms) {
+                let mut components = relative.components();
+                let Some(first) = components.next() else {
+                    self.roms_dir_changed = true;
+                    continue;
+                };
+                let name = first.as_os_str().to_string_lossy();
+                if !name.starts_with('_') {
+                    self.roms_dir_changed |= components.next().is_none();
+                    self.affected_systems.insert(name.into_owned());
+                }
             }
-            "_recent" => {
-                *recents_changed = true;
-                continue;
-            }
-            _ => {}
         }
-
-        // Skip any other internal directory.
-        if system_name.starts_with('_') {
-            continue;
-        }
-
-        // If the event path has only one component (no further child),
-        // it's a direct child of roms/ -- either a new system directory
-        // was created or an entry was removed.
-        if components.next().is_none() {
-            *roms_dir_changed = true;
-        }
-
-        affected_systems.insert(system_name.into_owned());
     }
 }
 
 #[cfg(test)]
 mod storage_retry_tests {
     use super::*;
+
+    #[test]
+    fn failed_watch_retries_only_the_missing_root() {
+        for missing in ["roms", "library"] {
+            let mut pending = vec![PathBuf::from("roms"), PathBuf::from("library")];
+            let mut registered = Vec::new();
+            let status = register_roots(&mut pending, |dir| {
+                if dir == std::path::Path::new(missing) {
+                    return Err(notify::Error::path_not_found());
+                }
+                registered.push(dir.to_owned());
+                Ok(())
+            });
+            assert!(matches!(status, RomWatcherStatus::Failed { .. }));
+            assert_eq!(registered.len(), 1);
+            assert_eq!(pending, [PathBuf::from(missing)]);
+            assert_eq!(
+                register_roots(&mut pending, |_| Ok(())),
+                RomWatcherStatus::Active
+            );
+            assert!(pending.is_empty());
+        }
+    }
+
+    #[test]
+    fn watcher_routes_only_active_markers_without_rescanning_roms() {
+        use notify::{Event, EventKind};
+        use replay_control_core_server::storage::StorageKind;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for (base, favorites, recent) in [
+            ("roms", "_favorites", "_recent"),
+            ("library", "favorites", "recent"),
+        ] {
+            std::fs::create_dir_all(root.join(base).join(favorites)).unwrap();
+            std::fs::create_dir_all(root.join(base).join(recent)).unwrap();
+            let data = StorageLocation::from_path(root.into(), StorageKind::Sd);
+            let storage = data.clone().resolve_library(&data).unwrap();
+            let mut changes = RomChanges::default();
+            let event = |path| Event::new(EventKind::Any).add_path(path);
+            if base == "library" {
+                changes.collect(&event(root.join("roms/_favorites/stale.fav")), &storage);
+                changes.collect(&event(root.join("roms/_recent/stale.rec")), &storage);
+                assert!(!changes.favorites_changed && !changes.recents_changed);
+            }
+            changes.collect(
+                &event(root.join(base).join(favorites).join("group/game.fav")),
+                &storage,
+            );
+            assert!(changes.favorites_changed && !changes.recents_changed);
+            changes.collect(
+                &event(root.join(base).join(recent).join("game.rec")),
+                &storage,
+            );
+            assert!(changes.recents_changed);
+            assert!(!changes.roms_dir_changed && changes.affected_systems.is_empty());
+            changes.collect(&event(root.join("roms/sega_smd/Sonic.md")), &storage);
+            assert!(changes.affected_systems.contains("sega_smd"));
+        }
+    }
 
     #[test]
     fn retries_unavailable_storage_and_checks_healthy_storage_once_per_minute() {

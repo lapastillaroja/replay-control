@@ -4,6 +4,8 @@ use replay_control_core_server::boxart::resolve_effective_box_art_url;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::{GameEntry, LibraryDb, LibraryResourceLink};
 #[cfg(feature = "ssr")]
+use replay_control_core_server::storage::StorageLocation;
+#[cfg(feature = "ssr")]
 use replay_control_core_server::user_data_db::UserDataDb;
 
 mod auth;
@@ -84,6 +86,22 @@ pub(crate) async fn require_storage_mutation_allowed(
         .require_configured_storage_ready_for_mutation(action)
         .await
         .map_err(ServerFnError::new)
+}
+
+#[cfg(feature = "ssr")]
+pub(crate) async fn library_for_mutation(
+    state: &crate::api::AppState,
+    action: &str,
+    expected: &str,
+) -> Result<StorageLocation, ServerFnError> {
+    require_storage_mutation_allowed(state, action).await?;
+    let storage = state.storage();
+    if storage.library_key() != expected {
+        return Err(ServerFnError::new(
+            "Library changed. Reload the page and try again.",
+        ));
+    }
+    Ok(storage)
 }
 
 /// Lightweight entry for ROM list views (game browser, search results).
