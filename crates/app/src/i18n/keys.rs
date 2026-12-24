@@ -64,6 +64,10 @@ pub enum Key {
     // Favorites page
     FavoritesTitle,
     FavoritesViewGrouped,
+    FavoritesList,
+    FavoritesFolders,
+    FavoritesUnfiled,
+    FavoritesFilter,
     FavoritesViewFlat,
     FavoritesEmpty,
     FavoritesLatestAdded,

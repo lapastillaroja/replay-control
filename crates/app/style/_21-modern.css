@@ -184,6 +184,105 @@
 .modern .back-btn { white-space: nowrap; }
 .modern .home-library :is(.stat-value, .system-card-count),
 .modern .scroll-card-system { color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+.favorites-overview, .favorites-browser { display: contents; }
+.modern .favorites-page:has(.favorites-collection) {
+    display: flex;
+    flex-direction: column;
+}
+.modern .favorites-organizer { order: -1; margin-bottom: 1rem; }
+.modern .favorites-browser :is(.organize-toggle,.favorites-collection) {
+    width: 100%;
+    padding: var(--panel-space);
+    background: var(--surface);
+    border: var(--control-border);
+    border-radius: 20px;
+}
+.modern .favorites-browser .organize-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 1rem;
+    text-align: start;
+    white-space: normal;
+}
+.modern .organize-toggle-text { align-items: start; gap: .25rem; }
+.modern .organize-toggle-title { color: var(--text); font-size: 1.1rem; font-weight: 700; }
+.modern .organize-toggle-icon { font-size: 1.45rem; }
+.modern .organize-toggle::after {
+    content: "";
+    width: .6rem;
+    height: .6rem;
+    margin: 0 .45rem 0 auto;
+    flex: none;
+    border: solid var(--text-secondary);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.modern .organize-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
+.modern .favorites-browser .organize-toggle:is(:hover,[aria-expanded=true]) { border-color: var(--accent); }
+.modern .favorites-collection .page-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-bottom: 1rem;
+}
+.modern .favorites-collection .section-title { margin: 0 auto 0 0; }
+.collection-views, .group-choices { display: flex; flex-wrap: wrap; gap: .4rem; }
+.group-choices { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+.group-choices legend { padding: 0 0 .6rem; font-weight: 600; }
+:is(.collection-views,.group-choices) button {
+    background: var(--bg);
+    color: var(--text);
+    border: var(--control-border);
+    font-size: .9rem;
+    padding: .55rem .85rem;
+    border-radius: 1rem;
+    cursor: pointer;
+}
+:is(.collection-views,.group-choices) button[aria-pressed=true] {
+    background: var(--accent);
+    color: var(--text-on-accent);
+}
+.modern .organize-preview h3 { font-size: 1rem; margin-bottom: .75rem; }
+.folder-preview, .folder-preview ul { list-style: none; margin: 0; padding: 0; }
+.folder-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr));
+    align-items: start;
+    gap: .5rem;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+.folder-preview > li { padding: .75rem; background: var(--surface); border-radius: 12px; overflow-wrap: anywhere; }
+.folder-preview strong::before { content: "📁 "; }
+.folder-preview ul:not(:empty) { margin: .4rem 0 0 .6rem; border-left: var(--control-border); padding-left: .8rem; color: var(--text-secondary); }
+.modern .fav-filter-input-wrap { min-width: 0; }
+.modern .fav-filter-input { background: var(--bg); }
+.modern .favorites-collection .fav-item {
+    padding: .7rem;
+    background: transparent;
+    border: 0;
+    border-bottom: var(--control-border);
+    border-radius: 0;
+}
+.modern .favorites-collection .fav-item:hover { background: var(--bg); }
+.modern .favorites-collection .fav-star-btn { padding-inline: .35rem; order: 1; }
+.modern .favorites-collection .game-list-launch-btn { order: 2; }
+.modern .favorites-collection .fav-name { font-weight: 600; }
+.modern .fav-group-title { overflow-wrap: anywhere; }
+@media (min-width: 1050px) {
+    .modern .favorites-page:has(.favorites-collection) {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: var(--section-gap-compact);
+        align-items: start;
+    }
+    .modern :is(.favorites-overview,.favorites-browser) { display: block; min-width: 0; }
+    .modern .favorites-collection :is(.fav-list,.fav-grouped) { max-height: 76vh; overflow-y: auto; }
+    .modern .favorites-stats .stats-grid, .modern .favorites-page .systems-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
 .game-shelf { min-width: 0; position: relative; }
 .game-shelf > button { display: none; }
 .modern .game-shelf > button:enabled {

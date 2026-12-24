@@ -68,6 +68,10 @@ pub fn translate(key: Key) -> &'static str {
         // Favorites page
         Key::FavoritesTitle => "Favorites",
         Key::FavoritesViewGrouped => "View: Grouped",
+        Key::FavoritesList => "List",
+        Key::FavoritesFolders => "Folders",
+        Key::FavoritesUnfiled => "Unfiled",
+        Key::FavoritesFilter => "Filter favourites…",
         Key::FavoritesViewFlat => "View: Flat",
         Key::FavoritesEmpty => "No favorites yet",
         Key::FavoritesLatestAdded => "Latest Added",

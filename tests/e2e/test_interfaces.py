@@ -226,3 +226,37 @@ def test_modern_update_shortcut(page):
     notice.click()
     expect(page.locator("#settings-updates .update-banner")).to_be_visible()
     expect(notice).to_have_count(0)
+
+
+def test_modern_favourites_views_and_preview(page):
+    choose_preview(page)
+    page.locator('.nav-tab[href="/favorites"]').click()
+    expect(page.locator(".favorites-page")).to_be_visible()
+    page.locator(".favorites-collection, .favorites-page .empty-state").first.wait_for()
+    if not page.locator(".favorites-collection").count():
+        pytest.skip("Requires a favourite")
+    expect(page.locator(".favorites-featured .featured-game .hero-card")).to_be_visible()
+    tabs = page.locator(".collection-views button")
+    tabs.nth(1).click()
+    expect(page.locator(".fav-group-title").first).to_be_visible()
+    search = page.locator(".fav-filter-input")
+    search.fill("no-such-favourite-8439")
+    expect(page.locator(".fav-item")).to_have_count(0)
+    search.fill("")
+    expect(page.locator(".fav-item").first).to_be_visible()
+    if tabs.count() == 3:
+        tabs.last.click()
+        expect(page.locator(".fav-group .fav-system").first).to_be_visible()
+    tabs.first.click()
+    expect(page.locator(".fav-list .fav-item").first).to_be_visible()
+    toggle = page.locator(".organize-toggle")
+    toggle.click()
+    choices = page.locator(".group-choices")
+    choices.first.locator("button").nth(1).click()
+    choices.last.locator("button").nth(1).click()
+    expect(page.locator(".folder-preview strong").first).to_be_visible()
+    for width in (1536, 390, 320):
+        page.set_viewport_size({"width": width, "height": 930})
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")

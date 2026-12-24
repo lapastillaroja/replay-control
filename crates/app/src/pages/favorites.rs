@@ -3,6 +3,7 @@ use crate::components::status_message::StatusMessage;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
+use replay_control_core::insiders::Interface;
 use replay_control_core::systems::system_abbreviation;
 use server_fn::ServerFnError;
 
@@ -18,7 +19,7 @@ use crate::server_fns::{FavoriteWithArt, GameSection, OrganizeCriteria};
 
 #[component]
 pub fn FavoritesPage() -> impl IntoView {
-    let i18n = use_i18n();
+    let modern = expect_context::<Interface>() == Interface::Modern;
     let controls = FeaturedControls::from_context();
     let favorites = Resource::new(|| (), |_| server_fns::get_favorites());
     // Freeze the personalized recommendations client-side so browser Back resumes
@@ -27,23 +28,12 @@ pub fn FavoritesPage() -> impl IntoView {
     let recommendations = use_frozen_resource(expect_context::<FavRecsCache>().0, || {
         server_fns::get_favorites_recommendations()
     });
-    let grouped_view = RwSignal::new(false);
-
-    let toggle_label = move || {
-        let locale = i18n.locale.get();
-        if grouped_view.get() {
-            t(locale, Key::FavoritesViewFlat)
-        } else {
-            t(locale, Key::FavoritesViewGrouped)
-        }
-    };
-
     view! {
         <div class="page favorites-page">
             <Suspense fallback=move || view! { <FavoritesPageSkeleton /> }>
                 {move || Suspend::new(async move {
                     let favs = favorites.await?;
-                    Ok::<_, ServerFnError>(view! { <FavoritesContent controls favs grouped_view toggle_label recommendations /> })
+                    Ok::<_, ServerFnError>(view! { <FavoritesContent controls favs modern recommendations /> })
                 })}
             </Suspense>
         </div>
@@ -52,19 +42,22 @@ pub fn FavoritesPage() -> impl IntoView {
 
 /// Inner content — full favorites page with hero, recent scroll, system cards, and full list.
 #[component]
-fn FavoritesContent<F>(
+fn FavoritesContent(
     controls: FeaturedControls,
     favs: Vec<FavoriteWithArt>,
-    grouped_view: RwSignal<bool>,
-    toggle_label: F,
+    modern: bool,
     recommendations: Resource<Result<Vec<GameSection>, ServerFnError>>,
-) -> impl IntoView
-where
-    F: Fn() -> &'static str + Clone + Send + Sync + 'static,
-{
+) -> impl IntoView {
     let i18n = use_i18n();
     let favorites = RwSignal::new(favs);
 
+    let mode = RwSignal::new(CollectionView::List);
+    let has_folders =
+        Memo::new(move |_| favorites.read().iter().any(|f| !f.fav.subfolder.is_empty()));
+    let selected = Memo::new(move |_| match mode.get() {
+        CollectionView::Folders if !has_folders.get() => CollectionView::List,
+        value => value,
+    });
     // Filter input for the "All Favorites" section.
     let filter_text = RwSignal::new(String::new());
 
@@ -197,150 +190,208 @@ where
             </div>
             <p class="empty-state">{t(i18n.locale.get(), Key::FavoritesEmpty)}</p>
         }>
-            // Featured / Latest Added — hero card
-            <section class="section">
-                <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesLatestAdded)}</h2>
-                {move || featured().map(|f| {
-                    view! { <FeaturedGame game=f.fav.game controls box_art_url=f.box_art_url /> }
-                })}
-            </section>
-
-            // Recently Added — horizontal scroll
-            <Show when=move || !recent_items().is_empty()>
-                <section class="section">
-                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesRecentlyAdded)}</h2>
-                    <GameShelf row=recently_added_ref>
-                        {move || recent_items().into_iter().map(|f| {
-                            let href = format!("/games/{}/{}", f.fav.game.system, urlencoding::encode(&f.fav.game.rom_filename));
-                            let name = f.fav.game.display_name.clone().unwrap_or_else(|| f.fav.game.rom_filename.clone());
-                            let system = system_abbreviation(&f.fav.game.system);
-                            let system_folder = f.fav.game.system.clone();
-                            let box_art_url = f.box_art_url.clone();
-                            view! {
-                                <GameScrollCard href name system system_folder box_art_url />
-                            }
-                        }).collect::<Vec<_>>()}
-                    </GameShelf>
+            <div class="favorites-overview">
+                // Featured / Latest Added — hero card
+                <section class="section favorites-featured">
+                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesLatestAdded)}</h2>
+                    {move || featured().map(|f| {
+                        view! { <FeaturedGame game=f.fav.game controls box_art_url=f.box_art_url /> }
+                    })}
                 </section>
-            </Show>
 
-            // Stats
-            <section class="section">
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-value">{total_count}</div>
-                        <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
+                // Recently Added — horizontal scroll
+                <Show when=move || !recent_items().is_empty()>
+                    <section class="section">
+                        <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesRecentlyAdded)}</h2>
+                        <GameShelf row=recently_added_ref>
+                            {move || recent_items().into_iter().map(|f| {
+                                let href = format!("/games/{}/{}", f.fav.game.system, urlencoding::encode(&f.fav.game.rom_filename));
+                                let name = f.fav.game.display_name.clone().unwrap_or_else(|| f.fav.game.rom_filename.clone());
+                                let system = system_abbreviation(&f.fav.game.system);
+                                let system_folder = f.fav.game.system.clone();
+                                let box_art_url = f.box_art_url.clone();
+                                view! {
+                                    <GameScrollCard href name system system_folder box_art_url />
+                                }
+                            }).collect::<Vec<_>>()}
+                        </GameShelf>
+                    </section>
+                </Show>
+
+                // Stats
+                <section class="section favorites-stats">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value">{total_count}</div>
+                            <div class="stat-label">{move || t(i18n.locale.get(), Key::StatsFavorites)}</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">{system_count}</div>
+                            <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
+                        </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-value">{system_count}</div>
-                        <div class="stat-label">{move || t(i18n.locale.get(), Key::CommonSystems)}</div>
-                    </div>
-                </div>
-            </section>
+                </section>
 
-            // Organize panel
-            <OrganizePanel favorites />
 
-            // Personalized recommendations (loaded in parallel, non-blocking)
-            // Uses skeleton from home page while streaming.
-            <Suspense fallback=move || view! { <FavRecommendationsSkeleton /> }>
-                {move || Suspend::new(async move {
-                    let recs = recommendations.await;
-                    let sections = recs.ok().unwrap_or_default();
-                    Ok::<_, ServerFnError>(view! {
-                        {sections.into_iter().map(|section| {
-                            view! { <GameSectionRow section /> }
-                        }).collect::<Vec<_>>()}
-                    })
-                })}
-            </Suspense>
+                // Personalized recommendations (loaded in parallel, non-blocking)
+                // Uses skeleton from home page while streaming.
+                <Suspense fallback=move || view! { <FavRecommendationsSkeleton /> }>
+                    {move || Suspend::new(async move {
+                        let recs = recommendations.await;
+                        let sections = recs.ok().unwrap_or_default();
+                        Ok::<_, ServerFnError>(view! {
+                            {sections.into_iter().map(|section| {
+                                view! { <GameSectionRow section /> }
+                            }).collect::<Vec<_>>()}
+                        })
+                    })}
+                </Suspense>
 
-            // By System — system cards
-            <Show when=move || { system_cards().len() > 1 }>
-                <section class="section">
-                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesBySystem)}</h2>
-                    <div class="systems-grid">
-                        {move || system_cards().into_iter().map(|(display_name, system, count, latest, _)| {
-                            let href = format!("/favorites/{system}");
-                            let icon_src = format!("/static/icons/systems/{system}.png");
-                            let count_label = move || {
-                                let locale = i18n.locale.get();
-                                tf(locale, Key::CountFavorites, &[&count.to_string()])
-                            };
-                            view! {
-                                <A href=href attr:class="system-card">
-                                    <div class="system-card-name">{display_name}</div>
-                                    <div class="system-card-body">
-                                        <img
-                                            class="system-card-icon"
-                                            src=icon_src
-                                            alt=""
-                                            onerror="this.style.display='none'"
-                                            loading="lazy"
-                                        />
-                                        <div class="system-card-text">
-                                            <div class="system-card-count">{count_label}</div>
-                                            <div class="system-card-size">{latest}</div>
+                // By System — system cards
+                <Show when=move || { system_cards().len() > 1 }>
+                    <section class="section">
+                        <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesBySystem)}</h2>
+                        <div class="systems-grid">
+                            {move || system_cards().into_iter().map(|(display_name, system, count, latest, _)| {
+                                let href = format!("/favorites/{system}");
+                                let icon_src = format!("/static/icons/systems/{system}.png");
+                                let count_label = move || {
+                                    let locale = i18n.locale.get();
+                                    tf(locale, Key::CountFavorites, &[&count.to_string()])
+                                };
+                                view! {
+                                    <A href=href attr:class="system-card">
+                                        <div class="system-card-name">{display_name}</div>
+                                        <div class="system-card-body">
+                                            <img
+                                                class="system-card-icon"
+                                                src=icon_src
+                                                alt=""
+                                                onerror="this.style.display='none'"
+                                                loading="lazy"
+                                            />
+                                            <div class="system-card-text">
+                                                <div class="system-card-count">{count_label}</div>
+                                                <div class="system-card-size">{latest}</div>
+                                            </div>
                                         </div>
-                                    </div>
-                                </A>
-                            }
-                        }).collect::<Vec<_>>()}
-                    </div>
-                </section>
-            </Show>
+                                    </A>
+                                }
+                            }).collect::<Vec<_>>()}
+                        </div>
+                    </section>
+                </Show>
 
-            // All Favorites — full list with grouped/flat toggle
-            <section class="section">
-                <div class="page-header">
-                    <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesAll)}</h2>
-                    <button class="toggle-btn" on:click=move |_| grouped_view.update(|v| *v = !*v)>
-                        {toggle_label.clone()}
-                    </button>
-                </div>
-
-                <div class="fav-filter-bar">
-                    <div class="fav-filter-input-wrap">
-                        <input
-                            type="text"
-                            class="fav-filter-input"
-                            placeholder="Filter favorites..."
-                            prop:value=move || filter_text.get()
-                            on:input=move |ev| filter_text.set(event_target_value(&ev))
-                        />
-                        <Show when=move || !filter_text.get().is_empty()>
-                            <button
-                                class="fav-filter-clear"
-                                on:click=move |_| filter_text.set(String::new())
-                            >
-                                {"\u{2715}"}
-                            </button>
-                        </Show>
+            </div>
+            <div class="favorites-browser">
+                <OrganizePanel favorites modern />
+                <section class="section favorites-collection">
+                    <div class="page-header">
+                        <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesAll)}</h2>
+                        <CollectionViews modern mode selected has_folders />
                     </div>
-                    <span class="fav-filter-count">
-                        {
-                            let filtered_for_count = filtered_favorites;
-                            move || {
-                                let filtered = filtered_for_count().len();
-                                let total = total_count();
-                                if filter_text.read().is_empty() {
-                                    tf(i18n.locale.get(), Key::CountFavorites, &[&total.to_string()])
-                                } else {
-                                    tf(i18n.locale.get(), Key::CountFavoritesPartial, &[&filtered.to_string(), &total.to_string()])
+
+                    <div class="fav-filter-bar">
+                        <div class="fav-filter-input-wrap">
+                            <input
+                                type="text"
+                                class="fav-filter-input"
+                                placeholder=move || t(i18n.locale.get(), Key::FavoritesFilter)
+                                aria-label=move || t(i18n.locale.get(), Key::FavoritesFilter)
+                                prop:value=move || filter_text.get()
+                                on:input=move |ev| filter_text.set(event_target_value(&ev))
+                            />
+                            <Show when=move || !filter_text.get().is_empty()>
+                                <button
+                                    class="fav-filter-clear"
+                                    on:click=move |_| filter_text.set(String::new())
+                                >
+                                    {"\u{2715}"}
+                                </button>
+                            </Show>
+                        </div>
+                        <span class="fav-filter-count">
+                            {
+                                let filtered_for_count = filtered_favorites;
+                                move || {
+                                    let filtered = filtered_for_count().len();
+                                    let total = total_count();
+                                    if filter_text.read().is_empty() {
+                                        tf(i18n.locale.get(), Key::CountFavorites, &[&total.to_string()])
+                                    } else {
+                                        tf(i18n.locale.get(), Key::CountFavoritesPartial, &[&filtered.to_string(), &total.to_string()])
+                                    }
                                 }
                             }
-                        }
-                    </span>
-                </div>
+                        </span>
+                    </div>
 
-                <Show when=move || grouped_view.get() fallback=move || view! {
-                    <FlatFavorites favorites=filtered_signal remove_fav />
-                }>
-                    <GroupedFavorites favorites=filtered_signal remove_fav />
-                </Show>
-            </section>
+                    <Show when=move || !filter_text.read().is_empty() && filtered_signal.read().is_empty()>
+                        <p class="empty-state">{move || t(i18n.locale.get(),Key::SearchNoResults)}</p>
+                    </Show>
+                    <Show when=move || selected.get()!=CollectionView::List fallback=move || view! {
+                        <FlatFavorites favorites=filtered_signal remove_fav />
+                    }>
+                        <GroupedFavorites favorites=filtered_signal remove_fav selected />
+                    </Show>
+                </section>
+            </div>
         </Show>
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CollectionView {
+    List,
+    Systems,
+    Folders,
+}
+
+#[component]
+fn CollectionViews(
+    modern: bool,
+    mode: RwSignal<CollectionView>,
+    selected: Memo<CollectionView>,
+    has_folders: Memo<bool>,
+) -> impl IntoView {
+    use CollectionView::*;
+    let i18n = use_i18n();
+    if !modern {
+        let toggle = move |_| {
+            mode.set(if selected.get_untracked() == List {
+                Systems
+            } else {
+                List
+            })
+        };
+        let label = move || {
+            t(
+                i18n.locale.get(),
+                if selected.get() == List {
+                    Key::FavoritesViewGrouped
+                } else {
+                    Key::FavoritesViewFlat
+                },
+            )
+        };
+        return view! { <button class="toggle-btn" on:click=toggle>{label}</button> }.into_any();
+    }
+    let choices = [
+        (List, Key::FavoritesList),
+        (Systems, Key::CommonSystems),
+        (Folders, Key::FavoritesFolders),
+    ];
+    view! {
+        <div class="collection-views">
+            {choices.into_iter().map(|(value,key)| view! {
+                <Show when=move || value != Folders || has_folders.get()>
+                    <button aria-pressed=move || (selected.get()==value).to_string() on:click=move |_| mode.set(value)>
+                        {move || t(i18n.locale.get(),key)}
+                    </button>
+                </Show>
+            }).collect_view()}
+        </div>
+    }.into_any()
 }
 
 #[component]
@@ -366,48 +417,47 @@ where
 
 #[component]
 fn GroupedFavorites<F>(
+    selected: Memo<CollectionView>,
     #[prop(into)] favorites: Signal<Vec<FavoriteWithArt>>,
     remove_fav: F,
 ) -> impl IntoView
 where
     F: Fn(String, String) + Clone + Send + Sync + 'static,
 {
+    let i18n = use_i18n();
     let groups = move || {
-        let favs = favorites.get();
-        let mut map: std::collections::BTreeMap<String, Vec<FavoriteWithArt>> =
-            std::collections::BTreeMap::new();
-        for f in favs {
-            map.entry(f.fav.game.system_display.clone())
-                .or_default()
-                .push(f);
+        let folders = selected.get() == CollectionView::Folders;
+        let mut map = std::collections::BTreeMap::<String, Vec<FavoriteWithArt>>::new();
+        for item in favorites.get() {
+            let label = if !folders {
+                item.fav.game.system_display.clone()
+            } else if item.fav.subfolder.is_empty() {
+                t(i18n.locale.get(), Key::FavoritesUnfiled).to_owned()
+            } else {
+                item.fav.subfolder.clone()
+            };
+            map.entry(label).or_default().push(item);
         }
         map.into_iter().collect::<Vec<_>>()
     };
-
     view! {
         <div class="fav-grouped">
-            <For
-                each=groups
-                key=|(system, _)| system.clone()
-                let:group
-            >
-                {
-                    let (system_name, favs) = group;
-                    let count = favs.len();
-                    let remove_fav = remove_fav.clone();
+            {move || {
+                let show_system = selected.get() == CollectionView::Folders;
+                groups().into_iter().map(|(label, items)| {
+                    let count = items.len();
+                    let rows = items.into_iter().map(|f| {
+                        let remove_fav = remove_fav.clone();
+                        view! { <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre show_system remove_fav /> }
+                    }).collect_view();
                     view! {
                         <div class="fav-group">
-                            <h3 class="fav-group-title">
-                                {system_name} " " <span class="fav-group-count">{"("}{count}{")"}</span>
-                            </h3>
-                            {favs.into_iter().map(|f| {
-                                let remove_fav = remove_fav.clone();
-                                view! { <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre show_system=false remove_fav /> }
-                            }).collect::<Vec<_>>()}
+                            <h3 class="fav-group-title">{label} " " <span class="fav-group-count">{"("}{count}{")"}</span></h3>
+                            {rows}
                         </div>
                     }
-                }
-            </For>
+                }).collect_view()
+            }}
         </div>
     }
 }
@@ -538,7 +588,7 @@ where
 
 /// Collapsible panel for organizing favorites into subfolders.
 #[component]
-fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
+fn OrganizePanel(modern: bool, favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
     let i18n = use_i18n();
     let expanded = RwSignal::new(false);
     let primary = RwSignal::new("genre".to_string());
@@ -737,9 +787,10 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
     };
 
     view! {
-        <section class="section">
+        <section class="section favorites-organizer">
             <button
                 class="toggle-btn organize-toggle"
+                aria-expanded=move || expanded.get().to_string()
                 on:click=move |_| expanded.update(|v| *v = !*v)
             >
                 <span class="organize-toggle-icon">{move || if expanded.get() { "\u{1F4C2}" } else { "\u{1F4C1}" }}</span>
@@ -751,49 +802,9 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
 
             <Show when=move || expanded.get()>
                 <div class="organize-panel">
-                    <div class="form-field">
-                        <label class="form-label">{move || t(i18n.locale.get(), Key::OrganizePrimary)}</label>
-                        <select class="form-input" bind:value=primary>
-                            <option value="genre">{move || t(i18n.locale.get(), Key::OrganizeGenre)}</option>
-                            <option value="system">{move || t(i18n.locale.get(), Key::OrganizeSystem)}</option>
-                            <option value="players">{move || t(i18n.locale.get(), Key::OrganizePlayers)}</option>
-                            <option value="rating">{move || t(i18n.locale.get(), Key::OrganizeRating)}</option>
-                            <option value="developer">{move || t(i18n.locale.get(), Key::OrganizeDeveloper)}</option>
-                            <option value="board">{move || t(i18n.locale.get(), Key::OrganizeBoard)}</option>
-                            <option value="alphabetical">{move || t(i18n.locale.get(), Key::OrganizeAlphabetical)}</option>
-                        </select>
-                    </div>
-
-                    <div class="form-field">
-                        <label class="form-label">{move || t(i18n.locale.get(), Key::OrganizeSecondary)}</label>
-                        {move || {
-                            let p = primary.get();
-                            let options: Vec<(&str, Key)> = [
-                                ("genre", Key::OrganizeGenre),
-                                ("system", Key::OrganizeSystem),
-                                ("players", Key::OrganizePlayers),
-                                ("rating", Key::OrganizeRating),
-                                ("developer", Key::OrganizeDeveloper),
-                                ("board", Key::OrganizeBoard),
-                                ("alphabetical", Key::OrganizeAlphabetical),
-                            ]
-                            .into_iter()
-                            .filter(|(val, _)| *val != p.as_str())
-                            .collect();
-
-                            view! {
-                                <select class="form-input" bind:value=secondary>
-                                    <option value="none">{t(i18n.locale.get(), Key::OrganizeNone)}</option>
-                                    {options.into_iter().map(|(val, key)| {
-                                        let label = t(i18n.locale.get(), key);
-                                        view! { <option value=val>{label}</option> }
-                                    }).collect::<Vec<_>>()}
-                                </select>
-                            }
-                        }}
-                    </div>
-
-                    <OrganizePreview preview_folders />
+                    <GroupChoices modern value=primary />
+                    <GroupChoices modern value=secondary exclude=primary />
+                    <OrganizePreview preview_folders modern />
 
                     <div class="form-field form-field-check">
                         <div>
@@ -836,14 +847,94 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
     }
 }
 
+#[component]
+fn GroupChoices(
+    modern: bool,
+    value: RwSignal<String>,
+    #[prop(optional)] exclude: Option<RwSignal<String>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let label = move || {
+        t(
+            i18n.locale.get(),
+            if exclude.is_some() {
+                Key::OrganizeSecondary
+            } else {
+                Key::OrganizePrimary
+            },
+        )
+    };
+    let options = move || {
+        let excluded = exclude
+            .map(|signal| signal.get())
+            .unwrap_or_else(|| "none".into());
+        [
+            ("none", Key::OrganizeNone),
+            ("genre", Key::OrganizeGenre),
+            ("system", Key::OrganizeSystem),
+            ("players", Key::OrganizePlayers),
+            ("rating", Key::OrganizeRating),
+            ("developer", Key::OrganizeDeveloper),
+            ("board", Key::OrganizeBoard),
+            ("alphabetical", Key::OrganizeAlphabetical),
+        ]
+        .into_iter()
+        .filter(move |(id, _)| *id != excluded)
+    };
+    if modern {
+        let buttons = move || {
+            options().map(|(id,key)| view! {
+            <button aria-pressed=move || (value.read().as_str()==id).to_string() on:click=move |_| value.set(id.into())>
+                {move || t(i18n.locale.get(),key)}
+            </button>
+        }).collect_view()
+        };
+        return view! {
+            <fieldset class="group-choices"><legend>{label}</legend>{buttons}</fieldset>
+        }
+        .into_any();
+    }
+    view! {
+        <div class="form-field">
+            <label class="form-label">{label}</label>
+            {move || view! {
+                <select class="form-input" bind:value=value>
+                    {options().map(|(id,key)| view! { <option value=id>{t(i18n.locale.get(),key)}</option> }).collect_view()}
+                </select>
+            }}
+        </div>
+    }.into_any()
+}
+
 /// Folder structure preview showing what subfolders will be created.
 #[component]
-fn OrganizePreview<F>(preview_folders: F) -> impl IntoView
+fn OrganizePreview<F>(modern: bool, preview_folders: F) -> impl IntoView
 where
     F: Fn() -> Vec<(String, Vec<String>)> + Clone + Send + Sync + 'static,
 {
     let i18n = use_i18n();
 
+    if modern {
+        let rows = move || {
+            preview_folders()
+                .into_iter()
+                .map(|(name, children)| {
+                    let nested = children
+                        .into_iter()
+                        .map(|child| view! { <li>{child}</li> })
+                        .collect_view();
+                    view! { <li><strong>{name}</strong><ul>{nested}</ul></li> }
+                })
+                .collect_view()
+        };
+        return view! {
+            <div class="organize-preview">
+                <h3>{move || t(i18n.locale.get(),Key::OrganizePreview)}</h3>
+                <ul class="folder-preview">{rows}</ul>
+            </div>
+        }
+        .into_any();
+    }
     view! {
         {move || {
             let folders = preview_folders();
@@ -910,7 +1001,7 @@ where
                 </div>
             })
         }}
-    }
+    }.into_any()
 }
 
 fn parse_criteria(value: &str) -> Option<OrganizeCriteria> {

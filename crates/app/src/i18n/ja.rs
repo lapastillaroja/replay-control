@@ -66,6 +66,10 @@ pub fn translate(key: Key) -> &'static str {
         // Favorites page
         Key::FavoritesTitle => "お気に入り",
         Key::FavoritesViewGrouped => "表示：グループ",
+        Key::FavoritesList => "リスト",
+        Key::FavoritesFolders => "フォルダー",
+        Key::FavoritesUnfiled => "未分類",
+        Key::FavoritesFilter => "お気に入りを絞り込む…",
         Key::FavoritesViewFlat => "表示：フラット",
         Key::FavoritesEmpty => "お気に入りはまだありません",
         Key::FavoritesLatestAdded => "最近追加",
