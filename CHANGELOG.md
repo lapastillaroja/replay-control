@@ -4,6 +4,17 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
+## [1.3.2]
+
+> Keep your favorites and recently played games in sync with RePlayOS.
+
+### Fixed
+
+- Replay Control now follows the RePlayOS library location for favorites and recently played games, including when you keep this data on the SD card and your games on another drive. Earlier folder layouts still work.
+- After a restart, Replay Control respects your update channel and skipped version. Switching back to Stable no longer brings back a previously offered beta.
+
+---
+
 ## [1.3.1]
 
 > Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
