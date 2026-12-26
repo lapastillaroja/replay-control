@@ -1,5 +1,5 @@
 use crate::components::game_list_item::FavoriteChanges;
-use crate::components::saved_searches::Scope;
+use crate::components::search_params::Scope;
 use crate::i18n::{Key, Locale, t, tf, use_i18n};
 use crate::server_fns::{CollectionSummary, get_collection};
 use crate::util::format_elapsed_short;
@@ -12,11 +12,9 @@ pub fn CollectionHeader(scope: RwSignal<Scope>) -> impl IntoView {
     let i18n = use_i18n();
     let topic = Memo::new(move |_| scope.read().collection());
     let changes = expect_context::<FavoriteChanges>();
-    let details = LocalResource::new(move || {
-        changes.0.track();
-        let topic = topic.get();
-        let locale = i18n.locale.get();
-        async move {
+    let details = Resource::new(
+        move || (topic.get(), i18n.locale.get(), changes.0.get()),
+        |(topic, locale, _)| async move {
             let topic = topic?;
             let (system, developer, board) = match &topic {
                 Collection::System(id) => (id.clone(), String::new(), String::new()),
@@ -28,9 +26,9 @@ pub fn CollectionHeader(scope: RwSignal<Scope>) -> impl IntoView {
             let summary = get_collection(system, developer, board, locale.code().into())
                 .await
                 .ok()?;
-            Some((topic, locale, summary))
-        }
-    });
+            Some((topic, locale.code().to_string(), summary))
+        },
+    );
     let title = move || {
         topic.get().map(|topic| {
             let logo = match &topic {
@@ -48,17 +46,18 @@ pub fn CollectionHeader(scope: RwSignal<Scope>) -> impl IntoView {
         })
     };
     let info = move || {
-        let (key, locale, summary) = details.get().flatten()?;
-        (Some(key) == topic.get() && locale == i18n.locale.get())
-            .then(|| view! {<CollectionDetails summary locale scope />})
+        Suspend::new(async move {
+            let (key, language, summary) = details.await?;
+            let locale = i18n.locale.get();
+            (Some(key) == topic.get() && language == locale.code())
+                .then(|| view! {<CollectionDetails summary locale scope />})
+        })
     };
     view! {
-        <Show when=move ||topic.read().is_some()>
-            <section class="collection-header">
-                {title}
-                <Suspense>{info}</Suspense>
-            </section>
-        </Show>
+        <section class:collection-header=move || topic.read().is_some() hidden=move || topic.read().is_none()>
+            {title}
+            <Suspense>{info}</Suspense>
+        </section>
     }
 }
 

@@ -1,5 +1,5 @@
 use crate::components::filter_chips::FilterState;
-use crate::components::saved_searches::year_label;
+use crate::components::search_params::year_label;
 use crate::i18n::{Key, t, use_i18n};
 use leptos::prelude::*;
 #[cfg(feature = "hydrate")]

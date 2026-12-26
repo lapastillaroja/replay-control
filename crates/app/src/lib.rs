@@ -49,7 +49,6 @@ use components::metadata_banner::MetadataBusyBanner;
 use components::now_playing_bar::{NowPlayingBar, SaveStateRevision};
 use components::replay_api_status_banner::ReplayApiStatusBanner;
 use components::rom_watcher_banner::RomWatcherBanner;
-use components::saved_searches::SavedSearchPage;
 use components::storage_status_banner::StorageStatusBanner;
 use components::update_banner::UpdateAvailableBanner;
 use hooks::Clock;
@@ -85,6 +84,7 @@ use replay_control_core::update::UpdateCheck;
 use replay_control_core::{asset_health::AssetHealthIssue, update::UpdateState};
 use server_fns::{Activity, CorruptionStatus};
 use types::{NowPlayingState, RomWatcherStatus, StorageStatus};
+use ui::modern::playlists::{self, Picker, PlaylistDetail, PlaylistManager};
 
 #[cfg(any(feature = "ssr", feature = "hydrate"))]
 const INITIAL_NOW_PLAYING_GLOBAL: &str = "__REPLAY_INITIAL_NOW_PLAYING";
@@ -95,7 +95,9 @@ pub(crate) fn page_library_key() -> String {
         .get_element_by_id("library-key")
         .and_then(|meta| meta.get_attribute("content"))
         .unwrap_or_default();
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "ssr", not(target_arch = "wasm32")))]
+    return expect_context::<AppState>().library_key();
+    #[cfg(not(any(feature = "ssr", target_arch = "wasm32")))]
     String::new()
 }
 
@@ -162,7 +164,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
 pub fn App() -> impl IntoView {
     provide_i18n();
     ui::provide_interface();
-    components::saved_searches::provide_saved_searches();
+    playlists::provide_playlists();
     provide_confirm_dialog();
 
     let update_state = RwSignal::new(UpdateState::default());
@@ -241,6 +243,7 @@ fn AppChrome() -> impl IntoView {
         <SseEventsListener />
         <SearchShortcut />
         <ui::Layout>
+            <Picker />
             <ui::InsiderRefresh />
             <StatusStack />
             <UpdateAvailableBanner global=true />
@@ -266,7 +269,8 @@ fn AppChrome() -> impl IntoView {
                     <Route path=path!("/settings/replay-net-control") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><ReplayNetControlPage /></ErrorBoundary> } />
                     <Route path=path!("/settings/game-library") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
                     <Route path=path!("/settings/metadata") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><MetadataPage /></ErrorBoundary> } />
-                    <Route path=path!("/settings/searches") view=SavedSearchPage />
+                    <Route path=path!("/playlists") view=PlaylistManager />
+                    <Route path=path!("/playlists/:id") view=PlaylistDetail />
                     <Route path=path!("/settings/skin") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><SkinPage /></ErrorBoundary> } />
                     <Route path=path!("/settings/logs") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><LogsPage /></ErrorBoundary> } />
                     <Route path=path!("/settings/github") view=|| view! { <ErrorBoundary fallback=|errors| view! { <ErrorDisplay errors /> }><GithubPage /></ErrorBoundary> } />

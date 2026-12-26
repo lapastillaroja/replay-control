@@ -1,3 +1,4 @@
+use crate::ui::modern::playlists::PlaylistButton;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map};
@@ -598,6 +599,7 @@ fn GameDetailContent(
         // Launch on TV (prominent CTA)
         <section class="game-launch-cta">
             <div class="game-launch-row">
+                <PlaylistButton system=system_sv filename=filename_sv />
                 <GameLaunchAction
                     system=system_sv
                     filename=filename_sv

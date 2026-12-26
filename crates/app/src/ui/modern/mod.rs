@@ -1,5 +1,6 @@
 pub mod collection;
 pub mod home;
+pub mod playlists;
 pub mod search;
 pub mod settings;
 use leptos::prelude::*;

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use server_fn::ServerFnError;
 
 use crate::components::confirm_dialog::use_confirm_dialog;
-use crate::components::saved_searches::SavedSearchSettings;
+
 use crate::components::status_message::StatusMessage;
 use crate::hooks::use_update_state;
 use crate::i18n::{Key, Locale, t, tf, use_i18n};
@@ -170,7 +170,12 @@ pub(crate) fn LibraryGamesSection() -> impl IntoView {
         <section class="settings-section" id=SECTION_LIBRARY_GAMES>
             <h3 class="section-title">{move || t(i18n.locale.get(), Key::SettingsSectionLibraryGames)}</h3>
             <div class="settings-section-body">
-                <SavedSearchSettings />
+                {modern.then(|| view!{<div class="menu-list">
+                <A href="/playlists" attr:class="menu-item">
+                    <span class="menu-label">{move || t(i18n.locale.get(),Key::MyPlaylists)}</span>
+                    <span class="menu-chevron">"›"</span>
+                </A>
+            </div>})}
                 {modern.then(|| view! { <modern::search::SearchPreference /> })}
                 <Suspense fallback=|| ()>
                     {move || Suspend::new(async move {

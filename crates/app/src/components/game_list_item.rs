@@ -1,3 +1,4 @@
+use crate::ui::modern::playlists::PlaylistButton;
 use leptos::either::Either;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -9,7 +10,7 @@ use crate::i18n::{Key, t, tf, use_i18n};
 use crate::server_fns;
 
 #[derive(Clone, Copy)]
-pub struct FavoriteChanges(pub Trigger);
+pub struct FavoriteChanges(pub RwSignal<u64>);
 
 /// Unified game list row component used across search results, developer pages,
 /// system ROM lists, and other game lists. Shows box art, game name, optional
@@ -24,6 +25,7 @@ pub fn GameListItem(
     /// Show the system name (e.g., for cross-system lists like developer page).
     #[prop(default = false)]
     show_system: bool,
+    #[prop(default = None)] actions: Option<AnyView>,
     #[prop(default = true)] show_favorite: bool,
     #[prop(default = false)] is_favorite: bool,
     #[prop(default = None)] genre: Option<String>,
@@ -67,7 +69,7 @@ pub fn GameListItem(
     let changes = use_context::<FavoriteChanges>();
     let complete = move |success: bool| {
         if success && let Some(changes) = changes {
-            changes.0.notify();
+            changes.0.update(|revision| *revision += 1);
         }
     };
     let is_fav = RwSignal::new(is_favorite);
@@ -114,15 +116,33 @@ pub fn GameListItem(
         });
     };
 
-    // Launch state + handler from the shared hook. The <button> markup stays
-    // inline below (a shared child component lost taps on iOS Safari after a
-    // swipe-back); only the handler logic is shared.
-    let LaunchControl {
-        restriction,
-        launching,
-        launch_failed,
-        on_launch,
-    } = use_launch_control(system, rom_filename, rom_path, row_label);
+    let actions = actions.unwrap_or_else(|| {
+        // Launch state + handler from the shared hook. The <button> markup stays
+        // inline below (a shared child component lost taps on iOS Safari after a
+        // swipe-back); only the handler logic is shared.
+        let LaunchControl {
+            restriction,
+            launching,
+            launch_failed,
+            on_launch,
+        } = use_launch_control(system, rom_filename, rom_path, row_label);
+
+        view! {
+            <PlaylistButton system filename=rom_filename />
+            <button
+                type="button"
+                class="game-action-launch game-list-launch-btn"
+                class:game-list-launch-pending=move || launching.get()
+                class:game-list-launch-error=move || launch_failed.get()
+                disabled=move || launching.get() || restriction.get().is_some()
+                title=move || restriction.get().unwrap_or_else(|| t(i18n.locale.get(), Key::GameDetailLaunch).to_string())
+                aria-label=move || restriction.get().unwrap_or_else(|| t(i18n.locale.get(), Key::GameDetailLaunch).to_string())
+                on:click=move |_| on_launch.run(())
+            >
+                <span class="game-action-icon">{"\u{25B6}"}</span>
+            </button>
+        }.into_any()
+    });
 
     view! {
         <div class="game-list-item">
@@ -203,18 +223,7 @@ pub fn GameListItem(
                 </div>
             </div>
 
-            <button
-                type="button"
-                class="game-action-launch game-list-launch-btn"
-                class:game-list-launch-pending=move || launching.get()
-                class:game-list-launch-error=move || launch_failed.get()
-                disabled=move || launching.get() || restriction.get().is_some()
-                title=move || restriction.get().unwrap_or_else(|| t(i18n.locale.get(), Key::GameDetailLaunch).to_string())
-                aria-label=move || restriction.get().unwrap_or_else(|| t(i18n.locale.get(), Key::GameDetailLaunch).to_string())
-                on:click=move |_| on_launch.run(())
-            >
-                <span class="game-action-icon">{"\u{25B6}"}</span>
-            </button>
+            {actions}
         </div>
     }
 }

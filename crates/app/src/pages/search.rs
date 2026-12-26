@@ -1,6 +1,6 @@
 use crate::ui::modern::collection::CollectionHeader;
 use leptos::prelude::*;
-use leptos_router::components::Redirect;
+use leptos_router::components::{A, Redirect};
 #[cfg(feature = "hydrate")]
 use leptos_router::hooks::use_navigate;
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
@@ -11,12 +11,15 @@ use server_fn::ServerFnError;
 use crate::components::filter_chips::FilterState;
 use crate::components::game_list_item::{FavoriteChanges, GameListItem};
 use crate::components::genre_dropdown::GenreDropdown;
-use crate::components::saved_searches::{SaveSearch, SavedLinks, Scope, SearchParams};
-use crate::components::search_controls::{RandomGameButton, SearchControls};
+use crate::components::search_controls::{
+    FilterToggle, RandomGameButton, SearchControls, SearchScope,
+};
+use crate::components::search_params::{Scope, SearchParams};
 use crate::hooks::use_debounced;
 use crate::hooks::use_infinite_scroll;
 use crate::i18n::{Key, Locale, t, tf, use_i18n};
-use crate::server_fns::{self, GlobalSearchResults, RomListEntry, SystemSummary};
+use crate::server_fns::{self, GlobalSearchResults, RomListEntry};
+use crate::ui::modern::playlists::{PlaylistShortcuts, SaveSearch};
 
 #[component]
 pub fn SearchRedirect(key: &'static str, filter: &'static str) -> impl IntoView {
@@ -78,7 +81,7 @@ pub fn SearchPage() -> impl IntoView {
 fn SearchForm(modern: bool) -> impl IntoView {
     let i18n = use_i18n();
     if modern {
-        provide_context(FavoriteChanges(Trigger::new()));
+        provide_context(FavoriteChanges(RwSignal::new(0)));
     }
     let query_map = use_query_map();
     #[cfg(feature = "hydrate")]
@@ -90,7 +93,7 @@ fn SearchForm(modern: bool) -> impl IntoView {
     let filters = FilterState::from_query_map(&qm);
     let scope = RwSignal::new(Scope::from_query(&qm));
     let autofocus = !modern || !scope.read_untracked().active();
-    let editing = qm.get("edit").as_deref() == Some("true");
+    let editing = RwSignal::new(qm.get("edit").filter(|_| modern).unwrap_or_default());
     #[cfg(feature = "hydrate")]
     if modern {
         use crate::ui::modern::search::apply_defaults;
@@ -146,9 +149,14 @@ fn SearchForm(modern: bool) -> impl IntoView {
         // The router finishes pushState after mount. Replacing it on the first
         // run would overwrite the previous history entry.
         Effect::watch(
-            move || submitted.get(),
-            move |params, _, _| {
-                let url = params.exact_href();
+            move || (submitted.get(), editing.get()),
+            move |(params, id), _, _| {
+                let mut url = params.exact_href();
+                if !id.is_empty() {
+                    url.push(if url.contains('?') { '&' } else { '?' });
+                    url.push_str("edit=");
+                    url.push_str(&urlencoding::encode(id));
+                }
                 let _ = window().history().and_then(|history| {
                     history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
                 });
@@ -188,6 +196,15 @@ fn SearchForm(modern: bool) -> impl IntoView {
         debounced_query.set(String::new());
     });
 
+    let no_matches = Signal::derive(move || {
+        current.get() != submitted.get()
+            || results.with(|value| {
+                value
+                    .as_ref()
+                    .and_then(|v| v.as_ref().ok())
+                    .is_none_or(|data| data.total_results == 0)
+            })
+    });
     let show_empty_panel = move || !current.read().searchable();
     let on_recent_click = move |query: String| {
         search_input.set(query.clone());
@@ -210,11 +227,12 @@ fn SearchForm(modern: bool) -> impl IntoView {
         #[cfg(feature = "hydrate")]
         {
             let navigate = navigate.get_value();
-            let target = system.get_untracked();
+            let params = current.get_untracked();
             leptos::task::spawn_local(async move {
-                let result = match target {
-                    Some(id) => server_fns::random_game_for_system(id).await,
-                    None => server_fns::random_game().await,
+                let result = if modern && params.searchable() {
+                    server_fns::random_search_match(params).await
+                } else {
+                    server_fns::random_game().await
                 };
                 match result {
                     Ok((system, rom_filename)) => {
@@ -255,15 +273,14 @@ fn SearchForm(modern: bool) -> impl IntoView {
 
     view! {
         <div class="page search-page">
+            <Show when=move||!editing.read().is_empty()>
+                <A href=move||format!("/playlists/{}",urlencoding::encode(&editing.read())) attr:class="pl-back">
+                    "‹ "{move||t(i18n.locale.get(),Key::PlBack)}
+                </A>
+            </Show>
             {modern.then(||view!{<CollectionHeader scope />})}
             <div class="global-search-controls" class:filters-expanded=move ||expanded.get()>
-                {modern.then(move ||view!{
-                    <button class="collection-filters filter-chip" aria-expanded=move ||expanded.get().to_string()
-                        on:click=move |_| expanded.update(|value| *value = !*value)>
-                        {move ||t(i18n.locale.get(), Key::CollectionFilters)}
-                        {move ||if expanded.get() {" ▴"} else {" ▾"}}
-                    </button>
-                })}
+                {modern.then(move ||view!{<FilterToggle expanded/>})}
                 <SearchControls
                     modern
                     query=search_input
@@ -275,20 +292,20 @@ fn SearchForm(modern: bool) -> impl IntoView {
                 />
 
                 <SearchScope scope>
-                    <Show when=move ||system.read().is_some()>
-                        <RandomGameButton loading=random_loading on_click=on_random_game />
+                    <Show when=move ||modern && !show_empty_panel()>
+                        <Suspense><RandomGameButton matched=true disabled=no_matches loading=random_loading on_click=on_random_game /></Suspense>
                     </Show>
                 </SearchScope>
                 <Show when=move ||filters.only_mature.get()>
                     <button class="filter-chip filter-chip-active" on:click=move |_|filters.only_mature.set(false)>{move ||t(i18n.locale.get(),Key::GameDetailMatureCategory)}" ×"</button>
                 </Show>
-                <SaveSearch current editing load />
+                <SaveSearch current editing load modern />
             </div>
 
             // Empty state panel: recent searches + random game.
-            <Show when=show_empty_panel>
+            <Show when=move||show_empty_panel() && editing.read().is_empty()>
                 <div class="search-empty-panel">
-                    <SavedLinks load />
+                    {modern.then(||view!{<PlaylistShortcuts />})}
                     <RecentSearches
                         searches=recent_searches
                         on_click=on_recent_click
@@ -403,86 +420,6 @@ fn RecentSearches(
                         }).collect::<Vec<_>>()
                     }}
                 </div>
-            </div>
-        </Show>
-    }
-}
-
-#[component]
-fn SearchScope(scope: RwSignal<Scope>, children: Children) -> impl IntoView {
-    let i18n = use_i18n();
-    let systems = Resource::new_blocking(|| (), |_| server_fns::get_systems());
-    let open = RwSignal::new(false);
-    let toggle = move |_| open.update(|value| *value = !*value);
-    let chips = move || {
-        let scope_value = scope.get();
-        let board = scope_value.board_label();
-        let mut chips = Vec::new();
-        for id in scope_value.systems {
-            let label = system_display_name(&id);
-            chips.push(view! {
-                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.toggle_system(&id))>{label}" ×"</button>
-            }.into_any());
-        }
-        if !scope_value.developer.is_empty() {
-            chips.push(view! {
-                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.developer.clear())>{scope_value.developer}" ×"</button>
-            }.into_any());
-        }
-        if !board.is_empty() {
-            chips.push(view! {
-                <button class="filter-chip filter-chip-active" on:click=move |_| scope.update(|s|s.board.clear())>{board}" ×"</button>
-            }.into_any());
-        }
-        chips
-    };
-    view! {
-        <div class="search-scope">
-            <button class="filter-chip choose-systems" aria-expanded=move ||open.get().to_string() on:click=toggle>
-                {move || t(i18n.locale.get(),Key::CommonSystems)}{move || if open.get() {" ▴"} else {" ▾"}}
-            </button>
-            {chips}
-            {children()}
-        </div>
-        <Suspense>
-            {move || Suspend::new(async move {
-                let items = systems.await?;
-                Ok::<_,ServerFnError>(view! { <SystemPicker items scope open /> })
-            })}
-        </Suspense>
-    }
-}
-
-#[component]
-fn SystemPicker(
-    items: Vec<SystemSummary>,
-    scope: RwSignal<Scope>,
-    open: RwSignal<bool>,
-) -> impl IntoView {
-    let i18n = use_i18n();
-    let find = RwSignal::new(String::new());
-    let mut items = items;
-    items.retain(|item| item.game_count > 0);
-    items.sort_by_cached_key(|item| item.display_name.to_lowercase());
-    let items = StoredValue::new(items);
-    let options = move || {
-        let text = find.read().trim().to_lowercase();
-        items.with_value(|list|list.iter().filter(|item| item.display_name.to_lowercase().contains(&text) || item.folder_name.contains(&text)).map(|item|{
-            let id=StoredValue::new(item.folder_name.clone());
-            let checked=move || scope.read().systems.contains(&id.get_value());
-            let toggle=move |_|scope.update(|s|s.toggle_system(&id.get_value()));
-            let name=item.display_name.clone();
-            let count=item.game_count;
-            view! {
-                <label><input type="checkbox" prop:checked=checked on:change=toggle />{name}<small>{count}</small></label>
-            }
-        }).collect_view())
-    };
-    view! {
-        <Show when=move || open.get()>
-            <div class="system-picker">
-                <input type="search" class="form-input" placeholder=move || t(i18n.locale.get(),Key::SearchSystemsHint) aria-label=move || t(i18n.locale.get(),Key::SearchSystemsHint) bind:value=find />
-                <div>{options}</div>
             </div>
         </Show>
     }

@@ -38,7 +38,7 @@ fn search_terms(id: &str) -> &'static [Key] {
         ],
         SECTION_LIBRARY_GAMES => &[
             Key::MoreMetadata,
-            Key::SavedSearches,
+            Key::MyPlaylists,
             Key::SearchExclusions,
             Key::RegionTitle,
             Key::LanguageTitle,

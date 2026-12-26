@@ -11,7 +11,6 @@ use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::game_section_row::GameSectionRow;
 use crate::components::game_shelf::GameShelf;
 use crate::components::hero_card::{FeaturedControls, FeaturedGame, GameScrollCard};
-use crate::components::saved_searches::SavedLinks;
 use crate::components::setup_checklist::SetupChecklist;
 use crate::components::stat_card::StatCard;
 use crate::components::system_card::SystemCard;
@@ -19,6 +18,7 @@ use crate::hooks::use_scroll_memory;
 use crate::i18n::{Key, key_from_str, t, tf, use_i18n};
 use crate::server_fns;
 use crate::server_fns::RecentWithArt;
+use crate::ui::modern::playlists::PlaylistShelf;
 use crate::util::format_storage_size_short;
 
 #[component]
@@ -126,7 +126,7 @@ pub fn HomePage() -> impl IntoView {
                     </Suspense>
                 </section>
 
-                <SavedLinks />
+                {modern.then(|| view!{<PlaylistShelf />})}
                 <div id="home-discover" class="home-discover">
                     <Suspense fallback=move || view! { <RecommendationsSkeleton /> }>
                         {move || Suspend::new(async move {
