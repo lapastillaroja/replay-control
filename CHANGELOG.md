@@ -4,23 +4,26 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
-## [Unreleased]
+## [2.0.0-beta.1]
 
-> The next release requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
+> This beta requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
 
 ### Added
 
-- **Modern interface preview** for RC Insiders. Choose Classic or Modern for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
+- **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
-- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported.
+- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).
 - **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
 - **Modern collection overviews** bring system, developer and arcade board browsing into Search, with library statistics, related collections and offline Wikipedia excerpts in English, Spanish and Japanese. Filter by decade or year range and choose whether to hide hacks, betas, clones and translations by default.
-- **Saved searches** for RC Insiders. Save a search and its filters as a Discover link on Home. Open Search for the five newest links and a shortcut to manage the full list. Searches stay in this browser.
+- **My Playlists** in Modern. Pick games by hand or save a search as a Smart Playlist. Each library keeps its own lists across browsers and rebuilds. Everyone can create three of each type.
+- **RC Insiders** can create unlimited playlists, customise covers and back up or restore RePlayOS favourites as ZIP files.
 - **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
 - **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.
 
 ### Changed
 
+- Flatpak users can download the selected release directly from Settings → Updates.
+- Replay Control now installs and updates through a Debian package on Raspberry Pi. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
 - RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.
 - When anonymous analytics are enabled, reports include the RePlayOS version when available.
 - The project now uses Leptos and Axum 0.8. The [Rust workspace](README.md#project-structure) lives under `crates/` and uses Cargo resolver 3.
