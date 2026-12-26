@@ -1,3 +1,5 @@
+#[cfg(feature = "library")]
+pub mod favorite_archive;
 pub mod favorites;
 pub(crate) mod fs_walk;
 pub mod recents;

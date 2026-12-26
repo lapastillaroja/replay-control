@@ -8,6 +8,8 @@ How user settings work — the preferences that customize your app experience wi
 
 User settings are accessible from the **Settings** page (`/settings`) and control how the app displays information, which regional variants you prefer, and how it communicates with external services.
 
+Modern is the default. During the beta, choose **Appearance → Interface** to switch between Modern and Classic in this browser. If the page won’t open, visit /interface on your device to return to Classic.
+
 In Classic on desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
 
 Modern has a searchable overview with shortcuts to Wi-Fi and available updates. In **Appearance**, you can hide the save slots on the last played game and latest favourite. They are shown by default. This preference applies to the current browser and leaves the saves on your device untouched.
@@ -76,6 +78,12 @@ Use **Save & Reboot RePlayOS** to apply changes. Rebooting RePlayOS stops any ru
 Wi-Fi, NFS, and RetroAchievements settings use the same apply flow: Replay Control sends the changes through the RePlayOS API, then asks RePlayOS to reboot so the new system-level settings take effect. On development systems outside RePlayOS, these system settings are skipped.
 
 On RePlayOS 2.0 and newer, Wi-Fi security is selected automatically, so the older security-mode control is hidden and is not sent when saving Wi-Fi settings.
+
+## RC Insiders
+
+On RePlayOS, sign in as an administrator over HTTPS. Copy the current code from the members-only Patreon post into **Settings → RC Insiders** and save. The device checks the code offline. When it expires, use the replacement from Patreon. Your existing playlists stay available.
+
+RC Insiders adds unlimited [playlists](search.md#my-playlists), custom playlist artwork and favourites backups. To back up your shortlist, open **Favourites → Back up favourites → Export ZIP**. The backup contains favourite markers and their folders. It does not include games. To restore, select a ZIP and preview the import. Check the counts before importing. Existing files are preserved and entries for unavailable games are skipped.
 
 ## RePlayOS Insider
 

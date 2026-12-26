@@ -1,4 +1,5 @@
 pub mod collection;
+pub mod favorite_backup;
 pub mod home;
 pub mod playlists;
 pub mod search;

@@ -6,6 +6,18 @@ pub fn translate(key: Key) -> &'static str {
             "Patreon の会員限定投稿にある最新コードを使用してください。有効期限が切れたらここで更新できます。リストはそのまま利用できます。"
         }
         Key::RcBenefits => "リスト数無制限、カバーの変更、お気に入りのバックアップ",
+        Key::FavBackup => "お気に入りのバックアップ",
+        Key::FavExport => "ZIP をエクスポート",
+        Key::FavPreview => "インポートを確認",
+        Key::FavImport => "お気に入りをインポート",
+        Key::FavSummary => "追加 {0} · 重複 {1} · ゲームなし {2} · 競合 {3}",
+        Key::FavHint => {
+            "お気に入りの情報とフォルダーのみを含みます。既存のファイルは上書きしません。"
+        }
+        Key::FavExportFailed => {
+            "すべてのお気に入りをエクスポートできませんでした。お気に入りのファイルとストレージを確認して、もう一度お試しください。"
+        }
+        Key::FavFail => "ZIP ファイルとストレージを確認してください。",
         Key::PlManual => "プレイリスト",
         Key::PlSmart => "スマートプレイリスト",
         Key::PlCreate => "リストを作成",

@@ -352,6 +352,7 @@ fn is_user_route(method: &axum::http::Method, path: &str) -> bool {
         (method, path),
         (&Method::POST, "/interface")
             | (&Method::POST, "/api/favorites")
+            | (&Method::POST, "/api/favorites/import")
             | (&Method::DELETE, "/api/favorites")
             | (&Method::PUT, "/api/favorites/group")
             | (&Method::PUT, "/api/favorites/flatten")

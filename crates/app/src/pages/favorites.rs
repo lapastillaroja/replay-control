@@ -1,5 +1,6 @@
 use crate::components::game_shelf::GameShelf;
 use crate::components::status_message::StatusMessage;
+use crate::ui::modern::favorite_backup::FavoriteBackup;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
@@ -36,6 +37,7 @@ pub fn FavoritesPage() -> impl IntoView {
                     Ok::<_, ServerFnError>(view! { <FavoritesContent controls favs modern recommendations /> })
                 })}
             </Suspense>
+            {modern.then(||view!{<FavoriteBackup/>})}
         </div>
     }
 }
