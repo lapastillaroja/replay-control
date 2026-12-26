@@ -17,9 +17,7 @@ press browser Back:
 
 Chromium auto-restores inner scroll on history navigation (which masks the bug);
 iOS Safari — where it was reported — does not, so these tests force manual scroll
-restoration to measure *our* behaviour. Seeded games have no box art, so their
-placeholder cards shrink to fit and the row never overflows; the tests inject
-fixed-width cards to recreate the production (real box art) overflow.
+restoration to measure *our* behaviour.
 
 Container only — seeds /media/usb and restarts the app to scan.
 """
@@ -29,13 +27,11 @@ from playwright.sync_api import expect
 
 from conftest import (
     CONTAINER,
-    exec_cmd,
     goto_hydrated,
     reset_library,
     restart_app_and_scan,
     seed_recent,
     seed_rom,
-    wait_for_app,
     wait_hydrated,
 )
 
@@ -63,24 +59,10 @@ _SEEDS = [
     ("sega_gg", "Laser Blast.gg"),
 ]
 
-# Force fixed-width, non-shrinking cards so a row overflows (and is horizontally
-# scrollable) exactly as it does in production with real box art. The recs rows'
-# flex items are `.scroll-card-item`; the Last Played row wraps each card in a
-# `.recent-card-wrapper`. The stylesheet lives in <head> and survives SPA Back.
-_FORCE_SCROLLABLE = (
-    ".scroll-card-row{display:flex !important;overflow-x:auto !important;}"
-    ".scroll-card-item,.recent-card-wrapper{flex:0 0 150px !important;"
-    "min-width:150px !important;max-width:150px !important;}"
-)
-
 
 def _teardown_library():
     reset_library()
-    try:
-        exec_cmd("systemctl restart replay-control")
-        wait_for_app(60)
-    except Exception:  # noqa: BLE001
-        pass
+    restart_app_and_scan(expect_systems=())
 
 
 @pytest.fixture()
@@ -118,25 +100,36 @@ def _prepare(page):
     """Phone viewport + manual scroll restoration (so we measure our code, not
     chromium's), then navigate to a hydrated home page."""
     page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
     page.add_init_script("window.history.scrollRestoration = 'manual';")
     goto_hydrated(page, "/")
 
 
-def _scroll_and_save(page, row):
-    """Force the row scrollable, scroll it right, and return the saved offset."""
-    page.add_style_tag(content=_FORCE_SCROLLABLE)
-    page.wait_for_timeout(50)
-    cards = row.locator("a").count()
-    max_scroll = row.evaluate("el => el.scrollWidth - el.clientWidth")
-    assert max_scroll > 0, f"row should overflow (cards={cards}, max_scroll={max_scroll})"
-    row.evaluate("(el, x) => { el.scrollLeft = x; }", min(200, max_scroll))
-    page.wait_for_timeout(150)
-    saved = row.evaluate("el => Math.round(el.scrollLeft)")
-    assert saved > 0, f"row should be scrolled before navigating away (got {saved})"
+def _open_scrolled_card(page, row):
+    """Use the Modern controls and open a card without scrolling back to the first."""
+    shelf = row.locator("..")
+    shelf.locator(".shelf-next").click()
+    expect(shelf.locator(".shelf-prev")).to_be_enabled()
+    saved, index = row.evaluate("""el => {
+        const bounds = el.getBoundingClientRect();
+        const index = Array.from(el.querySelectorAll('a')).findIndex(card => {
+            const rect = card.getBoundingClientRect();
+            return rect.left >= bounds.left && rect.right <= bounds.right;
+        });
+        return [Math.round(el.scrollLeft), index];
+    }""")
+    assert saved > 0 and index > 0
+    link = row.locator("a").nth(index)
+    href = link.get_attribute("href")
+    link.click()
+    page.wait_for_url(f"**{href}", timeout=15000)
+    wait_hydrated(page)
+    page.go_back()
+    wait_hydrated(page)
     return saved
 
 
-def _assert_restored(page, row_selector_js, saved, label):
+def _assert_restored(page, row_selector_js, saved):
     # Wait for the rAF restore to land (generous: dev-fast hydration is slow).
     page.wait_for_function(
         f"([want]) => {{ const el = {row_selector_js}; return el && Math.abs(el.scrollLeft - want) <= 3; }}",
@@ -153,16 +146,8 @@ def test_recommendations_row_keeps_horizontal_scroll_on_back(page, seeded_recs_l
     row = page.locator(".scroll-card-row", has=page.locator("a")).first
 
     hrefs_before = _hrefs(row)
-    saved = _scroll_and_save(page, row)
+    saved = _open_scrolled_card(page, row)
 
-    href = first_card.get_attribute("href")
-    first_card.click()
-    page.wait_for_url(f"**{href}", timeout=15000)
-    wait_hydrated(page)
-    page.go_back()
-    wait_hydrated(page)
-
-    # Wait for a real card to re-appear before measuring (robust to slow hydration).
     expect(page.locator(".scroll-card-row a").first).to_be_visible(timeout=25000)
     row_back = page.locator(".scroll-card-row", has=page.locator("a")).first
 
@@ -170,7 +155,7 @@ def test_recommendations_row_keeps_horizontal_scroll_on_back(page, seeded_recs_l
     assert _hrefs(row_back) == hrefs_before, "Back should resume the same recommendation set"
 
     # …and the row is scrolled back to where it was.
-    _assert_restored(page, "document.querySelector('.scroll-card-row')", saved, "recommendations")
+    _assert_restored(page, "document.querySelector('.scroll-card-row')", saved)
     restored = row_back.evaluate("el => Math.round(el.scrollLeft)")
     assert abs(restored - saved) <= 3, f"expected ~{saved}, got {restored}"
 
@@ -184,15 +169,7 @@ def test_last_played_row_keeps_horizontal_scroll_on_back(page, seeded_recents_li
 
     expect(page.locator(".recent-delete-btn").first).to_be_visible(timeout=20000)
     row = _recents_row(page)
-    saved = _scroll_and_save(page, row)
-
-    first_link = row.locator("a").first
-    href = first_link.get_attribute("href")
-    first_link.click()
-    page.wait_for_url(f"**{href}", timeout=15000)
-    wait_hydrated(page)
-    page.go_back()
-    wait_hydrated(page)
+    saved = _open_scrolled_card(page, row)
 
     expect(page.locator(".recent-delete-btn").first).to_be_visible(timeout=25000)
     row_back = _recents_row(page)
@@ -200,7 +177,6 @@ def test_last_played_row_keeps_horizontal_scroll_on_back(page, seeded_recents_li
         page,
         "Array.from(document.querySelectorAll('.scroll-card-row')).find(r => r.querySelector('.recent-delete-btn'))",
         saved,
-        "last-played",
     )
     restored = row_back.evaluate("el => Math.round(el.scrollLeft)")
     assert abs(restored - saved) <= 3, f"Last Played should restore scroll on Back: expected ~{saved}, got {restored}"

@@ -18,40 +18,11 @@ from urllib.request import urlopen
 
 import pytest
 
-from conftest import PI_URL, exec_cmd
+from conftest import PI_URL, exec_cmd, library_db_path
 
 SEL_CORRUPTION_BANNER = ".corruption-banner"
 SEL_HYDRATED_CORRUPTION_BANNER = ".corruption-banner.is-hydrated"
 USER_DATA_DB = "/media/usb/.replay-control/user_data.db"
-# library.db moved to a per-host central location keyed by storage id in
-# v0.4.0-beta.5. Resolve at runtime via the marker file so the test doesn't
-# drift on storage swaps. The data dir is `/var/lib/replay-control` on Pi
-# (default) but `<storage>/.replay-control-data` when the app is started
-# with `--storage-path` (the container test runner does this); probe both.
-STORAGE_ID_MARKER = "/media/usb/.replay-control/storage-id"
-DATA_DIR_CANDIDATES = (
-    "/var/lib/replay-control/storages",
-    "/media/usb/.replay-control-data/storages",
-)
-
-
-def _library_db_path() -> str:
-    """Resolve the central library.db file for the currently-attached
-    storage."""
-    storage_id = exec_cmd(f"cat {STORAGE_ID_MARKER}").strip()
-    if not storage_id:
-        pytest.fail(
-            f"storage-id marker missing at {STORAGE_ID_MARKER}; "
-            "service hasn't attached this storage yet"
-        )
-    for root in DATA_DIR_CANDIDATES:
-        candidate = f"{root}/{storage_id}/library.db"
-        if exec_cmd(f"test -f {candidate} && echo ok").strip() == "ok":
-            return candidate
-    pytest.fail(
-        f"library.db missing under any known data dir for id {storage_id}; "
-        f"checked {DATA_DIR_CANDIDATES}"
-    )
 
 
 def _wait_for_server(timeout_s: int = 30) -> None:
@@ -125,7 +96,7 @@ def preserve_user_data():
 
 @pytest.fixture()
 def preserve_library_db():
-    yield from _preserve_db(_library_db_path())
+    yield from _preserve_db(library_db_path())
 
 
 # ── user_data.db ─────────────────────────────────────────────────────────────
@@ -204,7 +175,7 @@ def test_library_clobbered_header_does_not_crash_service(
     """Service must not crash-loop on a clobbered library.db header at
     startup. `LibraryDb::open_at`'s pre-flight should detect the bad header
     and delete the file before `Connection::open` errors."""
-    _corrupt_db_and_restart(_library_db_path())
+    _corrupt_db_and_restart(library_db_path())
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     page.wait_for_selector("body", timeout=10000)

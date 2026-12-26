@@ -1,4 +1,4 @@
-"""Opt-in, read-only device checks. Never changes the token or launches a game."""
+"""Launch gates and RePlayOS Insider status on the fixture or an opt-in device."""
 import json
 import os
 import re
@@ -6,24 +6,12 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PI_URL
+from conftest import CONTAINER, open_authenticated
 
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("INSIDER_CAPABILITY_TEST"),
+pytestmark = [pytest.mark.usefixtures("connected_replayos"), pytest.mark.skipif(
+    not CONTAINER and not os.environ.get("INSIDER_CAPABILITY_TEST"),
     reason="requires a connected device with GameCube and PS2 games",
-)
-
-
-def open_authenticated(page, path):
-    page.goto(PI_URL + path, wait_until="domcontentloaded", timeout=60000)
-    page.locator(".initial-loading-shell").wait_for(state="hidden", timeout=120000)
-    if "/login" in page.url:
-        password = page.locator("#login-admin-password")
-        password.fill(os.environ.get("PI_PASS", "replayos"))
-        page.locator("form").filter(has=password).locator("button").click()
-        page.wait_for_url(lambda url: "/login" not in str(url), timeout=60000)
-        page.goto(PI_URL + path, wait_until="domcontentloaded")
-        page.locator(".initial-loading-shell").wait_for(state="hidden", timeout=120000)
+)]
 
 
 @pytest.mark.parametrize("system", ["nintendo_gc", "sony_ps2"])
@@ -38,7 +26,7 @@ def open_authenticated(page, path):
     ("unknown", True, [], True),
 ])
 def test_launch_access_without_changing_device(page, system, version, enabled, features, locked):
-    payload = {"insider_features": features, "video_engine": "vulkan"}
+    payload = {"insider_features": features, "vulkan_available": True, "video_engine": "vulkan"}
     if enabled is not None:
         payload["insider_enabled"] = enabled
     payload["version"] = version
@@ -57,7 +45,7 @@ def test_launch_access_without_changing_device(page, system, version, enabled, f
         else:
             route.continue_()
     page.route("**/sfn/**", intercept)
-    open_authenticated(page, "/games/" + system)
+    open_authenticated(page, "/search?system=" + system)
 
     page.wait_for_function("() => document.querySelector('.game-list-launch-btn') !== null")
     button = page.locator(".game-list-launch-btn").first
@@ -85,6 +73,7 @@ def test_vulkan_required_launch_is_disabled_with_guidance(page):
         "version": "2.2.19",
         "insider_enabled": True,
         "insider_features": ["gamecube", "playstation2", "vulkan"],
+        "vulkan_available": True,
         "video_engine": "opengles",
     }
     def intercept(route):
@@ -93,7 +82,7 @@ def test_vulkan_required_launch_is_disabled_with_guidance(page):
         else:
             route.continue_()
     page.route("**/sfn/**", intercept)
-    open_authenticated(page, "/games/nintendo_gc")
+    open_authenticated(page, "/search?system=nintendo_gc")
     button = page.locator(".game-list-launch-btn").first
     expect(button).to_be_disabled(timeout=30000)
     expect(button).to_have_attribute("title", re.compile("Preferred Renderer"))

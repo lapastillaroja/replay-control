@@ -6,8 +6,6 @@ mutate `/media/usb`, restart the service, and drive the same server functions
 the UI uses, so they should not run against a developer's real Pi library.
 """
 
-import time
-
 import pytest
 from playwright.sync_api import expect
 
@@ -17,7 +15,9 @@ from conftest import (
     ActivityStream,
     container_logs,
     exec_checked,
-    new_logs_since,
+    library_db_path,
+    seed_rom,
+    wait_for_activity_idle,
     wait_for_app,
     wait_for_library_ready,
     wait_for_new_log,
@@ -37,7 +37,6 @@ def isolated_container_library():
 
 
 def _reset_container_library(worker_count: int):
-    logs_before = container_logs()
     exec_checked(
         f"""
         systemctl stop replay-control >/dev/null 2>&1 || true
@@ -49,7 +48,7 @@ def _reset_container_library(worker_count: int):
             /media/usb/.replay-control/library.db-* \
             /media/usb/.replay-control/media
         mkdir -p /media/usb/roms /media/usb/.replay-control/media
-        printf 'setup_dismissed = "true"\\n' > /media/usb/.replay-control/settings.cfg
+        printf 'analytics = "false"\\nsetup_dismissed = "true"\\n' > /media/usb/.replay-control/settings.cfg
         systemctl start replay-control >/dev/null
         """,
         timeout=30,
@@ -82,25 +81,6 @@ def _create_hash_workload_before_startup(count=80, size_mb=2):
     wait_for_app(timeout=90)
     wait_for_library_ready(("nintendo_nes",), timeout=120)
     wait_for_new_log(logs_before, "Identity phase: queued work finished", timeout=120)
-
-
-def _create_startup_skip_workload():
-    exec_checked(
-        """
-        set -e
-        roms=/media/usb/roms/sony_psx
-        mkdir -p "$roms"
-        printf 'rom-data' > "$roms/Crash Bandicoot.chd"
-        """,
-        timeout=30,
-    )
-
-
-def _restart_service_and_wait_idle(timeout=60):
-    logs_before = container_logs()
-    exec_checked("systemctl restart replay-control >/dev/null", timeout=30)
-    wait_for_app(timeout=timeout)
-    wait_for_library_ready((), timeout=timeout)
 
 
 def test_rebuild_streams_identity_progress_and_blocks_rescan(
@@ -151,35 +131,30 @@ def test_rebuild_streams_identity_progress_and_blocks_rescan(
         assert complete["progress"]["rows_done"] == complete["progress"]["rows_total"]
 
 
-@pytest.mark.skip(
-    reason="Asserts on pipeline log strings renamed away in 4b18996 "
-    "('L2 scan/discovery-save profile'), so it fails independent of this change. "
-    "Re-enable by asserting on a typed pipeline signal instead of grepping logs "
-    "(deferred — same log-coupling class as the readiness signal fixed here)."
-)
 def test_startup_verification_skips_unchanged_systems_but_reconciles_touched_rom(
     isolated_container_library,
 ):
-    _create_startup_skip_workload()
-    first_scan_before = container_logs()
-    _restart_service_and_wait_idle(timeout=90)
-    first_scan_logs = new_logs_since(first_scan_before)
-    assert "L2 discovery save profile: sony_psx:" in first_scan_logs
+    def restart_and_read_scan_token():
+        exec_checked("systemctl start replay-control")
+        wait_for_app()
+        wait_for_library_ready(["nintendo_nes"])
+        wait_for_activity_idle()
+        return int(exec_checked(f"""python3 - <<'PYTHON'
+import sqlite3
+db = sqlite3.connect("file:{library_db_path()}?mode=ro", uri=True)
+print(db.execute("SELECT scan_token FROM game_library WHERE system='nintendo_nes'").fetchone()[0])
+PYTHON"""))
 
-    unchanged_before = container_logs()
-    _restart_service_and_wait_idle(timeout=90)
-    unchanged_logs = new_logs_since(unchanged_before)
-    assert "L2 scan profile: sony_psx:" in unchanged_logs
-    assert "unchanged; skipped discovery save and enrichment" in unchanged_logs
-
-    time.sleep(1.1)
-    exec_checked("touch '/media/usb/roms/sony_psx/Crash Bandicoot.chd'", timeout=30)
-    touched_before = container_logs()
-    _restart_service_and_wait_idle(timeout=90)
-    touched_logs = new_logs_since(touched_before)
-    assert "L2 discovery save profile: sony_psx:" in touched_logs
-    assert "L2 scan profile: sony_psx:" in touched_logs
-    assert "sony_psx" in touched_logs
-    assert "unchanged; skipped discovery save and enrichment" not in "\n".join(
-        line for line in touched_logs.splitlines() if "sony_psx" in line
-    )
+    rom = "/media/usb/roms/nintendo_nes/Startup.nes"
+    exec_checked("systemctl stop replay-control")
+    seed_rom("nintendo_nes", "Startup.nes")
+    # Initial identity matching can invalidate enrichment. Let the next
+    # startup reconcile that change before comparing clean scans.
+    restart_and_read_scan_token()
+    exec_checked("systemctl stop replay-control")
+    first = restart_and_read_scan_token()
+    exec_checked("systemctl stop replay-control")
+    assert restart_and_read_scan_token() == first
+    exec_checked("systemctl stop replay-control")
+    exec_checked(f"touch -d '1 hour ago' '{rom}'")
+    assert restart_and_read_scan_token() > first

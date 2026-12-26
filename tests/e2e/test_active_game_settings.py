@@ -1,4 +1,4 @@
-"""Opt-in device test against an already running game; never launches or saves.
+"""Override controls on the fixture or an opt-in device. Never launches or saves.
 Set ACTIVE_GAME_DETAIL_PATH to its /games/<system>/<encoded-filename> path.
 Uses the English UI and a game with inherited horizontal position and room to step.
 Apply is intercepted in the browser, so no override reaches RePlayOS.
@@ -9,12 +9,10 @@ import json
 from urllib.parse import parse_qs
 import pytest
 from playwright.sync_api import expect
-from conftest import PI_URL
+from conftest import CONTAINER, goto_hydrated, open_authenticated
 
-@pytest.mark.skipif(not os.environ.get("ACTIVE_GAME_DETAIL_PATH"), reason="requires an already running game")
-def test_override_steps_hold_and_explicit_apply(page):
-    base = PI_URL
-    detail_path = os.environ["ACTIVE_GAME_DETAIL_PATH"]
+@pytest.mark.skipif(not CONTAINER and not os.environ.get("ACTIVE_GAME_DETAIL_PATH"), reason="requires an already running game")
+def test_override_steps_hold_and_explicit_apply(page, running_game):
     errors = []
     writes = []
     removals = []
@@ -60,14 +58,7 @@ def test_override_steps_hold_and_explicit_apply(page):
         else:
             route.continue_()
     page.route('**/sfn/**', intercept)
-    page.goto(base + '/settings/replayos', wait_until='domcontentloaded', timeout=60000)
-    page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
-    if '/login' in page.url:
-        page.locator('#login-admin-password').fill(os.environ.get('PI_PASS','replayos'))
-        page.locator('form').filter(has=page.locator('#login-admin-password')).locator('button').click()
-        expect(page).not_to_have_url(re.compile(r'/login(?:\?|$)'), timeout=60000)
-        page.goto(base+'/settings/replayos',wait_until='domcontentloaded')
-        page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
+    open_authenticated(page, "/settings/replayos")
     expect(page.locator('#link-play-mode')).to_be_visible(timeout=30000)
     expect(page.locator('#replayos-insider-token')).to_be_visible()
     # Exercise the async component owners on client-side navigation too.
@@ -78,8 +69,7 @@ def test_override_steps_hold_and_explicit_apply(page):
     expect(page.locator('#replayos-insider-token')).to_be_visible()
     assert page.evaluate('window.__settingsNavigationCheck === true')
     # Read-only navigation to the game already running; no launch or API writes.
-    page.goto(base+detail_path,wait_until='domcontentloaded',timeout=60000)
-    page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
+    goto_hydrated(page, running_game, timeout=60000)
     visible_rows = page.locator('.active-game-settings-scope-content:not([hidden]) .game-override-row')
     visible_apply = page.locator('.active-game-settings-scope-content:not([hidden]) .active-game-settings-apply')
     expect(visible_rows.first).to_be_visible(timeout=30000)

@@ -24,11 +24,6 @@ investigation. Each test class targets one class of bug:
       indefinitely (or for the full 15 s interact timeout) until the
       orphan closure released the SyncWrapper's mutex.
 
-  TestServerFnsRegistered
-      Bare reachability check on the new server fns added by the pool
-      work. If someone forgets to call `register_explicit::<…>` in main.rs
-      these flip from 200 to 404 immediately.
-
 The numeric budgets are deliberately generous (a small Pi 4 on USB+exFAT,
 not Pi 5 / NVMe) — they exist to catch a regression of *order of magnitude*
 ("transition went from 250 ms to 5 s"), not to pin micro-perf.
@@ -37,11 +32,11 @@ Set `APP_URL` to point at any deployment (Pi or container or localhost).
 """
 
 import time
-from urllib.request import urlopen, Request
+from urllib.request import urlopen
 
 import pytest
 
-from conftest import PI_URL, goto_hydrated
+from conftest import CONTAINER, PI_URL, goto_hydrated
 
 
 # Real routes from `crates/app/src/lib.rs`. /system/<x> is NOT a
@@ -54,14 +49,12 @@ from conftest import PI_URL, goto_hydrated
 #      in the system. The CI e2e container ships an empty roms_dir, so
 #      filter UI like "Hide Hacks" / "All Genres" is omitted (those only
 #      render when the system has games). The system display name and the
-#      `rom-count` element render regardless.
+#      `collection-header` element render regardless.
 MAIN_ROUTES = [
-    ("/", ["Replay Control", "Last Played"]),
-    # rom-count is the literal CSS class on the count <p>; it's emitted
-    # whether the system has games or not. Anchors that we're not on the
-    # 404 fallback (which lacks any of this UI).
-    ("/games/nintendo_snes", ["rom-count", "Super Nintendo"]),
-    ("/games/sega_smd", ["rom-count", "Sega Mega Drive"]),
+    ("/", ["home-page", "systems-grid"]),
+    ("/search?system=nintendo_snes", ["collection-header", "Super Nintendo"]),
+    ("/search?system=sega_smd", ["collection-header", "Sega Mega Drive"]),
+    ("/playlists", ["pl-page"]),
     ("/favorites", ["Replay Control"]),
     ("/search?q=mario", ["Replay Control"]),
     ("/settings", ["Replay Control"]),
@@ -79,16 +72,6 @@ FORCE_RELOAD_BUDGET_MS = 3000
 
 def _http_get_text(url: str, timeout: int = 10) -> str:
     return urlopen(url, timeout=timeout).read().decode("utf-8", errors="replace")
-
-
-def _http_post(url: str, timeout: int = 10) -> int:
-    """POST {} and return status code. Used for server-fn reachability."""
-    req = Request(url, data=b"{}", method="POST", headers={"Content-Type": "application/json"})
-    try:
-        return urlopen(req, timeout=timeout).status
-    except Exception as e:
-        # 4xx/5xx are urllib HTTPError instances with .code
-        return getattr(e, "code", 0)
 
 
 # ── Routes render real content (not the fallback) ────────────────────────
@@ -150,7 +133,7 @@ class TestPageNavigationIsResponsive:
         "/search?q=mario",
         "/settings",
         "/settings/game-library",
-        "/games/nintendo_snes",
+        "/search?system=nintendo_snes",
     ]
 
     def _goto_and_measure(self, page, url):
@@ -206,7 +189,7 @@ class TestForceRefreshDoesNotHang:
 
     PAGES = [
         "/",
-        "/games/nintendo_snes",
+        "/search?system=nintendo_snes",
         "/favorites",
         "/settings/game-library",
         "/search?q=mario",
@@ -240,34 +223,19 @@ class TestForceRefreshDoesNotHang:
 # ── Server fns wired ──────────────────────────────────────────────────────
 
 
-class TestServerFnsRegistered:
-    """
-    Smoke-test that the new server fns from the pool-design work are
-    registered. POST {} returns 200 / 400 / 405 if registered (depending
-    on whether the empty body decodes), 404 if forgotten in main.rs.
-    """
-
-    def test_get_metadata_page_snapshot_registered(self):
-        status = _http_post(f"{PI_URL}/sfn/GetMetadataPageSnapshot")
-        assert status in (200, 400, 405), (
-            f"GetMetadataPageSnapshot returned {status}. Likely missing a "
-            f"register_explicit::<…>() in main.rs."
-        )
-
-    @pytest.mark.parametrize("fn_name", [
-        "GetRecommendations",
-        "GetFavoritesRecommendations",
-        "GetSystems",
-        "GetInfo",
-        "GetMetadataPageSnapshot",
-        "RescanGameLibrary",
-        "RebuildGameLibrary",
-    ])
-    def test_known_server_fns_registered(self, fn_name):
-        status = _http_post(f"{PI_URL}/sfn/{fn_name}")
-        assert status != 404, (
-            f"{fn_name} returned 404 — server fn not registered."
-        )
+@pytest.mark.skipif(not CONTAINER, reason="requires the standalone settings fixture")
+def test_modern_settings_loads_registered_server_functions(page):
+    """Exercise the actual hashed routes emitted by the matching browser bundle."""
+    goto_hydrated(page, "/")
+    page.evaluate("window.sameDocument = true")
+    with page.expect_response(lambda response: "/sfn/get_font_size" in response.url) as font:
+        page.locator('.nav-tab[href="/settings"]').first.click()
+    assert font.value.ok
+    with page.expect_response(lambda response: "/sfn/get_metadata_page_snapshot" in response.url) as snapshot:
+        page.locator('#settings-library-games a[href="/settings/game-library"]').click()
+    assert snapshot.value.ok
+    assert isinstance(snapshot.value.json(), dict)
+    assert page.evaluate("window.sameDocument === true")
 
 
 # ── Every route renders + hydrates without JS console errors ──────────────
@@ -290,6 +258,7 @@ class TestBrowserRouteSweep:
         "/games/nintendo_snes",
         "/favorites",
         "/favorites/nintendo_snes",
+        "/playlists",
         "/search?q=mario",
         "/developer/Nintendo",
         "/board/cps1",

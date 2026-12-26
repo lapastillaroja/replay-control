@@ -1,4 +1,4 @@
-"""Shared browser journeys and the per-browser Modern preview."""
+"""Shared browser journeys and the browser interface choice."""
 
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import expect
 
-from conftest import CONTAINER, PI_URL, goto_hydrated, wait_hydrated
+from conftest import CONTAINER, PI_URL, goto_hydrated, open_authenticated, wait_hydrated
 
 
 def switch(page, interface):
@@ -20,12 +20,10 @@ def switch(page, interface):
     expect(page.locator("html")).to_have_attribute("data-interface", interface)
 
 
-def choose_preview(page):
+def open_modern(page):
     goto_hydrated(page, "/settings?section=settings-appearance", timeout=60000)
     expect(page.locator(".interface-picker")).to_be_visible()
-    if page.locator('button:has([data-layout="modern"])').is_disabled():
-        pytest.skip("Requires a dev overlay or activated preview")
-    switch(page, "modern")
+    expect(page.locator("html")).to_have_attribute("data-interface", "modern")
 
 
 @pytest.mark.parametrize("interface", ["classic", "modern"])
@@ -41,9 +39,10 @@ def test_shared_routes(page, interface):
         };
     }""")
     if interface == "modern":
-        choose_preview(page)
+        open_modern(page)
     else:
-        goto_hydrated(page, "/settings", timeout=60000)
+        open_modern(page)
+        switch(page, "classic")
     page.wait_for_function("window.streams[0]?.readyState === 1")
     page.evaluate("""payload => {
         window.streams[0].dispatchEvent(new MessageEvent('message', {
@@ -73,8 +72,8 @@ def test_shared_routes(page, interface):
         assert controls.evaluate_all("buttons => new Set(buttons.map(b => b.offsetTop)).size === 1")
 
 
-def test_preview_sections_and_recovery(page, browser):
-    choose_preview(page)
+def test_interface_sections_and_recovery(page, browser):
+    open_modern(page)
     expect(page.locator(".settings-section")).to_have_count(8)
     page.set_viewport_size({"width": 375, "height": 750})
     expect(page.locator(".interface-picker")).to_be_visible()
@@ -100,14 +99,16 @@ def test_preview_sections_and_recovery(page, browser):
 
 
 @pytest.mark.parametrize("interface", ["classic", "modern"])
+@pytest.mark.usefixtures("modern_library")
 def test_direct_game_link_uses_one_recommendation_snapshot(page, interface):
-    if interface == "modern":
-        choose_preview(page)
+    open_modern(page)
+    if interface == "classic":
+        switch(page, "classic")
     goto_hydrated(page, "/", timeout=60000)
     game = page.locator(".home-feed .hero-card").first
     if not game.count():
         system = page.locator("a.system-card").first
-        if not system.count():
+        if not CONTAINER and not system.count():
             pytest.skip("Requires at least one game in the library")
         system.click()
         game = page.locator(".rom-list a[href^='/games/'], .scoped-games a[href^='/games/']").first
@@ -122,9 +123,11 @@ def test_direct_game_link_uses_one_recommendation_snapshot(page, interface):
     assert not any("/sfn/get_related_games" in url for url in requests)
 
 
+@pytest.mark.usefixtures("modern_library")
 def test_modern_home_controls(page):
-    choose_preview(page)
+    open_modern(page)
     page.locator('.nav-tab[href="/"]').click()
+    expect(page.locator(".home-page a[href^='#home-']")).to_have_count(0)
     order = page.locator(".system-order button")
     expect(order).to_have_count(3)
     expect(order.first).to_have_attribute("aria-pressed", "true")
@@ -158,7 +161,7 @@ def test_modern_home_controls(page):
 
 
 def test_modern_settings_overview_and_search(page):
-    choose_preview(page)
+    open_modern(page)
     goto_hydrated(page, "/settings", timeout=60000)
     expect(page.locator(".settings-views")).to_have_count(0)
     expect(page.locator('#settings-library-games a[href="/settings/github"]')).to_have_count(1)
@@ -177,7 +180,7 @@ def test_modern_settings_overview_and_search(page):
         box = nav.bounding_box()
         if width < 900:
             assert 0 < box["x"] and box["x"] + box["width"] < width
-            assert 0 < 900 - box["y"] - box["height"] < 50
+            assert 0 < 900 - box["y"] - box["height"] <= 8
             assert nav.evaluate("el => parseFloat(getComputedStyle(el).borderRadius) >= el.offsetHeight / 2")
         else:
             assert box["y"] < 80
@@ -188,9 +191,13 @@ def test_modern_settings_overview_and_search(page):
     expect(page.locator(".settings-section")).to_have_count(1)
     search.fill("no-such-setting")
     expect(page.locator(".settings-overview [role=status]")).to_be_visible()
-    page.locator(".modern-insiders").click()
+    expect(page.locator(".modern-insiders")).to_have_count(0)
+    search.fill("")
     expect(search).to_have_value("")
-    expect(page.locator("#settings-insiders")).to_be_in_viewport()
+    expect(page.locator("#settings-insiders")).to_be_visible()
+    expect(page.locator("#settings-insiders .insider-benefits")).to_have_attribute(
+        "href", "https://replaycontrol.com/#insiders"
+    )
     expect(page.locator(".settings-section")).to_have_count(8)
 
 
@@ -204,7 +211,7 @@ def test_modern_update_shortcut(page):
             }
         };
     }""")
-    choose_preview(page)
+    open_modern(page)
     page.locator('.nav-tab[href="/settings"]').click()
     expect(page.locator(".settings-overview")).to_be_visible()
     page.wait_for_function("window.events?.readyState === 1")
@@ -212,7 +219,6 @@ def test_modern_update_shortcut(page):
         const installable = {
             version: "9.9.9", tag: "v9.9.9", prerelease: false,
             release_notes_url: "https://example.org", published_at: "",
-            binary_size: 1, site_size: 1
         };
         window.events.dispatchEvent(new MessageEvent('message', {
             data: JSON.stringify({stream: "config", payload: {
@@ -228,67 +234,8 @@ def test_modern_update_shortcut(page):
     expect(page.locator("#settings-updates")).to_be_in_viewport()
 
 
-@pytest.mark.parametrize("interface", ["classic", "modern"])
-def test_saved_search_discovery(page, interface):
-    choose_preview(page)
-    if interface == "classic":
-        switch(page, "classic")
-    home = page.locator('.nav-tab[href="/"]')
-    settings = page.locator('.nav-tab[href="/settings"]')
-    link = page.locator(".saved-searches .discover-link")
-    name = page.locator(".search-name")
-    save = page.locator(".save-search")
-    query = page.locator(".search-page-input")
-    home.click()
-    expect(page.locator(".systems-grid")).to_be_visible()
-    expect(page.locator(".saved-searches")).to_have_count(0)
-
-    path = "/search?q=Example%20%26%20Test&multiplayer=true&min_rating=4&min_year=1991&max_year=1995"
-    goto_hydrated(page, path, timeout=60000)
-    save.click()
-    assert "Example & Test" in name.input_value()
-    assert "1991–1995" in name.input_value()
-    name.fill("Cabinet night")
-    save.click()
-    expect(name).to_have_count(0)
-    home.click()
-    expect(link).to_have_text("Cabinet night")
-    page.reload(wait_until="domcontentloaded")
-    wait_hydrated(page, timeout=60000)
-    expect(link).to_have_attribute("href", path)
-    link.click()
-    expect(query).to_have_value("Example & Test")
-    expect(page.locator("button.filter-chip-active").first).to_be_visible()
-    settings.click()
-    page.locator('a[href="/settings/searches"]').click()
-    page.locator(".saved-row a").nth(1).click()
-    expect(name).to_have_value("Cabinet night")
-    name.fill("Co-op picks")
-    query.fill("Puzzle")
-    save.click()
-    expect(name).to_have_count(0)
-    home.click()
-    expect(link).to_have_text("Co-op picks")
-    expect(link).to_have_attribute("href", path.replace("Example%20%26%20Test", "Puzzle"))
-    page.locator('.nav-tab[href="/search"]').click()
-    expect(link).to_have_text("Co-op picks")
-    link.click()
-    expect(query).to_have_value("Puzzle")
-    expect(link).to_have_count(0)
-    page.locator(".search-reset").click()
-    page.locator(".saved-searches .section-link").click()
-    page.locator(".delete-search").click()
-    expect(page.locator(".saved-row span")).to_be_visible()
-    page.locator(".delete-search").click()
-    expect(page.locator(".saved-search-settings .saved-row")).to_have_count(0)
-    expect(page.locator(".saved-search-settings a")).to_be_visible()
-    home.click()
-    expect(page.locator(".systems-grid")).to_be_visible()
-    expect(page.locator(".saved-searches")).to_have_count(0)
-
-
 def test_save_slot_preference(page):
-    choose_preview(page)
+    open_modern(page)
     toggle = page.locator(".save-slot-preference input")
     expect(toggle).to_be_checked()
     toggle.uncheck()
@@ -299,12 +246,13 @@ def test_save_slot_preference(page):
     expect(toggle).to_be_checked()
 
 
+@pytest.mark.usefixtures("modern_library")
 def test_modern_favourites_views_and_preview(page):
-    choose_preview(page)
+    open_modern(page)
     page.locator('.nav-tab[href="/favorites"]').click()
     expect(page.locator(".favorites-page")).to_be_visible()
     page.locator(".favorites-collection, .favorites-page .empty-state").first.wait_for()
-    if not page.locator(".favorites-collection").count():
+    if not CONTAINER and not page.locator(".favorites-collection").count():
         pytest.skip("Requires a favourite")
     expect(page.locator(".favorites-featured .featured-game .hero-card")).to_be_visible()
     expect(page.locator(".favorites-stats")).to_have_count(0)
@@ -324,7 +272,12 @@ def test_modern_favourites_views_and_preview(page):
         expect(page.locator(".fav-group .fav-system").first).to_be_visible()
     tabs.first.click()
     expect(page.locator(".fav-list .fav-item").first).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
     toggle = page.locator(".organize-toggle")
+    featured = page.locator(".favorites-featured").bounding_box()
+    organizer = toggle.bounding_box()
+    assert featured["y"] + featured["height"] <= organizer["y"]
+    assert organizer["y"] + organizer["height"] <= page.locator(".favorites-collection").bounding_box()["y"]
     toggle.click()
     choices = page.locator(".group-choices")
     choices.first.locator("button").nth(1).click()
@@ -337,6 +290,7 @@ def test_modern_favourites_views_and_preview(page):
     expect(toggle).to_have_attribute("aria-expanded", "false")
 
 
+@pytest.mark.usefixtures("modern_library")
 def test_scoped_search_and_old_links(page):
     goto_hydrated(page, "/developer/Capcom?system=nintendo_nes&coop=true", timeout=60000)
     expect(page.locator(".search-scope .filter-chip-active")).to_have_count(2)
@@ -347,7 +301,7 @@ def test_scoped_search_and_old_links(page):
     expect(page.locator(".search-empty-panel")).to_be_visible()
     page.locator(".choose-systems").click()
     system = page.locator(".system-picker label").first
-    if not system.count():
+    if not CONTAINER and not system.count():
         pytest.skip("Requires a system with games")
     system.click()
     expect(page.locator(".scoped-games .game-list-item").first).to_be_visible()
@@ -359,31 +313,8 @@ def test_scoped_search_and_old_links(page):
     expect(page.locator(".search-empty-panel")).to_be_visible()
 
 
-def test_empty_search_limits_shortcuts_and_keeps_full_manager(page):
-    choose_preview(page)
-    page.locator('.nav-tab[href="/search"]').click()
-    query = page.locator(".search-page-input")
-    for index in range(6):
-        query.fill(f"Series {index}")
-        page.locator(".save-search").click()
-        page.locator(".search-name").fill(f"Collection {index}")
-        page.locator(".save-search").click()
-        expect(page.locator(".search-name")).to_have_count(0)
-        page.locator(".search-reset").click()
-    links = page.locator(".saved-searches .discover-link")
-    expect(links).to_have_text([f"Collection {index}" for index in range(5, 0, -1)])
-    links.first.click()
-    expect(query).to_have_value("Series 5")
-    page.locator(".search-reset").click()
-    links.first.click()
-    expect(query).to_have_value("Series 5")
-    page.locator(".search-reset").click()
-    page.locator(".saved-searches .section-link").click()
-    expect(page.locator(".saved-row")).to_have_count(6)
-
-
 def test_modern_collection_navigation_and_offline_info(page):
-    choose_preview(page)
+    open_modern(page)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     goto_hydrated(page, "/games/nintendo_nes?min_year=1985", timeout=60000)
@@ -427,22 +358,39 @@ def test_modern_collection_navigation_and_offline_info(page):
     expect(header).to_have_count(0)
 
 
-@pytest.mark.skipif(not CONTAINER, reason="Changes a fixture favourite")
-def test_modern_collection_favourite_count(page, seeded_game):
-    choose_preview(page)
-    goto_hydrated(page, f"/search?system={seeded_game['system']}", timeout=60000)
-    counts = page.locator(".collection-counts span").nth(1)
-    expect(counts).to_have_text("0 favorites")
-    page.locator(".scoped-games .rom-fav-btn").first.click()
-    expect(counts).to_have_text("1 favorites", timeout=10000)
+@pytest.mark.usefixtures("modern_library")
+def test_modern_card_scale_with_large_text(page):
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    goto_hydrated(page, "/favorites", timeout=60000)
+    featured = page.locator(".featured-game").first
+    if not CONTAINER and not featured.count():
+        pytest.skip("Requires a favourite")
+    art = featured.locator(".hero-thumb, .hero-thumb-placeholder")
+    normal = page.locator(".scroll-card-thumb, .scroll-card-thumb-placeholder").first
+    for large in (False, True):
+        page.evaluate("large => document.documentElement.classList.toggle('font-large', large)", large)
+        for width in (1920, 3840):
+            page.set_viewport_size({"width": width, "height": 1080})
+            cover = art.bounding_box()
+            assert cover["width"] <= 308 and cover["height"] <= 336
+            if normal.count():
+                regular = normal.bounding_box()
+                assert regular["width"] <= 176
+                assert cover["height"] == pytest.approx(regular["height"] * 1.75, abs=1)
+        for width in (320, 390, 700, 1440, 1920):
+            page.set_viewport_size({"width": width, "height": 1080})
+            assert featured.evaluate("el => el.scrollWidth <= el.clientWidth")
+            assert featured.locator(".featured-actions").evaluate_all(
+                "rows => rows.every(el => el.scrollWidth <= el.clientWidth)"
+            )
 
 
 def test_modern_search_periods_and_defaults(page):
-    choose_preview(page)
+    open_modern(page)
     preference = page.locator(".search-preference input")
     expect(preference).not_to_be_checked()
-    page.locator('a[href="/settings/searches"]').click()
-    page.locator(".saved-search-settings a").click()
+    page.locator('#settings-library-games a[href="/playlists"]').click()
+    page.locator(".pl-page a[href='/search']").click()
     year = page.locator(".year-filter")
     year.click()
     editor = page.locator(".year-editor")
@@ -460,11 +408,8 @@ def test_modern_search_periods_and_defaults(page):
     expect(year).to_contain_text("1988–1993")
     page.locator(".save-search").click()
     expect(page.locator(".search-name")).to_have_value("📼 1988–1993")
-    page.locator(".save-search").click()
     page.locator(".search-reset").click()
     page.locator(".search-page-input").fill("Puzzle")
-    page.locator(".save-search").click()
-    page.locator(".save-search").click()
     page.locator('.nav-tab[href="/settings"]').click()
     preference.check()
     page.locator('.nav-tab[href="/search"]').click()
@@ -473,9 +418,64 @@ def test_modern_search_periods_and_defaults(page):
     active.first.click()
     expect(active).to_have_count(3)
     page.locator('.nav-tab[href="/"]').click()
-    page.locator(".saved-searches .discover-link").first.click()
+    goto_hydrated(page, "/search?q=Puzzle&variants=all")
     expect(page.locator(".search-page-input")).to_have_value("Puzzle")
     expect(active).to_have_count(0)
     page.reload(wait_until="domcontentloaded")
     wait_hydrated(page, timeout=60000)
     expect(active).to_have_count(0)
+
+
+@pytest.mark.parametrize("route", ["/", "/favorites"])
+def test_featured_saves_fit_mobile_card(page, route, connected_replayos):
+    if CONTAINER:
+        open_authenticated(page, "/")
+    page.set_viewport_size({"width": 390, "height": 844})
+    with page.expect_response(lambda r: r.request.resource_type == "document") as document:
+        goto_hydrated(page, route, timeout=60000)
+    card = page.locator(".featured-game").first
+    if not CONTAINER and not card.count():
+        pytest.skip("Requires a recent game or favourite")
+    slots = card.locator(".resume-slot")
+    rendered = document.value.text().count('class="resume-slot"')
+    if not CONTAINER and not rendered and not slots.count():
+        pytest.skip("Requires RePlayOS with saves for the featured game")
+    assert 1 <= rendered <= 3
+    expect(slots).to_have_count(rendered)
+    expect(slots.first).to_be_visible()
+    timestamps = slots.locator("img").evaluate_all(
+        'images => images.map(img => Number(new URL(img.src).searchParams.get("modified")))'
+    )
+    if CONTAINER:
+        assert timestamps == [1700000004, 1700000003, 1700000002]
+        expect(card.locator(".game-action-launch")).to_be_visible()
+    assert all(timestamps)
+    assert timestamps == sorted(timestamps, reverse=True)
+    for width in (320, 390, 425, 480, 540, 700):
+        page.set_viewport_size({"width": width, "height": 844})
+        expect(slots.first).to_be_visible()
+        expect(card.locator(".launch-label")).to_be_hidden()
+        launch = card.locator(".game-action-launch")
+        if launch.count():
+            expect(launch).to_be_visible()
+            edges = card.locator(".featured-actions button:visible").evaluate_all(
+                """buttons => buttons.map(button => {
+                    const style = getComputedStyle(button);
+                    return [style.border, style.borderRadius, style.backgroundClip];
+                })"""
+            )
+            assert all(edge == edges[0] for edge in edges)
+            button = launch.bounding_box()
+            assert 44 <= button["height"] <= 48
+            assert abs(button["width"] - button["height"] * 4 / 3) <= 1
+            for slot in card.locator(".resume-slot:visible").all():
+                box = slot.bounding_box()
+                assert abs(box["width"] - button["width"]) <= 1
+                assert abs(box["height"] - button["height"]) <= 1
+                assert abs(box["y"] - button["y"]) <= 1
+        height = card.bounding_box()["height"]
+        hide = page.add_style_tag(content=".featured-game .resume-slot {display:none}")
+        try:
+            assert height <= card.bounding_box()["height"] + 3
+        finally:
+            hide.evaluate("style => style.remove()")

@@ -1,6 +1,6 @@
 # End-to-End Tests
 
-Browser-based tests using Playwright. Two flavours of test live here:
+Browser-based tests using Playwright. Modern is the default. The interface tests also cover switching to Classic and recovery without JavaScript.
 
 1. **Auto-update UI tests** (`test_update_check.py`, `test_update_install.py`).
 2. **Page health + responsiveness tests** (`test_page_health.py`,
@@ -26,7 +26,7 @@ resource 404s (e.g. an unmatched game's missing box art) are filtered via
 
 ## Prerequisites
 
-- Raspberry Pi running Replay Control at `https://replay.local:8443`
+- Docker or Podman for disposable tests. Live device checks require a configured Pi.
 - Python 3.10+ with Playwright + pytest-timeout in a venv (`pip install`
   outside a venv is blocked by PEP 668 on modern Debian/Ubuntu/Fedora;
   the `--timeout` flag in the examples below is a `pytest-timeout`
@@ -40,19 +40,6 @@ resource 404s (e.g. an unmatched game's missing box art) are filtered via
   Then either prefix every command with `tests/e2e/.venv/bin/python`
   (used in the examples below) or `source tests/e2e/.venv/bin/activate`
   for the session.
-
-## Running
-
-```bash
-# All tests
-PI_IP=192.168.10.30 python -m pytest tests/e2e/ -v --timeout=180
-
-# Just the check/notification tests (no service restart)
-PI_IP=192.168.10.30 python -m pytest tests/e2e/test_update_check.py -v
-
-# Just the install tests (triggers real service restart!)
-PI_IP=192.168.10.30 python -m pytest tests/e2e/test_update_install.py -v
-```
 
 ## Container e2e (default)
 
@@ -80,67 +67,34 @@ The seeding helpers live in `conftest.py`:
 - `seed_capture`, `seed_recent`, `seed_rom` — drop on-disk artifacts that the
   live readers (game-detail captures, home recents) pick up without a rescan.
 - `wait_hydrated(page)` — blocks on the global `.initial-loading-shell` overlay
-  hiding (see CLAUDE.md) so click handlers are attached before interaction.
+  hiding (see AGENTS.md) so click handlers are attached before interaction.
 - `post_sfn` / `http_status` — raw server-fn / page probes used by the auth
   gating tests.
 
-`test_admin_gating.py` is the exception: its module fixture creates `/opt/replay`
-and relaunches the app as a **RePlayOS host** with first setup marked done, so the
-auth guard is active, then restores standalone on teardown. Run it on its own to
-avoid interleaving the mode flip with the standalone feature tests:
-
-```bash
-SKIP_BUILD=1 BUILD_PROFILE=debug PODMAN_DIRECT_BRIDGE=1 \
-  PYTEST_ARGS='tests/e2e/test_admin_gating.py -v' ./tests/container/run.sh
-```
-
-## Test Requirements
-
-For update tests to work, the Pi must be running a version lower than the
-available release. Set `version = "0.0.1"` in `crates/app/Cargo.toml`
-and deploy before running install tests.
-
-The update channel is set to `beta` by the test fixtures (the only release
-is `v0.1.0-beta.4`, a prerelease).
+The authentication, first setup and featured save tests relaunch the app as a RePlayOS host in the container. The local Net Control fixture also exercises launch permissions, Vulkan guidance, active game settings, disc controls and message duration. Run the suite serially inside each container.
 
 ## Test Categories
 
-### `test_update_check.py` — Safe, no side effects
-- Update banner appears after manual check
-- Update banner appears from background check (60s)
-- Banner has all action buttons
-- Skip hides the banner
-- Channel switch hides/shows prereleases
-- Check button states
-- Version display
+### Updates
 
-### `test_update_install.py` — Triggers real service restart
-- "Update Now" navigates to /updating
-- /updating shows downloading progress
-- /updating shows "do not navigate away"
-- /updating shows restarting + auto-reloads
-- Direct navigation to /updating without update redirects
-- Temp files cleaned after update
+The disposable browser runner uses mock stable and beta releases to exercise checking, skipping, channel changes and safe refusal on an unmanaged binary. The [package integration runner](../package/README.md) exercises actual APT and DNF upgrades, service restarts, setup and browser reconnection.
+
+### Modern library
+
+`test_interfaces.py` and `test_playlists.py` use indexed games and favourites for search, library navigation, playlist editing and responsive layout checks. Artwork upload and favourites backup require Insider access.
 
 ### `test_page_health.py` — Safe, read-only
 
-Catches regressions surfaced during the 2026-04-29 pool-design work:
-
-- `TestRoutesRenderRealContent` — every main route renders real content,
-  not the Leptos router fallback ("Page not found"). Anchors the lesson
-  that `/system/<x>` is **not** a real route (it's `/games/<x>`); the
-  earlier integration suite's status-only check missed this for a year.
-- `TestSpaNavigationIsResponsive` — clicks through the bottom-nav and
-  asserts each transition makes new content visible within a budget
-  (1.5 s cold, 800 ms warm). The first user-facing complaint that
-  drove the pool-design work lives here.
+- `TestRoutesRenderRealContent` checks page content, including the Modern
+  system filter at `/search?system=<folder>` and the fallback for unknown routes.
+- `TestPageNavigationIsResponsive` measures full page loads across the main
+  routes with cold and warm caches.
 - `TestForceRefreshDoesNotHang` — rapid double force-reload on each
   main page, asserting the second reload completes within 3 s. The
   original cancellation-orphan bug surfaced as a multi-second hang
   exactly here.
-- `TestServerFnsRegistered` — POST-smoke each server fn we added
-  (notably `GetMetadataPageSnapshot`) so a missing `register_explicit`
-  in `main.rs` flips a 200/400/405 to 404 and trips the test.
+- Modern navigation from Home through Settings to Game Library checks the
+  actual hashed server function responses and verifies the document stays loaded.
 - `TestBrowserRouteSweep` — visits every route (browsing, discovery, all
   settings sub-pages) in one browser session, asserting each renders real
   content; the `page` fixture's no-JS-errors guard makes this a single cheap
@@ -156,10 +110,10 @@ absolute-warm-time check (`/favorites` warm < 200 ms on Pi 4).
 
 ### `test_library_build_pipeline.py` — Container only, mutates storage
 
-Clicks the metadata page's `Rescan Library` action, listens to
-`/sse/activity`, verifies the rescan transitions into background ROM matching,
+Clicks the metadata page's rebuild action, listens to
+`/sse/activity`, verifies the rebuild transitions into background ROM matching,
 and asserts a second rescan is blocked while identity owns the activity slot.
-This test wipes and recreates `/media/usb`, so it is skipped outside the
+A restart test checks that unchanged ROMs retain their scan token and offline edits trigger reconciliation. The fixture wipes and recreates `/media/usb`, so it is skipped outside the
 container runner.
 
 ### `test_corruption_banner.py` — Triggers service restart + DB corruption
@@ -303,11 +257,7 @@ known root password):
 
 - Wrong device password is rejected (`.login-field-error`, stays on /first-setup)
 - Completing setup with the device password (`#first-setup-password` → "Continue
-  as admin") persists `first_setup_done=true` and opens a session — **currently
-  skipped**: completion navigates to home, which panics with a missing
-  `I18nContext` because several home `Suspense` children call `use_i18n()` and
-  lose the context on client-side navigation (CLAUDE.md Suspend-child rule). The
-  completion itself works; un-skip once the home i18n context is threaded.
+  as admin") persists `first_setup_done=true` and opens a session.
 
 ### `test_settings_prefs.py` — Container only, mutates settings
 
