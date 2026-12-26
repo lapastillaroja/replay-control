@@ -22,7 +22,7 @@ pub fn is_public_without_auth(path: &str) -> bool {
 }
 
 pub fn with_auth_guard(app: axum::Router, app_state: AppState) -> axum::Router {
-    use axum::http::{Request, StatusCode};
+    use axum::http::{Request, StatusCode, header};
     use axum::middleware::Next;
     use axum::response::{IntoResponse, Redirect};
 
@@ -31,6 +31,13 @@ pub fn with_auth_guard(app: axum::Router, app_state: AppState) -> axum::Router {
             let state = app_state.clone();
             async move {
                 if !state.host.is_replayos() {
+                    if is_unsafe_method(request.method())
+                        && (request.headers().contains_key(header::ORIGIN)
+                            || request.headers().contains_key("sec-fetch-site"))
+                        && !passes_csrf_origin_check(request.headers())
+                    {
+                        return StatusCode::FORBIDDEN.into_response();
+                    }
                     return next.run(request).await;
                 }
                 let path = request.uri().path().to_string();
