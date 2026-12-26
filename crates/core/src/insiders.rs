@@ -14,24 +14,24 @@ pub enum Access {
 }
 
 impl Access {
-    pub fn preview_enabled(self) -> bool {
+    pub fn is_insider(self) -> bool {
         matches!(self, Self::Active { .. } | Self::Development)
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Interface {
-    #[default]
     Classic,
+    #[default]
     Modern,
 }
 
 impl Interface {
-    pub fn resolve(preference: &str, access: Access) -> Self {
-        if preference == "modern" && access.preview_enabled() {
-            Self::Modern
-        } else {
+    pub fn resolve(preference: &str) -> Self {
+        if preference == "classic" {
             Self::Classic
+        } else {
+            Self::Modern
         }
     }
 
@@ -48,20 +48,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preview_requires_both_consent_and_access() {
-        for access in [
-            Access::Inactive,
-            Access::Invalid,
-            Access::Expired,
-            Access::NotYetValid,
-        ] {
-            assert_eq!(Interface::resolve("modern", access), Interface::Classic);
+    fn modern_is_public_and_classic_is_explicit() {
+        for choice in ["", "modern", "unknown"] {
+            assert_eq!(Interface::resolve(choice), Interface::Modern);
         }
-        for access in [Access::Development, Access::Active { expires: 42 }] {
-            for choice in ["", "classic", "other"] {
-                assert_eq!(Interface::resolve(choice, access), Interface::Classic);
-            }
-            assert_eq!(Interface::resolve("modern", access), Interface::Modern);
-        }
+        assert_eq!(Interface::resolve("classic"), Interface::Classic);
+        assert!(!Access::Expired.is_insider());
+        assert!(Access::Active { expires: 42 }.is_insider());
     }
 }

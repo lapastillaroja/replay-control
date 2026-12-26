@@ -2,22 +2,23 @@ use super::Key;
 
 pub fn translate(key: Key) -> &'static str {
     match key {
-        // App chrome
+        Key::RcPost => {
+            "Use the latest code from the members-only Patreon post. Replace it here when it expires. Your playlists stay available."
+        }
+        Key::RcBenefits => "Unlimited playlists, custom covers and favourites backups",
         Key::RcInsiders => "RC Insiders",
         Key::InterfaceTitle => "Interface",
         Key::ClassicUi => "Classic",
         Key::ModernUi => "Modern",
         Key::UseClassic => "Use Classic",
-        Key::RcPreviewLink => "Preview Modern with RC Insiders",
-        Key::RcPreviewEnded => "Modern is unavailable. Check RC Insiders.",
-        Key::RcDevelopment => "Modern preview enabled for development",
+        Key::RcDevelopment => "RC Insiders enabled for development",
         Key::RcActive => "RC Insiders is active on this installation.",
         Key::RcInactive => "RC Insiders is inactive.",
         Key::RcInvalid => "Couldn’t save this code. Check the code and device clock.",
         Key::RcFuture => "This code isn’t active yet. Check the device clock.",
         Key::RcExpired => "Your RC Insiders code has expired.",
         Key::RcExplanation => {
-            "Preview new Replay Control features. RePlayOS Insider codes are separate."
+            "Everyone can create three playlists and three Smart Playlists. RC Insiders get unlimited lists and custom artwork. RePlayOS codes are separate."
         }
         Key::RcLocal => "Manage your code locally on the host.",
         Key::RcOwner => {

@@ -1237,7 +1237,7 @@ fn server_fn_request<F: ServerFn>() -> Request<Body> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn forged_preview_cookie_falls_back_once_and_keeps_html_private() {
+async fn modern_works_without_membership_and_keeps_html_private() {
     setup();
     let env = TestEnv::new().await;
     let app = test_router(env.state.clone());
@@ -1255,22 +1255,18 @@ async fn forged_preview_cookie_falls_back_once_and_keeps_html_private() {
         response.headers()[header::CACHE_CONTROL],
         "private, no-store"
     );
-    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    for field in [
-        "rc_ui=",
-        "Max-Age=0",
-        "HttpOnly",
-        "SameSite=Lax",
-        "Secure",
-        "Path=/",
-    ] {
-        assert!(cookie.contains(field));
-    }
+    assert!(
+        response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .all(|cookie| !cookie.as_bytes().starts_with(b"rc_ui="))
+    );
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let html = std::str::from_utf8(&body).unwrap();
-    assert!(html.contains("data-interface=\"classic\""));
-    assert!(html.contains("preview-notice"));
-    assert!(!html.contains("modern-header"));
+    assert!(html.contains("data-interface=\"modern\""));
+    assert!(!html.contains("preview-notice"));
+    assert!(html.contains("modern-header"));
     assert!(html.contains("interface-picker"));
 }
 
@@ -1321,7 +1317,7 @@ async fn recovery_requires_same_origin_and_only_resets_the_interface() {
                 response.headers()[header::SET_COOKIE]
                     .to_str()
                     .unwrap()
-                    .starts_with("rc_ui=")
+                    .starts_with("rc_ui=classic;")
             );
         }
     }
@@ -1367,13 +1363,18 @@ async fn standalone_and_pi_user_cannot_change_installation_access() {
         }
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert!(!String::from_utf8_lossy(&body).contains("test-secret"));
-        let denied = app
+        let selected = app
             .clone()
             .oneshot(request(server_fns::SelectInterface::PATH, "modern=true"))
             .await
             .unwrap();
-        assert_eq!(denied.status(), StatusCode::OK);
-        assert!(!denied.headers().contains_key(header::SET_COOKIE));
+        assert_eq!(selected.status(), StatusCode::OK);
+        assert!(
+            selected.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .starts_with("rc_ui=modern;")
+        );
         let reset = app
             .oneshot(request(server_fns::SelectInterface::PATH, "modern=false"))
             .await
@@ -1383,7 +1384,7 @@ async fn standalone_and_pi_user_cannot_change_installation_access() {
             reset.headers()[header::SET_COOKIE]
                 .to_str()
                 .unwrap()
-                .contains("Max-Age=0")
+                .starts_with("rc_ui=classic;")
         );
     }
 }

@@ -2,22 +2,23 @@ use super::Key;
 
 pub fn translate(key: Key) -> &'static str {
     match key {
-        // App chrome
+        Key::RcPost => {
+            "Usa el último código de la publicación para miembros de Patreon. Cámbialo aquí cuando caduque. Tus listas seguirán disponibles."
+        }
+        Key::RcBenefits => "Listas ilimitadas, portadas personalizadas y copias de favoritos",
         Key::RcInsiders => "RC Insiders",
         Key::InterfaceTitle => "Interfaz",
         Key::ClassicUi => "Clásica",
         Key::ModernUi => "Moderna",
         Key::UseClassic => "Usar la interfaz clásica",
-        Key::RcPreviewLink => "Prueba la interfaz moderna con RC Insiders",
-        Key::RcPreviewEnded => "La interfaz moderna no está disponible. Revisa RC Insiders.",
-        Key::RcDevelopment => "Vista previa habilitada para desarrollo",
+        Key::RcDevelopment => "RC Insiders activado para desarrollo",
         Key::RcActive => "RC Insiders está activo en esta instalación.",
         Key::RcInactive => "RC Insiders no está activo.",
         Key::RcInvalid => "No se pudo guardar. Comprueba el código y el reloj del dispositivo.",
         Key::RcFuture => "Este código aún no está activo. Comprueba el reloj del dispositivo.",
         Key::RcExpired => "Tu código de RC Insiders ha caducado.",
         Key::RcExplanation => {
-            "Prueba novedades de Replay Control. El código de RePlayOS Insider es independiente."
+            "Puedes crear tres listas y tres listas inteligentes. RC Insiders permite listas ilimitadas y portadas personalizadas. Los códigos de RePlayOS son independientes."
         }
         Key::RcLocal => "Gestiona el código en el equipo donde se ejecuta Replay Control.",
         Key::RcOwner => {

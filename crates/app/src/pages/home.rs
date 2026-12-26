@@ -19,7 +19,6 @@ use crate::hooks::use_scroll_memory;
 use crate::i18n::{Key, key_from_str, t, tf, use_i18n};
 use crate::server_fns;
 use crate::server_fns::RecentWithArt;
-use crate::ui::HomeShortcuts;
 use crate::util::format_storage_size_short;
 
 #[component]
@@ -71,7 +70,6 @@ pub fn HomePage() -> impl IntoView {
     view! {
         <div class="page home-page">
             <SetupChecklist />
-            <HomeShortcuts />
             <div class="home-feed">
                 <section class="section home-search-section">
                     <A href="/search" attr:class="search-page-input home-search-link">

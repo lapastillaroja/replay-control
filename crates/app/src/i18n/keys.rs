@@ -4,14 +4,13 @@
 /// `"nav.games"` → `Key::NavGames`, `"game_detail.n_of_m"` → `Key::GameDetailNOfM`.
 #[derive(Clone, Copy)]
 pub enum Key {
-    // App chrome
+    RcPost,
+    RcBenefits,
     RcInsiders,
     InterfaceTitle,
     ClassicUi,
     ModernUi,
     UseClassic,
-    RcPreviewLink,
-    RcPreviewEnded,
     RcDevelopment,
     RcActive,
     RcInactive,

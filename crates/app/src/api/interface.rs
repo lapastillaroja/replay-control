@@ -14,12 +14,9 @@ fn cookie(state: &AppState, choice: Interface) -> HeaderValue {
     } else {
         ""
     };
-    let (value, age) = match choice {
-        Interface::Modern => ("modern", 31536000),
-        Interface::Classic => ("", 0),
-    };
+    let value = choice.name();
     HeaderValue::from_str(&format!(
-        "rc_ui={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}"
+        "rc_ui={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{secure}"
     ))
     .expect("fixed cookie format")
 }
@@ -37,22 +34,14 @@ pub(super) fn provide_interface(state: &AppState) {
         .find_map(|pair| pair.trim().strip_prefix("rc_ui="))
         .unwrap_or_default();
     let access = state.insiders.status();
-    let choice = Interface::resolve(preference, access);
-    let stale = preference == "modern" && choice == Interface::Classic;
+    let choice = Interface::resolve(preference);
     if let Some(response) = use_context::<ResponseOptions>() {
         response.insert_header(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        if stale {
-            response.append_header(header::SET_COOKIE, cookie(state, Interface::Classic));
-        }
     }
-    provide_context(crate::ui::InitialInterface {
-        choice,
-        access,
-        stale,
-    });
+    provide_context(crate::ui::InitialInterface { choice, access });
 }
 
 pub(super) async fn recovery(
@@ -97,9 +86,7 @@ pub(crate) fn select(state: &AppState, modern: bool) -> bool {
     else {
         return false;
     };
-    if !passes_csrf_origin_check(&parts.headers)
-        || (modern && !state.insiders.status().preview_enabled())
-    {
+    if !passes_csrf_origin_check(&parts.headers) {
         return false;
     }
     let choice = if modern {

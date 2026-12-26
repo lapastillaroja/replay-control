@@ -2,22 +2,23 @@ use super::Key;
 
 pub fn translate(key: Key) -> &'static str {
     match key {
-        // App chrome
+        Key::RcPost => {
+            "Patreon の会員限定投稿にある最新コードを使用してください。有効期限が切れたらここで更新できます。リストはそのまま利用できます。"
+        }
+        Key::RcBenefits => "リスト数無制限、カバーの変更、お気に入りのバックアップ",
         Key::RcInsiders => "RC Insiders",
         Key::InterfaceTitle => "インターフェース",
         Key::ClassicUi => "クラシック",
         Key::ModernUi => "モダン",
         Key::UseClassic => "クラシックに戻す",
-        Key::RcPreviewLink => "RC Insiders でモダンを試す",
-        Key::RcPreviewEnded => "モダンを利用できません。RC Insiders をご確認ください。",
-        Key::RcDevelopment => "開発用プレビューが有効です",
+        Key::RcDevelopment => "開発用の RC Insiders が有効です",
         Key::RcActive => "この端末では RC Insiders が有効です。",
         Key::RcInactive => "RC Insiders は無効です。",
         Key::RcInvalid => "保存できませんでした。コードと端末の時刻をご確認ください。",
         Key::RcFuture => "このコードの有効期間はまだ始まっていません。端末の時刻をご確認ください。",
         Key::RcExpired => "RC Insiders コードの有効期限が切れました。",
         Key::RcExplanation => {
-            "Replay Control の新機能を試せます。RePlayOS Insider のコードとは別です。"
+            "通常のリストとスマートプレイリストを各3件作成できます。RC Insiders なら件数無制限でカバーを変更できます。RePlayOS のコードとは別です。"
         }
         Key::RcLocal => "コードは Replay Control が動作している端末で管理してください。",
         Key::RcOwner => "コードの管理には管理者権限、HTTPS、対応バージョンが必要です。",

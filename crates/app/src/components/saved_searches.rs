@@ -331,7 +331,7 @@ pub(crate) fn provide_saved_searches() {
     provide_context(saved);
     #[cfg(feature = "hydrate")]
     Effect::new(move |_| {
-        if saved.access.get().preview_enabled() {
+        if saved.access.get().is_insider() {
             saved
                 .items
                 .set(storage().as_ref().and_then(load).unwrap_or_default());
@@ -343,11 +343,11 @@ pub(crate) fn provide_saved_searches() {
 
 impl SavedSearches {
     fn visible(self) -> bool {
-        self.access.get().preview_enabled() && !self.items.read().is_empty()
+        self.access.get().is_insider() && !self.items.read().is_empty()
     }
 
     fn change(self, edit: impl FnOnce(&mut Vec<SavedSearch>)) -> bool {
-        if !self.access.get_untracked().preview_enabled() {
+        if !self.access.get_untracked().is_insider() {
             return false;
         }
         #[cfg(feature = "hydrate")]
@@ -512,7 +512,7 @@ pub(crate) fn SaveSearch(
         <Show when=move || open.get() || *current.read()!=SearchParams::default()>
             <div class="search-tools">
                 <button class="search-reset" on:click=reset>{move || t(i18n.locale.get(),Key::SearchClear)}</button>
-                <Show when=move || saved.access.get().preview_enabled() && (open.get() || current.read().searchable())>
+                <Show when=move || saved.access.get().is_insider() && (open.get() || current.read().searchable())>
                     <Show when=move || open.get() fallback=move || view! {
                         <button class="save-search" on:click=move |_| start()>{move || t(i18n.locale.get(),label())}</button>
                     }>
@@ -533,7 +533,7 @@ pub(crate) fn SavedSearchSettings() -> impl IntoView {
     let saved = expect_context::<SavedSearches>();
     let i18n = use_i18n();
     view! {
-        <Show when=move || saved.access.get().preview_enabled()>
+        <Show when=move || saved.access.get().is_insider()>
             <div class="menu-list">
                 <A href="/settings/searches" attr:class="menu-item">
                     <span class="menu-label">{move || t(i18n.locale.get(),Key::SavedSearches)}</span>
@@ -565,7 +565,7 @@ pub(crate) fn SavedSearchPage() -> impl IntoView {
                 <A href="/settings#settings-library-games" attr:class="back-btn">{move || t(i18n.locale.get(),Key::GamesBack)}</A>
                 <h2 class="page-title">{move || t(i18n.locale.get(),Key::SavedSearches)}</h2>
             </div>
-            <Show when=move || saved.access.get().preview_enabled() fallback=move || view! {
+            <Show when=move || saved.access.get().is_insider() fallback=move || view! {
                 <A href="/search" attr:class="section-link">{move || t(i18n.locale.get(),Key::NavSearch)}</A>
             }>
             <section class="saved-search-settings">

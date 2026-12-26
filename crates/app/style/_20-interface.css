@@ -1,3 +1,5 @@
+.insider-benefits { --text-action-white-space: normal; }
+
 .interface-choices, .insider-form {
     display: flex;
     gap: var(--panel-gap);

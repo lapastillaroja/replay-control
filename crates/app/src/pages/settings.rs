@@ -57,6 +57,7 @@ struct LibraryGamesValues {
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct GateValues {
     pub admin_unlocked: bool,
+    pub can_manage_insiders: bool,
     pub on_replayos: bool,
     signed_out: bool,
     analytics_enabled: Option<bool>,
@@ -98,7 +99,11 @@ async fn load_gate_values() -> Result<GateValues, ServerFnError> {
     } else {
         None
     };
+    let can_manage_insiders = host_kind.is_replayos()
+        && admin_unlocked
+        && server_fns::get_rc_insiders().await?.can_manage;
     Ok(GateValues {
+        can_manage_insiders,
         analytics_enabled,
         admin_unlocked,
         signed_out: auth_status.auth_required && auth_status.role == AuthRole::Anonymous,

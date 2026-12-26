@@ -131,7 +131,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
         initial_now_playing_bootstrap_script(&state.now_playing()).unwrap_or_default();
     view! {
         <!DOCTYPE html>
-        <html lang=initial_lang class=html_class data-flatpak=is_flatpak().then_some("true") data-interface=initial.choice.name() data-preview=initial.preview()>
+        <html lang=initial_lang class=html_class data-flatpak=is_flatpak().then_some("true") data-interface=initial.choice.name() data-insiders=serde_json::to_string(&initial.access).unwrap_or_default()>
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -230,7 +230,7 @@ fn AppChrome() -> impl IntoView {
         <SseEventsListener />
         <SearchShortcut />
         <ui::Layout>
-            <ui::PreviewNotice />
+            <ui::InsiderRefresh />
             <StatusStack />
             <UpdateAvailableBanner global=true />
 

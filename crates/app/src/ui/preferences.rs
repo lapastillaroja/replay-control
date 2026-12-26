@@ -1,20 +1,18 @@
 use leptos::ev;
 use leptos::prelude::*;
-use leptos_router::components::A;
 use replay_control_core::insiders::{Access, Interface};
 
-use super::Preview;
 use crate::i18n::{Key, t, use_i18n};
-use crate::server_fns::{change_rc_insider_code, get_rc_insiders, select_interface};
+use crate::pages::settings::SettingsAccess;
+#[cfg(target_arch = "wasm32")]
+use crate::server_fns::get_rc_insiders;
+use crate::server_fns::{change_rc_insider_code, select_interface};
 
 #[component]
-pub fn PreviewNotice() -> impl IntoView {
-    let i18n = use_i18n();
-    let access = expect_context::<RwSignal<Access>>();
-    let modern = expect_context::<Interface>() == Interface::Modern;
-    let stale = expect_context::<Preview>().stale;
+pub fn InsiderRefresh() -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
     {
+        let access = expect_context::<RwSignal<Access>>();
         let focus = window_event_listener(ev::focus, move |_| {
             leptos::task::spawn_local(async move {
                 if let Ok(status) = get_rc_insiders().await {
@@ -42,20 +40,12 @@ pub fn PreviewNotice() -> impl IntoView {
             }
         });
     }
-    view! {
-        <Show when=move || (modern || stale) && !access.get().preview_enabled()>
-            <A href="/settings#settings-insiders" attr:class="preview-notice">
-                {move || t(i18n.locale.get(), Key::RcPreviewEnded)}
-            </A>
-        </Show>
-    }
 }
 
 #[component]
 pub fn InterfacePicker() -> impl IntoView {
     let i18n = use_i18n();
     let interface = expect_context::<Interface>();
-    let access = expect_context::<RwSignal<Access>>();
     let switch = Action::new(|modern: &bool| {
         let modern = *modern;
         async move {
@@ -76,7 +66,7 @@ pub fn InterfacePicker() -> impl IntoView {
                     let modern = choice == Interface::Modern;
                     view! {
                         <button type="button" aria-pressed=active.to_string()
-                            disabled=move || active || switch.pending().get() || (modern && !access.get().preview_enabled())
+                            disabled=move || active || switch.pending().get()
                             on:click=move |_| { switch.dispatch(modern); }>
                             <span class="interface-sample" data-layout=choice.name() aria-hidden="true"></span>
                             {move || t(i18n.locale.get(), key)}
@@ -84,9 +74,6 @@ pub fn InterfacePicker() -> impl IntoView {
                     }
                 }).collect_view()}
             </div>
-            <Show when=move || !access.get().preview_enabled()>
-                <A href="/settings#settings-insiders" attr:class="form-hint">{move || t(i18n.locale.get(), Key::RcPreviewLink)}</A>
-            </Show>
             <Show when=move || switch.value().get() == Some(false)>
                 <p class="error">{move || t(i18n.locale.get(), Key::CommonError)}</p>
             </Show>
@@ -98,7 +85,7 @@ pub fn InterfacePicker() -> impl IntoView {
 pub fn InsiderSection() -> impl IntoView {
     let i18n = use_i18n();
     let access = expect_context::<RwSignal<Access>>();
-    let settings = Resource::new_blocking(|| (), |_| get_rc_insiders());
+    let settings = expect_context::<SettingsAccess>();
     let label = move || match access.get() {
         Access::Development => Key::RcDevelopment,
         Access::Active { .. } => Key::RcActive,
@@ -113,20 +100,24 @@ pub fn InsiderSection() -> impl IntoView {
             <div class="settings-section-body">
                 <p>{move || t(i18n.locale.get(), label())}</p>
                 <p class="form-hint">{move || t(i18n.locale.get(), Key::RcExplanation)}</p>
-                <Show when=move || access.get().preview_enabled()>
-                    <A href="/settings#settings-appearance" attr:class="form-btn">{move || t(i18n.locale.get(), Key::InterfaceTitle)}</A>
-                </Show>
+                <p class="form-hint">{move || t(i18n.locale.get(), Key::RcPost)}</p>
+                <a class="section-link insider-benefits" href="https://replaycontrol.com/#insiders" target="_blank" rel="noopener noreferrer">
+                    {move || format!("{} ↗", t(i18n.locale.get(), Key::RcBenefits))}
+                </a>
                 <Suspense fallback=|| ()>
                     {move || Suspend::new(async move {
-                        let status = settings.await?;
-                        let hint = if status.standalone { Key::RcLocal } else { Key::RcOwner };
-                        Ok::<_, ServerFnError>(if status.can_manage {
+                        let status = match settings.await {
+                            Ok(status) => status,
+                            Err(_) => return view! { <p class="error">{move || t(i18n.locale.get(), Key::CommonError)}</p> }.into_any(),
+                        };
+                        if status.can_manage_insiders {
                             view! { <ManageCode access /> }.into_any()
-                        } else if status.access == Access::Development {
+                        } else if access.get_untracked() == Access::Development {
                             ().into_any()
                         } else {
+                            let hint = if status.on_replayos { Key::RcOwner } else { Key::RcLocal };
                             view! { <p class="form-hint">{move || t(i18n.locale.get(), hint)}</p> }.into_any()
-                        })
+                        }
                     })}
                 </Suspense>
             </div>
