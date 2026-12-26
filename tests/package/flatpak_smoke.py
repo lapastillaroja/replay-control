@@ -5,9 +5,13 @@ import os
 import signal
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -45,7 +49,7 @@ def wait_for_root(root: Path, process: subprocess.Popen, seconds: int = 60) -> N
     raise AssertionError(f"Flatpak did not activate {root}")
 
 
-def start_app(temporary: str, log) -> subprocess.Popen:
+def start_app(temporary: str, log, api_url: str) -> subprocess.Popen:
     return subprocess.Popen(
         [
             "flatpak",
@@ -54,6 +58,7 @@ def start_app(temporary: str, log) -> subprocess.Popen:
             "--env=REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=1",
             f"--env=REPLAY_CONTROL_DATA_DIR={Path(temporary, 'data')}",
             f"--env=REPLAY_CONTROL_SETTINGS_DIR={Path(temporary, 'config')}",
+            f"--env=REPLAY_GITHUB_API_URL={api_url}",
             APP_ID,
             "--no-browser",
         ],
@@ -93,8 +98,18 @@ def main() -> None:
         for root in roots:
             (root / "roms").mkdir(parents=True)
         log_path = Path(temporary, "app.log")
-        with log_path.open("w+") as log:
-            process = start_app(temporary, log)
+        config = Path(temporary, "config")
+        config.mkdir()
+        (config / "settings.cfg").write_text('analytics = "false"\n')
+        mock = Path(temporary, "mock")
+        releases = mock / "repos/lapastillaroja/replay-control/releases"
+        releases.parent.mkdir(parents=True)
+        releases.write_text(json.dumps([{"tag_name": "v99.0.0", "body": "Test release"}]))
+        handler = partial(SimpleHTTPRequestHandler, directory=str(mock))
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, log_path.open("w+") as log:
+            Thread(target=server.serve_forever, daemon=True).start()
+            api_url = f"http://127.0.0.1:{server.server_port}"
+            process = start_app(temporary, log, api_url)
             try:
                 for index, root in enumerate(roots):
                     deadline = time.monotonic() + 30
@@ -126,10 +141,16 @@ def main() -> None:
                 status, home = request("/")
                 assert status == 200 and "/static/pkg/" in home
 
+                if os.getenv("RUN_BROWSER_E2E") == "1":
+                    subprocess.run(
+                        [sys.executable, "-m", "pytest", "-q", "tests/e2e/test_package_setup.py"],
+                        env={**os.environ, "APP_URL": BASE_URL, "REPLAY_PACKAGE_BROWSER": "flatpak"},
+                        check=True,
+                    )
                 stop_app(process)
                 unavailable = roots[-1].with_name("second-unavailable")
                 roots[-1].rename(unavailable)
-                process = start_app(temporary, log)
+                process = start_app(temporary, log, api_url)
                 deadline = time.monotonic() + 30
                 while True:
                     try:
@@ -149,6 +170,7 @@ def main() -> None:
                 print(log_path.read_text()[-4000:])
                 raise
             finally:
+                server.shutdown()
                 stop_app(process)
 
 

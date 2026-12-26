@@ -1,21 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# -gt 1 ]]; then
-    echo 'usage: package-rpm.sh [VERSION]' >&2
-    exit 1
-fi
-version=${1:-$(bash "$(dirname "$0")/app-version.sh")}
-version=${version#v}
+source "$(dirname "$0")/desktop-package.sh"
 rpm_version=${version/-/\~}
-target_root=${CARGO_TARGET_DIR:-target}
-binary="$target_root/release/replay-control-app"
-[[ -s "$binary" && -s catalog.sqlite && -d "$target_root/site/pkg" ]] || {
-    echo 'Release binary, catalog, or site is missing' >&2
-    exit 1
-}
-"$(dirname "$0")/verify-package-server-routes.sh" "$binary" "$target_root/site"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 payload="$work/payload"
 mkdir -p "$payload/usr/bin" "$payload/usr/lib/replay-control" \
     "$payload/usr/share/replay-control" "$payload/usr/share/licenses/replay-control" \
@@ -25,7 +11,7 @@ mkdir -p "$payload/usr/bin" "$payload/usr/lib/replay-control" \
 install -m755 "$binary" "$payload/usr/bin/replay-control-app"
 install -m644 catalog.sqlite "$payload/usr/share/replay-control/catalog.sqlite"
 install -m644 LICENSE "$payload/usr/share/licenses/replay-control/LICENSE"
-cp -a "$target_root/site" "$payload/usr/share/replay-control/site"
+cp -a "$site" "$payload/usr/share/replay-control/site"
 install -m755 packaging/start-service "$payload/usr/lib/replay-control/start-service"
 install -m755 packaging/open-browser "$payload/usr/lib/replay-control/open-browser"
 install -m755 packaging/switch-storage "$payload/usr/lib/replay-control/switch-storage"
@@ -37,4 +23,4 @@ install -m644 crates/app/static/icons/icon-192.png \
 rpmbuild -bb packaging/replay-control-rpm.spec \
     --define "_topdir $work" --define "payload $payload" \
     --define "version $rpm_version" --define '_build_id_links none'
-cp "$work/RPMS/x86_64/"*.rpm "replay-control-${version}-1.x86_64.rpm"
+cp "$work/RPMS/x86_64/"*.rpm "$output_dir/replay-control-${version}-1.x86_64.rpm"

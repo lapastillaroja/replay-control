@@ -1036,6 +1036,7 @@ pub fn translate(key: Key) -> &'static str {
             "No volverás a recibir avisos sobre la versión {0} hasta que se publique una más nueva."
         }
         Key::UpdateSkip => "Omitir esta versión",
+        Key::DownloadFlatpak => "Descargar Flatpak",
         Key::UpdateNow => "Actualizar ahora",
         Key::UpdateCheckButton => "Buscar actualizaciones",
         Key::UpdateChecking => "Comprobando...",

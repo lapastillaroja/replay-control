@@ -37,6 +37,8 @@ When a new version is available, the banner shows the version number, a **What's
 - **Update Now** -- starts the download and install process
 - **Skip this version** -- dismisses this specific version; it won't appear again unless a newer version is released
 
+On Flatpak, choose **Download Flatpak** to get the selected version. Close Replay Control and open the downloaded bundle with your desktop installer.
+
 ### What's new
 
 The banner lists the release notes for **newer releases**, newest first -- not just the latest -- so you can see everything an update brings before installing it. Each version is collapsible (the newest is expanded); a link to the full release on GitHub is available under each one if you want it.
@@ -47,10 +49,10 @@ On the **Stable** channel, beta (pre-release) versions are hidden by default; ti
 
 Clicking **Update Now** navigates to a dedicated updating page that shows progress through each phase:
 
-1. **Downloading** -- fetches the release assets from GitHub and verifies their checksums
+1. **Downloading** -- downloads the matching package from GitHub and verifies its checksum
 2. **Installing** -- installs the new Replay Control release
 3. **Restarting** -- restarts the service
-4. **Reloading** -- the browser automatically reloads once the new version is running
+4. **Reloading** -- the browser reconnects and shows the result
 
 The entire process is protected by a 5-minute timeout. If something goes wrong, temporary update files are cleaned up automatically.
 

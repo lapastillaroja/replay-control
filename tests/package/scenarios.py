@@ -30,6 +30,39 @@ def install_package(container, package, *, update_index=True):
         )
 
 
+def install_release(container, package, *, on_pi):
+    """Serve the two release files locally, leaving health probes on real curl."""
+    container.copy("install.sh", "/root/install-new.sh")
+    container.exec("apt-get", "update", "-qq")
+    container.exec("mkdir", "-p", "/root/fixture")
+    container.write("/root/fixture/curl", f"""#!/bin/bash
+set -eu
+case "${{@: -1}}" in
+    https://api.github.com/repos/lapastillaroja/replay-control/releases/latest)
+        echo '{{"tag_name":"v{package.app_version}"}}' ;;
+    https://github.com/lapastillaroja/replay-control/releases/download/v{package.app_version}/*)
+        [[ "$2" == -o ]]
+        url=${{@: -1}}
+        cp "/root/${{url##*/}}" "$3" ;;
+    *) exec /usr/bin/curl "$@" ;;
+esac
+""")
+    container.exec("chmod", "+x", "/root/fixture/curl")
+    env = {"PATH": "/root/fixture:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+    args = ["bash", "/root/install-new.sh"]
+    if not on_pi:
+        args.append("--package")
+    name = package.path.name
+    manifest = "/root/checksums.sha256"
+    container.write(manifest, f"{'0' * 64}  {name}\n")
+    rejected = container.exec(*args, env=env, check=False)
+    assert rejected.returncode != 0 and "checksum mismatch" in rejected.stderr
+    assert not container.exists("/usr/bin/replay-control-app")
+    digest = hashlib.sha256(package.path.read_bytes()).hexdigest()
+    container.write(manifest, f"{digest}  {name}\n")
+    container.exec(*args, env=env)
+
+
 def assert_package_files(container, package):
     assert container.exec("test", "-s", "/usr/share/replay-control/catalog.sqlite", check=False).returncode == 0
     assert container.exec("test", "-d", "/usr/share/replay-control/site/pkg", check=False).returncode == 0
@@ -46,6 +79,9 @@ def assert_package_files(container, package):
     if package.kind == "deb":
         container.exec("dpkg", "-V", "replay-control")
         assert "replay-" not in container.output("dpkg-query", "-W", "-f=${Depends}", "replay-control").lower()
+    else:
+        container.exec("rpm", "-V", "replay-control")
+        assert "replay-" not in container.output("rpm", "-q", "--requires", "replay-control").lower()
 
 
 def assert_desktop_launcher(container):
@@ -109,7 +145,7 @@ def prepare_mock_release(container, package):
     container.exec("ln", "-f", f"/root/{name}", f"/root/mock/{name}")
     checksum = hashlib.sha256(package.path.read_bytes()).hexdigest()
     container.write("/root/mock/checksums.sha256", f"{checksum}  {name}\n")
-    assets = [name, "checksums.sha256", "replay-control-app-aarch64-linux.tar.gz", "replay-site.tar.gz"]
+    assets = [name, "checksums.sha256"]
     release = {"assets": [
         {"name": asset, "browser_download_url": f"http://127.0.0.1:9000/{asset}"}
         for asset in assets
@@ -132,18 +168,30 @@ def run_update_now(container, package):
     routes = container.output("grep", "-aoE", "/sfn/start_update[0-9]+", "/usr/bin/replay-control-app").splitlines()
     assert routes, "start_update server function missing"
 
-    def begin():
+    def begin(expected_error=None):
         status, body = container.http(
             routes[0], method="POST", data=f"tag=v{package.app_version}",
             headers=("content-type: application/x-www-form-urlencoded", "accept: application/x-www-form-urlencoded"),
             timeout=300,
         )
-        if status == 200 and "ServerError" not in body:
-            return True
         if not status or "Another operation is already running" in body:
             return False
+        if expected_error:
+            assert expected_error in body, (status, body)
+            return True
+        if status == 200 and "ServerError" not in body:
+            return True
         raise AssertionError(f"Update Now returned HTTP {status}: {body}")
 
+    manifest = "/root/mock/checksums.sha256"
+    valid_checksums = container.read(manifest)
+    installed = package_version(container, package.kind)
+    container.write(manifest, f"{'0' * 64}  {package.path.name}\n")
+    eventually(lambda: begin("checksum mismatch"), "Update Now to reject bad checksum", timeout=180, interval=3)
+    assert package_version(container, package.kind) == installed
+    assert container.read("/run/replay-control-test.pid") == old_pid
+
+    container.write(manifest, valid_checksums)
     eventually(begin, "Update Now to start", timeout=180, interval=3)
     def finished_result():
         status, body = container.http("/api/update-result")

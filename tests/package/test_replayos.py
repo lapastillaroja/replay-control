@@ -10,7 +10,7 @@ from scenarios import (
     assert_desktop_launcher,
     assert_package_files,
     configure,
-    install_package,
+    install_release,
     make_deb_revision,
     run_update_now,
 )
@@ -142,9 +142,8 @@ def test_arm64_standalone_install(package, container_factory):
 
 def test_replayos_clean_upgrade_and_remove(package, container_factory, replayos_image):
     container = container_factory(image=replayos_image, replayos=True)
-    container.copy("install.sh", "/root/install-new.sh")
     _device_storage(container)
-    install_package(container, package)
+    install_release(container, package, on_pi=True)
     assert_package_files(container, package)
     assert_desktop_launcher(container)
     container.exec("dpkg-query", "-W", "replay-frontend", "replay-control")
@@ -205,7 +204,7 @@ def test_archive_migration_and_failed_updates(package, container_factory, replay
     container.copy("tests/package/prepare-v1.sh", "/root/prepare-v1.sh")
     container.copy("install.sh", "/root/install-new.sh")
     container.exec("bash", "/root/prepare-v1.sh")
-    assert "Would extract binary" in container.output("bash", "/root/install-new.sh", "--local", "/root/v1.0.0", "--dry-run")
+    assert "Would install Debian package" in container.output("bash", "/root/install-new.sh", "--dry-run")
     assert "Would install Debian package" in container.output("bash", "/root/install-new.sh", "--package", f"/root/{package.path.name}", "--dry-run")
     direct = container.exec("apt-get", "install", "-y", f"/root/{package.path.name}", check=False, env={"DEBIAN_FRONTEND": "noninteractive"})
     assert direct.returncode != 0, "direct APT install bypassed archive migration"

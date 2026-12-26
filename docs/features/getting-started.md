@@ -10,7 +10,7 @@ A quick guide to get Replay Control running on your Pi.
 - ROM files for the systems you want to play
 - A computer, phone, or tablet on the same network as the Pi
 
-## Install
+## Install the beta
 
 Open PowerShell, Terminal, or any shell and connect to the Pi:
 
@@ -24,10 +24,10 @@ If SSH asks whether you trust the host, type `yes` and press Enter. When it asks
 ```bash
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash
+  bash -s -- --version beta
 ```
 
-The installer downloads the latest stable release, installs the service, and starts Replay Control.
+The installer downloads the latest published beta, installs the service, and starts Replay Control.
 
 If `replay.local` doesn't resolve, find the Pi's IP in your router's connected-devices list and use `ssh root@<ip>` instead. For other install options (specific version, running the installer from another computer without SSHing first), see the [Installation guide](install.md).
 

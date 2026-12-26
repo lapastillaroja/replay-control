@@ -116,7 +116,7 @@ cleanup() {
         wait "$MOCK_PID" 2>/dev/null || true
     fi
     # Stop and remove container
-    $ENGINE rm -f "$CONTAINER_NAME" 2>/dev/null || true
+    $ENGINE rm -fv "$CONTAINER_NAME" 2>/dev/null || true
     $ENGINE rm -f "$MOCK_CONTAINER_NAME" 2>/dev/null || true
     # Remove staged container build context
     if [[ -n "$BUILD_CONTEXT" ]]; then
@@ -233,7 +233,6 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
         --network podman \
         --ip "$PODMAN_MOCK_IP" \
         --name "$MOCK_CONTAINER_NAME" \
-        -e "MOCK_GITHUB_PUBLIC_BASE_URL=http://$PODMAN_MOCK_IP:$MOCK_PORT" \
         "$MOCK_IMAGE_NAME" \
         --port "$MOCK_PORT"
     MOCK_CONTROL_URL="http://$PODMAN_MOCK_IP:$MOCK_PORT"
@@ -253,8 +252,7 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
     done
 else
     echo "Starting mock GitHub server on port $MOCK_PORT..."
-    MOCK_GITHUB_PUBLIC_BASE_URL="http://$MOCK_HOST:$MOCK_PORT" \
-        python3 "$SCRIPT_DIR/mock_github.py" --port "$MOCK_PORT" &
+    python3 "$SCRIPT_DIR/mock_github.py" --port "$MOCK_PORT" &
     MOCK_PID=$!
     MOCK_CONTROL_URL="http://127.0.0.1:$MOCK_PORT"
     APP_MOCK_URL="http://$MOCK_HOST:$MOCK_PORT"
@@ -280,7 +278,7 @@ fi
 
 # --- Step 4: Start the container ---
 echo "Starting container..."
-EXTRA_ARGS=()
+EXTRA_ARGS=(--volume /media/usb)
 if [[ "$ENGINE" == "docker" ]]; then
     EXTRA_ARGS+=(--add-host=host.docker.internal:host-gateway)
 fi
@@ -360,7 +358,6 @@ APP_URL="$APP_URL" \
 CONTAINER="$CONTAINER_NAME" \
 CONTAINER_ENGINE="$ENGINE" \
 MOCK_PORT="$MOCK_PORT" \
-MOCK_CONTROL_URL="$MOCK_CONTROL_URL" \
     python3 -m pytest "${PYTEST_ARGS_ARRAY[@]}" || RESULT=$?
 
 # --- Step 7: Report results ---

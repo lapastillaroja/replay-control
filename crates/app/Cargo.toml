@@ -54,8 +54,6 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "file_chooser"], optional = true }
 url = { version = "2.5.8", optional = true }
 semver = { version = "1.0.28", optional = true }
-flate2 = { version = "1.1.10", optional = true }
-tar = { version = "0.4.46", optional = true }
 libc = { version = "0.2.190", optional = true }
 nix = { version = "0.32.0", features = ["fs"], optional = true }
 ring = { version = "0.17.14", optional = true }
@@ -130,8 +128,6 @@ ssr = [
     "dep:ashpd",
     "dep:url",
     "dep:semver",
-    "dep:flate2",
-    "dep:tar",
     "dep:libc",
     "dep:nix",
     "dep:uuid",

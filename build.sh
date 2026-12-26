@@ -269,7 +269,8 @@ echo "  Site:   $OUT_DIR/"
 if [[ -n "$TARGET" ]]; then
     echo ""
     echo "Deploy to Pi with:"
-    echo "  bash install.sh --local --ip <pi-address>"
+    echo "  ./scripts/package-deb.sh arm64"
+    echo "  bash install.sh --package replay-control_$(bash scripts/app-version.sh)_arm64.deb --ip replay.local"
 else
     echo ""
     echo "Run with:"

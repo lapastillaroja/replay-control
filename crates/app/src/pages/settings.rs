@@ -457,6 +457,29 @@ pub(crate) fn UpdatesSection() -> impl IntoView {
 }
 
 #[component]
+fn UpdateAction(version: String) -> impl IntoView {
+    let i18n = use_i18n();
+    if crate::is_flatpak() {
+        let href = format!(
+            "https://github.com/lapastillaroja/replay-control/releases/download/v{version}/replay-control-{version}-x86_64.flatpak"
+        );
+        view! {
+            <a class="form-btn" href=href rel="external" download>
+                {move || t(i18n.locale.get(), Key::DownloadFlatpak)}
+            </a>
+        }
+        .into_any()
+    } else {
+        view! {
+            <A href="/updating" attr:class="form-btn">
+                {move || t(i18n.locale.get(), Key::UpdateNow)}
+            </A>
+        }
+        .into_any()
+    }
+}
+
+#[component]
 fn UpdatesSectionContent(
     admin_unlocked: bool,
     update_state: RwSignal<UpdateState>,
@@ -515,15 +538,14 @@ fn UpdatesSectionContent(
             let state = update_state.read();
             if let Some(available) = state.installable() {
                 let locale = i18n.locale.get();
+                let version = available.version.clone();
                 let banner_text = t(locale, Key::UpdateAvailable).replace("{0}", &available.version);
                 Some(view! {
                     <div class="update-banner">
                         <div class="update-banner-title">{banner_text}</div>
                         <Show when=move || admin_unlocked>
                             <div class="update-actions">
-                                <A href="/updating" attr:class="form-btn">
-                                    {move || t(i18n.locale.get(), Key::UpdateNow)}
-                                </A>
+                                <UpdateAction version=version.clone() />
                             </div>
                         </Show>
                         <UpdateChangelogView release_notes_url=available.release_notes_url.clone() />

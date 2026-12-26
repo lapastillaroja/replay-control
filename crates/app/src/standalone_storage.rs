@@ -17,6 +17,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_server::tls_rustls::RustlsConfig;
 use replay_control_app::i18n::{Key, resolve_locale_from_accept_language, t};
+use replay_control_app::is_flatpak;
 use replay_control_core::locale::Locale;
 use replay_control_core_server::data_dir::DataDir;
 use replay_control_core_server::security::tls::ensure_self_signed_certificate;
@@ -39,16 +40,12 @@ fn data_file(name: &str) -> PathBuf {
     data_root().join(name)
 }
 
-pub fn portable() -> bool {
-    std::env::var_os("REPLAY_CONTROL_PORTABLE").is_some()
-}
-
 pub async fn wait_for_restart() {
     RESTART_REQUESTED.notified().await;
 }
 
 pub fn finish_portable_restart() {
-    if portable()
+    if is_flatpak()
         && std::fs::read_to_string(data_file("storage-switch-status"))
             .is_ok_and(|status| status.starts_with("running\n"))
     {
@@ -58,7 +55,7 @@ pub fn finish_portable_restart() {
 }
 
 fn fail_portable_restart(storage_error: &str) {
-    if portable()
+    if is_flatpak()
         && std::fs::read_to_string(data_file("storage-switch-status"))
             .is_ok_and(|status| status.starts_with("running\n"))
     {
@@ -212,7 +209,7 @@ async fn messages(headers: HeaderMap) -> Json<Value> {
         "switch_interrupted": t(locale, Key::StorageSetupSwitchInterrupted),
         "switch_start_failed": t(locale, Key::StorageSetupSwitchStartFailed),
         "package_only": t(locale, Key::StorageSetupPackageOnly),
-        "portable": portable(),
+        "portable": is_flatpak(),
     }))
 }
 
@@ -271,7 +268,7 @@ fn inspect_directory(input: &str) -> Result<DirectoryInfo, String> {
 }
 
 async fn list_directory(Query(query): Query<DirectoryQuery>) -> Response {
-    if portable() {
+    if is_flatpak() {
         return StatusCode::NOT_FOUND.into_response();
     }
     let requested = query.path.unwrap_or_else(|| "/".to_string());
@@ -293,7 +290,7 @@ async fn list_directory(Query(query): Query<DirectoryQuery>) -> Response {
 }
 
 async fn pick_directory(headers: HeaderMap) -> Response {
-    if !portable() {
+    if !is_flatpak() {
         return StatusCode::NOT_FOUND.into_response();
     }
     if headers
@@ -409,7 +406,7 @@ async fn select_directory(
                 .into_response();
         }
     };
-    if !portable() && !Path::new(SWITCH_HELPER).is_file() {
+    if !is_flatpak() && !Path::new(SWITCH_HELPER).is_file() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             "Storage switching is available in packaged installs.",
@@ -426,7 +423,7 @@ async fn select_directory(
         )
             .into_response();
     }
-    if portable() {
+    if is_flatpak() {
         let choice = data_file("standalone-storage-path");
         let pending = data_file("standalone-storage-path.next");
         if let Err(error) = std::fs::write(data_file("restart-requested"), "1\n") {
@@ -597,7 +594,7 @@ pub async fn serve_bootstrap(
     }
     let recovery_path = current.clone();
     let app = bootstrap_router(current, storage_error);
-    let bind_host = if portable() { "127.0.0.1" } else { "0.0.0.0" };
+    let bind_host = if is_flatpak() { "127.0.0.1" } else { "0.0.0.0" };
     if !serve_https {
         let listener = tokio::net::TcpListener::bind((bind_host, http_port))
             .await
@@ -608,7 +605,7 @@ pub async fn serve_bootstrap(
                 app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
             ) => result.map_err(|error| error.to_string()),
             () = wait_for_recovery(recovery_path) => restart_after_recovery(),
-            () = wait_for_restart(), if portable() => Ok(()),
+            () = wait_for_restart(), if is_flatpak() => Ok(()),
         };
     }
     let data_dir = DataDir::new(data_root());
@@ -625,7 +622,7 @@ pub async fn serve_bootstrap(
         .map_err(|error| error.to_string())?;
     let http_server = axum::serve(http_listener, http);
     let https_addr = std::net::SocketAddr::from((
-        if portable() {
+        if is_flatpak() {
             [127, 0, 0, 1]
         } else {
             [0, 0, 0, 0]
@@ -638,12 +635,12 @@ pub async fn serve_bootstrap(
         result = http_server => result.map_err(|error| error.to_string()),
         result = https_server => result.map_err(|error| error.to_string()),
         () = wait_for_recovery(recovery_path) => restart_after_recovery(),
-        () = wait_for_restart(), if portable() => Ok(()),
+        () = wait_for_restart(), if is_flatpak() => Ok(()),
     }
 }
 
 fn restart_after_recovery() -> Result<(), String> {
-    if !portable() {
+    if !is_flatpak() {
         return Err("Configured storage returned; restarting the package service".to_string());
     }
     request_portable_restart(&data_root())

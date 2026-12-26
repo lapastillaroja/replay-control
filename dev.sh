@@ -249,9 +249,15 @@ if [ ! -e /etc/replay-control/settings.cfg ] &&
     printf 'analytics = "false"\n' > /etc/replay-control/settings.cfg
 fi
 REMOTE
-    echo '==> Installing Replay Control archive service on a clean Pi'
-    REPLAY_LOCAL_BINARY=$(realpath "$binary") PI_PASS=$PI_PASSWORD \
-        "$(dirname "$0")/install.sh" --local "$(pwd)" --ip "$PI_HOST"
+    echo '==> Bootstrapping the Pi service from the current development build'
+    STAGE_LOCAL=$(mktemp -d)
+    local version
+    version=$(bash ./scripts/app-version.sh)
+    ./scripts/package-deb.sh --dev "$binary" "$STAGE_LOCAL"
+    PI_PASS=$PI_PASSWORD ./install.sh --ip "$PI_HOST" \
+        --package "$STAGE_LOCAL/replay-control_${version}_arm64.deb"
+    rm -rf "$STAGE_LOCAL"
+    STAGE_LOCAL=
 }
 
 deploy() {

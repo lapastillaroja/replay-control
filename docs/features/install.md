@@ -2,6 +2,10 @@
 
 Replay Control requires RePlayOS 2.2.19 or newer on a Raspberry Pi. You can install it from the Pi or from another computer on the same network.
 
+## Install the beta
+
+Use the commands below to install the latest published beta. If you already use Replay Control 1.x, the installer keeps your settings and library. For the stable release, choose **Install Replay Control** in the RePlayOS menu.
+
 ## Install on the Pi
 
 On Windows 10+, macOS, or Linux, open PowerShell, Terminal, or another shell and connect to the Pi:
@@ -16,7 +20,7 @@ If SSH asks whether to trust the host, type `yes`. Your password will not appear
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash
+  bash -s -- --version beta
 ```
 
 When installation finishes, open **https://replay.local:8443** in your browser. Approve the certificate exception on your first visit.
@@ -30,7 +34,7 @@ On Linux or macOS, the installer can connect to the Pi for you. Run this on a co
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash
+  bash -s -- --version beta
 ```
 
 It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. If the Pi's name cannot be found, provide its IP address:
@@ -38,7 +42,7 @@ It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. I
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash -s -- --ip 192.168.1.50
+  bash -s -- --version beta --ip 192.168.1.50
 ```
 
 On Windows, use the SSH steps above from PowerShell or Windows Terminal.
@@ -102,6 +106,6 @@ An experimental **x86_64 Flatpak** is also available for desktop Linux systems w
 flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 ```
 
-Launch **Replay Control** from your application menu. It opens **https://localhost:18443** and asks you to choose a folder containing `roms/` with your desktop's folder picker. Approve the local certificate warning on first use. You can choose a different folder later in Settings. To update it, download and install a newer bundle. Standalone Flatpak use is work in progress and unsupported.
+Launch **Replay Control** from your application menu. It opens **https://localhost:18443** and asks you to choose a folder containing `roms/` with your desktop's folder picker. Approve the local certificate warning on first use. You can choose a different folder later in Settings. To update, choose **Download Flatpak** in Settings → Updates, close Replay Control and install the downloaded bundle. Standalone Flatpak use is work in progress and unsupported.
 
 To remove the Flatpak, run `flatpak uninstall --user io.github.lapastillaroja.ReplayControl`.

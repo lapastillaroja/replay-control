@@ -867,6 +867,7 @@ pub enum Key {
     UpdateSkip,
     UpdateSkipConfirmTitle,
     UpdateSkipConfirmMessage,
+    DownloadFlatpak,
     UpdateNow,
     UpdateCheckButton,
     UpdateChecking,

@@ -1,34 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -gt 1 ]]; then
-    echo 'usage: package-flatpak.sh [VERSION]' >&2
-    exit 1
-fi
-version=${1:-$(bash "$(dirname "$0")/app-version.sh")}
-version=${version#v}
-target_root=${CARGO_TARGET_DIR:-target}
-binary="$target_root/release/replay-control-app"
-site="$target_root/site"
-[[ -s "$binary" && -s catalog.sqlite && -d "$site/pkg" ]] || {
-    echo 'Build the amd64 server, site, and catalog before packaging.' >&2
-    exit 1
-}
-command -v flatpak-builder >/dev/null || {
-    echo 'flatpak-builder is required.' >&2
-    exit 1
-}
-builder_version=$(flatpak-builder --version)
-if [[ ! $builder_version =~ ([0-9]+)\.([0-9]+) ]] ||
-    (( ${BASH_REMATCH[1]} < 1 || (${BASH_REMATCH[1]} == 1 && ${BASH_REMATCH[2]} < 4) )); then
-    echo "flatpak-builder 1.4 or newer is required (found $builder_version)." >&2
-    exit 1
-fi
+source "$(dirname "$0")/desktop-package.sh"
 command -v flatpak >/dev/null || {
     echo 'flatpak is required.' >&2
     exit 1
 }
-"$(dirname "$0")/verify-package-server-routes.sh" "$binary" "$site"
 python3 - <<'PY'
 import sqlite3
 
@@ -37,23 +14,29 @@ with sqlite3.connect("file:catalog.sqlite?mode=ro", uri=True) as catalog:
         raise SystemExit("The catalog must use DELETE journal mode for Flatpak's read-only /app filesystem. Rebuild it with build.sh.")
 PY
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-payload="$work/payload"
-mkdir -p "$payload"
-install -m755 "$binary" "$payload/replay-control-app"
-install -m755 packaging/flatpak/replay-control "$payload/replay-control"
-install -m644 catalog.sqlite "$payload/catalog.sqlite"
-cp -a "$site" "$payload/site"
-install -m644 packaging/flatpak/io.github.lapastillaroja.ReplayControl.desktop "$payload/"
-install -m644 packaging/flatpak/io.github.lapastillaroja.ReplayControl.metainfo.xml "$payload/"
-install -m644 packaging/flatpak/icon-128.png "$payload/icon-128.png"
-cp packaging/flatpak/io.github.lapastillaroja.ReplayControl.json "$work/manifest.json"
+id=io.github.lapastillaroja.ReplayControl
+build="$work/build"
+files="$build/files"
+share="$files/share"
+mkdir -p "$build"
+cat > "$build/metadata" <<EOF
+[Application]
+name=$id
+runtime=org.freedesktop.Platform/x86_64/25.08
+EOF
+install -Dm755 "$binary" "$files/bin/replay-control-app"
+install -Dm755 packaging/flatpak/replay-control "$files/bin/replay-control"
+install -Dm644 catalog.sqlite "$share/replay-control/catalog.sqlite"
+cp -a "$site" "$share/replay-control/site"
+install -Dm644 "packaging/flatpak/$id.desktop" "$share/applications/$id.desktop"
+install -Dm644 "packaging/flatpak/$id.metainfo.xml" "$share/metainfo/$id.metainfo.xml"
+install -Dm644 packaging/flatpak/icon-128.png "$share/icons/hicolor/128x128/apps/$id.png"
 
-flatpak-builder --force-clean --user --install-deps-from=flathub \
-    --repo="$work/repo" "$work/build" "$work/manifest.json"
-output="replay-control-${version}-x86_64.flatpak"
-flatpak build-bundle "$work/repo" "$output" \
-    io.github.lapastillaroja.ReplayControl \
+appstreamcli compose --no-net --prefix=/ --origin="$id" \
+    --data-dir="$share/app-info/xmls" --icons-dir="$share/app-info/icons/flatpak" "$files"
+flatpak build-finish --command=replay-control --share=network "$build"
+flatpak build-export "$work/repo" "$build"
+output="$output_dir/replay-control-${version}-x86_64.flatpak"
+flatpak build-bundle "$work/repo" "$output" "$id" \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 echo "Built $output"

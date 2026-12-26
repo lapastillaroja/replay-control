@@ -6,7 +6,7 @@ The core technical stack and infrastructure that powers Replay Control. For perf
 
 Host identity is detected once at startup from `/opt/replay` and sent to the browser as `HostKind` (`device` or `standalone`). It controls RePlayOS-only features. Storage is resolved separately: RePlayOS follows the active storage in `/media/sd/config/replay.cfg`; standalone uses a selected folder containing `roms/`. An explicit storage path cannot change the host identity.
 
-On standalone packages, a saved browser choice takes precedence over `REPLAY_STORAGE_PATH`, which optionally preconfigures the first path. Without a path, the package serves the local storage selector before creating `AppState`. Direct binary runs require a path. Package ownership is checked separately by the updater to choose APT, DNF, or the archive update path.
+On standalone packages, a saved browser choice takes precedence over `REPLAY_STORAGE_PATH`, which optionally preconfigures the first path. Without a path, the package serves the local storage selector before creating `AppState`. Direct binary runs require a path. Package ownership is checked separately by the updater to select APT or DNF. Unmanaged builds cannot update in place.
 
 The standalone storage ID combines the filesystem identity with the canonical selected folder path, so separate folders on one disk have separate host-side `library.db` indexes. The ID is persisted in each folder's `.replay-control/storage-id`, which keeps it stable after a move. Legacy standalone IDs derived only from the filesystem are replaced on first use; their indexes are rebuilt from ROMs while `user_data.db` and media stay in the selected folder. RePlayOS storage IDs retain their filesystem-based derivation.
 
@@ -204,7 +204,7 @@ The app checks GitHub releases for new versions and handles the full download-in
 
 **Update state**: The `UpdateState` enum (`None` → `Available` → `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
 
-**Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. Archive installations continue to download and verify the tarballs, then run the swap script (`/var/tmp/replay-control-do-update.sh`). The updating page reloads when the new version responds. Archive rollback is supported via `.bak` of the previous binary. See [Package Distribution](package-distribution.md).
+**Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. The updating page reads the result after reconnecting. Unmanaged binaries cannot update themselves. See [Package Distribution](package-distribution.md).
 
 **Configuration**: `UpdateChannel` (stable/beta) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
 

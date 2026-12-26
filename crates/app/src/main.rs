@@ -20,6 +20,7 @@ mod ssr {
     use axum_server::tls_rustls::RustlsConfig;
     use clap::Parser;
     use leptos::config::LeptosOptions;
+    use replay_control_app::is_flatpak;
     use replay_control_core::runtime_env::HostKind;
     use replay_control_core::skins;
     use replay_control_core_server::replay_service::{detect_host, packaged_standalone};
@@ -1567,7 +1568,7 @@ mod ssr {
         } else {
             app
         };
-        let portable = standalone_storage::portable();
+        let portable = is_flatpak();
         let bind_ip = if portable {
             [127, 0, 0, 1]
         } else {
@@ -1647,14 +1648,8 @@ mod ssr {
             http_rom_docs_handler,
         );
 
-        tracing::info!(
-            "Starting HTTPS app on https://{bind_ip:?}:{}",
-            cli.https_port
-        );
-        tracing::info!(
-            "HTTP guidance page available on http://0.0.0.0:{}",
-            cli.port
-        );
+        tracing::info!("Starting HTTPS app on https://{https_addr}");
+        tracing::info!("HTTP guidance page available on http://{http_addr}");
         if host.is_replayos() {
             tracing::info!(
                 "Try https://replay.local:{} or use this device's LAN IP address",

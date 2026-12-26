@@ -54,11 +54,6 @@ PI_PASS = "replayos"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "container"))
 from mock_github import MOCK_BETA_VERSION, MOCK_STABLE_VERSION  # noqa: E402
 
-# Mock server port/control URL. Container runs can set MOCK_CONTROL_URL when
-# the mock server is reachable somewhere other than localhost.
-MOCK_PORT = os.environ.get("MOCK_PORT", "9999")
-MOCK_CONTROL_URL = os.environ.get("MOCK_CONTROL_URL", f"http://127.0.0.1:{MOCK_PORT}")
-
 # CSS selectors
 SEL_BANNER = ".update-banner"
 SEL_UPDATING_PAGE = ".updating-page"
@@ -137,10 +132,6 @@ def exec_cmd(cmd: str, timeout: int = 30) -> str:
     return result.stdout.strip()
 
 
-# Alias for backward compatibility (used in test_update_install.py)
-ssh_cmd = exec_cmd
-
-
 def get_pi_version() -> dict:
     raw = exec_cmd(f"curl -s http://localhost:{DEFAULT_HTTP_PORT}/api/version")
     return json.loads(raw)
@@ -165,21 +156,10 @@ def set_channel(channel: str):
 def clean_update_state():
     exec_cmd(
         "rm -rf /var/tmp/replay-control-update "
-        "/var/tmp/replay-control-update.lock "
-        "/var/tmp/replay-control-do-update.sh 2>/dev/null; "
+        "/var/tmp/replay-control-update.lock 2>/dev/null; "
         'sed -i "/^skipped_version/d" '
         "/media/usb/.replay-control/settings.cfg 2>/dev/null"
     )
-
-
-def set_mock_downloads(fail: bool):
-    """Toggle mock server download failures (for error testing)."""
-    from urllib.request import urlopen
-    mode = "fail" if fail else "ok"
-    try:
-        urlopen(f"{MOCK_CONTROL_URL}/mock/downloads/{mode}", timeout=5)
-    except Exception:
-        pass
 
 
 # ── Helpers for tests ────────────────────────────────────────────
@@ -187,19 +167,15 @@ def set_mock_downloads(fail: bool):
 
 def goto_settings(page):
     """Navigate to /settings and wait for the update controls to be hydrated."""
-    page.goto(f"{PI_URL}/settings", wait_until="load", timeout=30000)
-    wait_hydrated(page)
+    goto_hydrated(page, "/settings?section=settings-updates")
+    page.locator(".modern-settings #settings-updates").wait_for()
     page.locator(SEL_HYDRATED_UPDATE_CONTROLS).wait_for(timeout=15000)
     page.locator(SEL_CHANNEL_SELECT).wait_for(timeout=10000)
 
 
-# Backward-compatible alias
-goto_more = goto_settings
-
-
 def click_check(page):
     """Click the 'Check for Updates' button."""
-    page.locator("button").filter(has_text="Check").click()
+    page.locator(SEL_HYDRATED_UPDATE_CONTROLS).get_by_role("button", name="Check").click()
 
 
 def wait_for_banner(page, timeout=30000):

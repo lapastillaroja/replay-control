@@ -10,13 +10,6 @@ pub struct AvailableUpdate {
     pub prerelease: bool,
     pub release_notes_url: String,
     pub published_at: String,
-    pub binary_size: u64,
-    pub site_size: u64,
-    /// Catalog asset size. Zero when the release predates the catalog asset
-    /// (anything before v0.4.0-beta.3) — the updater treats zero as "no
-    /// catalog to fetch" and leaves the existing one in place.
-    #[serde(default)]
-    pub catalog_size: u64,
 }
 
 /// One release's notes, shown in the in-app changelog (newest-first) so users
@@ -128,8 +121,6 @@ impl UpdateChannel {
 pub const UPDATE_DIR: &str = "/var/tmp/replay-control-update";
 /// Lock file outside the update directory (survives nukes).
 pub const UPDATE_LOCK: &str = "/var/tmp/replay-control-update.lock";
-/// Helper script path.
-pub const UPDATE_SCRIPT: &str = "/var/tmp/replay-control-do-update.sh";
 
 #[cfg(test)]
 mod tests {
@@ -265,9 +256,6 @@ mod tests {
                     prerelease: false,
                     release_notes_url: String::new(),
                     published_at: String::new(),
-                    binary_size: 10000,
-                    site_size: 4000,
-                    catalog_size: 8000,
                 }),
             }),
             UpdateState::Restarting {

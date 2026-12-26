@@ -13,50 +13,18 @@ use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
 pub use replay_control_core::update::{
-    AvailableUpdate, ChangelogEntry, UPDATE_DIR, UPDATE_LOCK, UPDATE_SCRIPT, UpdateChannel,
-    UpdateCheck, UpdateState, can_install_update, is_newer, newer_version, validate_version,
+    AvailableUpdate, ChangelogEntry, UPDATE_DIR, UPDATE_LOCK, UpdateChannel, UpdateCheck,
+    UpdateState, can_install_update, is_newer, newer_version, validate_version,
 };
 
 use crate::http::shared_client;
 use crate::settings::SettingsStore;
 
-/// Classification of a release asset by filename.
-/// Order of checks matters: `replay-control-app` and `replay-catalog` are
-/// disjoint, but `site` would partially match against future asset names —
-/// keeping it last avoids false positives if a new asset is ever introduced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AssetKind {
-    Binary,
-    Catalog,
-    Site,
-}
-
-fn classify_asset(name: &str) -> Option<AssetKind> {
-    if name.contains("replay-control-app") {
-        Some(AssetKind::Binary)
-    } else if name.contains("catalog") {
-        Some(AssetKind::Catalog)
-    } else if name.contains("site") {
-        Some(AssetKind::Site)
-    } else {
-        None
-    }
-}
-
-/// Download URLs for a specific release, resolved fresh from GitHub API.
 #[derive(Debug)]
-pub struct AssetUrls {
-    /// Package matching the installed package manager and architecture, if any.
-    pub package_url: Option<String>,
-    pub binary_url: String,
-    pub site_url: String,
-    /// `None` for releases that predate the catalog asset (< v0.4.0-beta.3).
-    /// The updater skips the catalog swap entirely in that case.
-    pub catalog_url: Option<String>,
-    /// URL of the `checksums.sha256` manifest, when the release publishes one.
-    /// `None` for older releases that predate it — the updater then relies on
-    /// TLS alone (as it always did) instead of failing closed.
-    pub checksums_url: Option<String>,
+pub struct PackageAssets {
+    pub url: String,
+    pub size: u64,
+    pub checksums_url: String,
 }
 
 /// GitHub API base URL. Overridable via `REPLAY_GITHUB_API_URL` for testing.
@@ -66,16 +34,7 @@ pub fn github_api_base_url() -> String {
 
 /// Nuke the update temp directory (idempotent).
 pub fn nuke_update_dir() {
-    nuke_paths(Path::new(UPDATE_DIR), Path::new(UPDATE_SCRIPT));
-}
-
-fn nuke_paths(dir: &Path, script: &Path) {
-    if dir.exists() {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-    if script.exists() {
-        let _ = std::fs::remove_file(script);
-    }
+    let _ = std::fs::remove_dir_all(UPDATE_DIR);
 }
 
 /// Read `available.json` from the update temp directory.
@@ -162,32 +121,12 @@ pub fn parse_release(json: &serde_json::Value) -> Option<AvailableUpdate> {
         .unwrap_or("")
         .to_string();
 
-    let assets = json.get("assets").and_then(|v| v.as_array());
-    let mut binary_size = 0u64;
-    let mut site_size = 0u64;
-    let mut catalog_size = 0u64;
-    if let Some(assets) = assets {
-        for asset in assets {
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let size = asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
-            match classify_asset(name) {
-                Some(AssetKind::Binary) => binary_size = size,
-                Some(AssetKind::Site) => site_size = size,
-                Some(AssetKind::Catalog) => catalog_size = size,
-                None => {}
-            }
-        }
-    }
-
     Some(AvailableUpdate {
         version: version.to_string(),
         tag: tag.to_string(),
         prerelease,
         release_notes_url: html_url,
         published_at,
-        binary_size,
-        site_size,
-        catalog_size,
     })
 }
 
@@ -394,57 +333,31 @@ pub async fn check_github_update(
     })
 }
 
-/// Resolve fresh download URLs for a given release tag.
-pub async fn resolve_asset_urls(
+pub async fn resolve_package_assets(
     base_url: &str,
     repo: &str,
     tag: &str,
-    package_name: Option<&str>,
+    package_name: &str,
     api_key: Option<&str>,
-) -> Result<AssetUrls, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<PackageAssets, Box<dyn std::error::Error + Send + Sync>> {
     let url = format!("{base_url}/repos/{repo}/releases/tags/{tag}");
     let release = github_get(&url, api_key).await?;
-
-    let assets = release
-        .get("assets")
-        .and_then(|v| v.as_array())
+    let assets = release["assets"]
+        .as_array()
         .ok_or("No assets found in release")?;
-
-    let mut binary_url = None;
-    let mut site_url = None;
-    let mut catalog_url = None;
-    let mut checksums_url = None;
-    let mut package_url = None;
-
-    for asset in assets {
-        let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        let download_url = asset.get("browser_download_url").and_then(|v| v.as_str());
-        let Some(url) = download_url else { continue };
-        if name == "checksums.sha256" {
-            checksums_url = Some(url.to_string());
-            continue;
-        }
-        if package_name == Some(name) {
-            package_url = Some(url.to_string());
-            continue;
-        }
-        if !name.ends_with(".tar.gz") {
-            continue;
-        }
-        match classify_asset(name) {
-            Some(AssetKind::Binary) => binary_url = Some(url.to_string()),
-            Some(AssetKind::Site) => site_url = Some(url.to_string()),
-            Some(AssetKind::Catalog) => catalog_url = Some(url.to_string()),
-            None => {}
-        }
-    }
-
-    Ok(AssetUrls {
-        package_url,
-        binary_url: binary_url.ok_or("Binary asset not found in release")?,
-        site_url: site_url.ok_or("Site asset not found in release")?,
-        catalog_url,
-        checksums_url,
+    let find = |name: &str| assets.iter().find(|asset| asset["name"] == name);
+    let package = find(package_name)
+        .ok_or_else(|| format!("Release {tag} has no {package_name}. Try another release."))?;
+    let url = package["browser_download_url"]
+        .as_str()
+        .ok_or("Missing package download URL")?;
+    let checksums_url = find("checksums.sha256")
+        .and_then(|asset| asset["browser_download_url"].as_str())
+        .ok_or("Release has no checksum manifest; package update cannot be verified")?;
+    Ok(PackageAssets {
+        url: url.into(),
+        size: package["size"].as_u64().unwrap_or_default(),
+        checksums_url: checksums_url.into(),
     })
 }
 
@@ -485,7 +398,7 @@ fn parse_checksums(text: &str) -> std::collections::HashMap<String, String> {
 }
 
 /// Verify that the file at `path` hashes to `expected_hex` (SHA-256, lowercase
-/// hex). Reads the file in chunks so a large tarball never lands in memory.
+/// hex). Reads the file in chunks so a large package never lands in memory.
 pub async fn verify_sha256(
     path: &Path,
     expected_hex: &str,
@@ -558,21 +471,22 @@ mod tests {
     #[test]
     fn parse_checksums_reads_sha256sum_format() {
         let text = "\
-abc123  replay-control-app-aarch64-linux.tar.gz
-DEF456 *replay-catalog.tar.gz
+abc123  replay-control_2.0.0_arm64.deb
+DEF456 *replay-control_2.0.0_amd64.deb
 # a comment
 
 ";
         let map = parse_checksums(text);
         assert_eq!(map.len(), 2);
         assert_eq!(
-            map.get("replay-control-app-aarch64-linux.tar.gz")
+            map.get("replay-control_2.0.0_arm64.deb")
                 .map(String::as_str),
             Some("abc123")
         );
         // Binary-mode `*` marker stripped; hex lowercased.
         assert_eq!(
-            map.get("replay-catalog.tar.gz").map(String::as_str),
+            map.get("replay-control_2.0.0_amd64.deb")
+                .map(String::as_str),
             Some("def456")
         );
     }
@@ -600,9 +514,6 @@ DEF456 *replay-catalog.tar.gz
             prerelease: false,
             release_notes_url: format!("https://example.com/{version}"),
             published_at: "2026-04-01T00:00:00Z".to_string(),
-            binary_size: 10_000_000,
-            site_size: 4_000_000,
-            catalog_size: 8_000_000,
         }
     }
 
@@ -630,8 +541,6 @@ DEF456 *replay-catalog.tar.gz
         let got = read_available_in(tmp.path()).unwrap();
         assert_eq!(got.version, want.version);
         assert_eq!(got.tag, want.tag);
-        assert_eq!(got.binary_size, want.binary_size);
-        assert_eq!(got.site_size, want.site_size);
     }
 
     #[test]
@@ -649,32 +558,6 @@ DEF456 *replay-catalog.tar.gz
         assert!(read_available_in(tmp.path()).is_none());
     }
 
-    #[test]
-    fn nuke_paths_removes_dir_and_script() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("update_dir");
-        let script = tmp.path().join("do-update.sh");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("available.json"), "{}").unwrap();
-        std::fs::write(&script, "#!/bin/sh\n").unwrap();
-        assert!(dir.exists() && script.exists());
-
-        nuke_paths(&dir, &script);
-
-        assert!(!dir.exists());
-        assert!(!script.exists());
-    }
-
-    #[test]
-    fn nuke_paths_is_idempotent() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("never_existed");
-        let script = tmp.path().join("ghost.sh");
-        // No panic, no error — just a no-op.
-        nuke_paths(&dir, &script);
-        nuke_paths(&dir, &script);
-    }
-
     fn make_release_json(tag: &str, prerelease: bool) -> serde_json::Value {
         serde_json::json!({
             "tag_name": tag,
@@ -682,14 +565,7 @@ DEF456 *replay-catalog.tar.gz
             "html_url": format!("https://github.com/test/releases/tag/{tag}"),
             "published_at": "2026-04-01T00:00:00Z",
             "body": format!("### {tag}\n\n- Did a thing\n- Fixed a bug"),
-            "assets": [
-                {"name": "replay-control-app-aarch64.tar.gz", "size": 10000000,
-                 "browser_download_url": format!("https://example.com/{tag}/binary.tar.gz")},
-                {"name": "site.tar.gz", "size": 4000000,
-                 "browser_download_url": format!("https://example.com/{tag}/site.tar.gz")},
-                {"name": "replay-catalog.tar.gz", "size": 8000000,
-                 "browser_download_url": format!("https://example.com/{tag}/catalog.tar.gz")}
-            ]
+            "assets": []
         })
     }
 
@@ -725,9 +601,6 @@ DEF456 *replay-catalog.tar.gz
         assert_eq!(update.version, "0.3.0");
         assert_eq!(update.tag, "v0.3.0");
         assert!(!update.prerelease);
-        assert_eq!(update.binary_size, 10000000);
-        assert_eq!(update.site_size, 4000000);
-        assert_eq!(update.catalog_size, 8000000);
     }
 
     #[test]
@@ -786,32 +659,8 @@ DEF456 *replay-catalog.tar.gz
             "published_at": ""
         });
         let update = parse_release(&json).unwrap();
-        assert_eq!(update.binary_size, 0);
-        assert_eq!(update.site_size, 0);
-        assert_eq!(update.catalog_size, 0);
+        assert_eq!(update.version, "1.0.0");
     }
-
-    // ── classify_asset ──────────────────────────────────────────────
-
-    #[test]
-    fn classify_asset_recognises_binary_site_catalog() {
-        assert_eq!(
-            classify_asset("replay-control-app-aarch64-linux.tar.gz"),
-            Some(AssetKind::Binary)
-        );
-        assert_eq!(
-            classify_asset("replay-catalog.tar.gz"),
-            Some(AssetKind::Catalog)
-        );
-        assert_eq!(
-            classify_asset("replay-control-site.tar.gz"),
-            Some(AssetKind::Site)
-        );
-        assert_eq!(classify_asset("checksums.sha256"), None);
-        assert_eq!(classify_asset("install.sh"), None);
-    }
-
-    // ── resolve_asset_urls ──────────────────────────────────────────
 
     fn mock_release_endpoint(server: &mut mockito::ServerGuard, body: serde_json::Value) {
         let path = format!("/repos/{REPO}/releases/tags/v0.5.0");
@@ -824,103 +673,37 @@ DEF456 *replay-catalog.tar.gz
     }
 
     #[tokio::test]
-    async fn resolve_asset_urls_includes_catalog_when_present() {
+    async fn resolves_only_the_requested_package_and_requires_checksums() {
         let mut server = mockito::Server::new_async().await;
-        mock_release_endpoint(&mut server, make_release_json("v0.5.0", false));
-        let assets = resolve_asset_urls(&server.url(), REPO, "v0.5.0", None, None)
-            .await
-            .unwrap();
-        assert!(assets.binary_url.ends_with("/binary.tar.gz"));
-        assert!(assets.site_url.ends_with("/site.tar.gz"));
-        assert_eq!(
-            assets.catalog_url.as_deref(),
-            Some("https://example.com/v0.5.0/catalog.tar.gz")
-        );
-    }
-
-    #[tokio::test]
-    async fn resolve_asset_urls_selects_requested_package() {
         let mut release = make_release_json("v0.5.0", false);
-        let assets = release["assets"].as_array_mut().unwrap();
-        for arch in ["arm64", "amd64"] {
-            assets.push(serde_json::json!({
-                "name": format!("replay-control_0.5.0_{arch}.deb"),
-                "browser_download_url": format!("https://example.com/replay-control_0.5.0_{arch}.deb")
+        let deb = "replay-control_0.5.0_arm64.deb";
+        let rpm = "replay-control-0.5.0-1.x86_64.rpm";
+        for name in [rpm, deb, "checksums.sha256"] {
+            release["assets"].as_array_mut().unwrap().push(serde_json::json!({
+                "name": name, "size": 321, "browser_download_url": format!("https://example.com/{name}")
             }));
         }
-        assets.push(serde_json::json!({
-            "name": "replay-control-0.5.0-1.x86_64.rpm",
-            "browser_download_url": "https://example.com/replay-control-0.5.0-1.x86_64.rpm"
-        }));
-        assets.push(serde_json::json!({
-            "name": "replay-control_0.4.9_amd64.deb",
-            "browser_download_url": "https://example.com/replay-control_0.4.9_amd64.deb"
-        }));
-        let mut server = mockito::Server::new_async().await;
-        mock_release_endpoint(&mut server, release);
-        let arch = if cfg!(target_arch = "aarch64") {
-            "arm64"
-        } else {
-            "amd64"
-        };
-        for name in [
-            format!("replay-control_0.5.0_{arch}.deb"),
-            "replay-control-0.5.0-1.x86_64.rpm".to_string(),
-        ] {
-            let resolved = resolve_asset_urls(&server.url(), REPO, "v0.5.0", Some(&name), None)
+        mock_release_endpoint(&mut server, release.clone());
+        for name in [deb, rpm] {
+            let assets = resolve_package_assets(&server.url(), REPO, "v0.5.0", name, None)
                 .await
                 .unwrap();
-            assert!(resolved.package_url.unwrap().ends_with(&name));
+            assert_eq!(assets.url, format!("https://example.com/{name}"));
+            assert_eq!(assets.size, 321);
+            assert_eq!(assets.checksums_url, "https://example.com/checksums.sha256");
         }
-    }
-
-    #[tokio::test]
-    async fn resolve_asset_urls_catalog_none_for_legacy_release() {
-        // Releases before v0.4.0-beta.3 don't ship a catalog asset.
-        let legacy = serde_json::json!({
-            "tag_name": "v0.4.0-beta.2",
-            "prerelease": true,
-            "html_url": "",
-            "published_at": "",
-            "assets": [
-                {"name": "replay-control-app-aarch64.tar.gz", "size": 1,
-                 "browser_download_url": "https://example.com/binary.tar.gz"},
-                {"name": "replay-site.tar.gz", "size": 1,
-                 "browser_download_url": "https://example.com/site.tar.gz"}
-            ]
-        });
-        let mut server = mockito::Server::new_async().await;
-        let path = format!("/repos/{REPO}/releases/tags/v0.4.0-beta.2");
-        server
-            .mock("GET", path.as_str())
-            .with_status(200)
-            .with_header("content-type", "application/json")
-            .with_body(legacy.to_string())
-            .create();
-        let assets = resolve_asset_urls(&server.url(), REPO, "v0.4.0-beta.2", None, None)
-            .await
-            .unwrap();
-        assert!(assets.catalog_url.is_none());
-    }
-
-    #[tokio::test]
-    async fn resolve_asset_urls_errors_when_binary_missing() {
-        let no_binary = serde_json::json!({
-            "tag_name": "v0.5.0",
-            "prerelease": false,
-            "html_url": "",
-            "published_at": "",
-            "assets": [
-                {"name": "replay-site.tar.gz", "size": 1,
-                 "browser_download_url": "https://example.com/site.tar.gz"}
-            ]
-        });
-        let mut server = mockito::Server::new_async().await;
-        mock_release_endpoint(&mut server, no_binary);
-        let err = resolve_asset_urls(&server.url(), REPO, "v0.5.0", None, None)
+        assert!(
+            resolve_package_assets(&server.url(), REPO, "v0.5.0", "other.deb", None)
+                .await
+                .is_err()
+        );
+        release["assets"].as_array_mut().unwrap().pop();
+        server.reset();
+        mock_release_endpoint(&mut server, release);
+        let err = resolve_package_assets(&server.url(), REPO, "v0.5.0", deb, None)
             .await
             .unwrap_err();
-        assert!(err.to_string().contains("Binary asset not found"));
+        assert!(err.to_string().contains("checksum manifest"));
     }
 
     // ── check_github_update ─────────────────────────────────────────

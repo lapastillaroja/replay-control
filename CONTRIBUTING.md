@@ -39,7 +39,7 @@ The Cargo linker config is already set up in `.cargo/config.toml`.
 
 ## Building
 
-Packages are the standard developer output for validating deployable builds. The public RePlayOS installer still uses the archive by default; package installation remains opt-in.
+RePlayOS uses the arm64 Debian package for installation and updates. The installer also migrates 1.x archive installs.
 
 ### Build release artifacts
 
@@ -61,7 +61,7 @@ On an x86_64 machine with `rpmbuild` installed, build the Fedora RPM from the cu
 
 The RPM is written to the repository root. On the Ubuntu 22.04 package baseline, run `./scripts/package-deb.sh amd64` after the same build to create the Debian package. For the Pi's arm64 package, run `./build.sh aarch64` and `./scripts/package-deb.sh arm64` with the cross-toolchain installed. See [Package Distribution](docs/architecture/package-distribution.md#building-packages-locally) for the compatibility baseline and release packaging flow.
 
-For an experimental standalone desktop Flatpak on x86_64, install `flatpak` and `flatpak-builder` 1.4 or newer, add the Flathub remote, and run:
+For an experimental standalone desktop Flatpak on x86_64, install `flatpak` and `appstream-compose`, then run:
 
 ```bash
 ./build.sh amd64
@@ -70,7 +70,7 @@ flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 ```
 
 The Flatpak needs the `org.freedesktop.Platform//25.08` runtime and a desktop file chooser portal. Its app data stays in the user's Flatpak data directory, and the selected storage folder must contain `roms/`.
-Run `python3 tests/package/flatpak_smoke.py` from a disposable account after installation to exercise HTTPS, storage switching, restart, and the home page. Normal CI runs this test; test the native folder chooser separately in a desktop session.
+Run `RUN_BROWSER_E2E=1 python3 tests/package/flatpak_smoke.py` with Playwright installed from a disposable account after installation to exercise HTTPS, storage switching, restart, and the home page. Normal CI runs this test; test the native folder chooser separately in a desktop session.
 
 ### Development build
 
@@ -182,15 +182,39 @@ work is no-oped.
 ```
 
 If no IP is specified, defaults to `replay.local`.
-This command builds the latest code and deploys it over an archive or Debian package installation. On a clean Pi it calls `install.sh` once to set up the archive service. Development artifacts live outside package-owned paths; `./dev.sh --pi --reset` returns to the installed build. To install a prebuilt package instead, use `bash install.sh --package ./replay-control_VERSION_arm64.deb --ip [IP]`.
+This command builds the latest code and deploys it over an archive or Debian package installation. On a clean Pi it builds an arm64 development package and calls `install.sh` once to set up the service. Development artifacts live outside package-owned paths; `./dev.sh --pi --reset` returns to the installed build. To install a prebuilt package instead, use `bash install.sh --package ./replay-control_VERSION_arm64.deb --ip [IP]`.
 
 ### Release deploy
 
 ```bash
 ./build.sh aarch64
-bash install.sh --local --ip <pi-address>
+./scripts/package-deb.sh arm64
+bash install.sh --package "replay-control_$(bash scripts/app-version.sh)_arm64.deb" --ip replay.local
 ```
 
+
+## RC Insider codes
+
+Release builds read the GitHub Actions repository variable `RC_INSIDER_PUBLIC_KEY`. Without a public key, signed codes cannot activate Insider access. The private signing key stays offline.
+
+From the checkout, create the key once in a private directory outside the repository. Save only the printed public value in GitHub. Back up the private key securely.
+
+```sh
+install -d -m 700 "$HOME/.config/rc-issuer"
+key="$HOME/.config/rc-issuer/key"
+cargo run -p replay-control-core-server --example insider_code -- init "$key"
+```
+
+For each members-only Patreon post, issue a code with a new validity window. Both times are Unix seconds. Choose a fresh output file and share its contents only with members.
+
+```sh
+start=$(date +%s)
+end=$(date -u -d '+3 months' +%s)
+cargo run -p replay-control-core-server --example insider_code -- \
+  issue "$key" "$start" "$end" "$HOME/.config/rc-issuer/post-$start"
+```
+
+A replacement post does not revoke an earlier code. Each device verifies its code offline until expiry. Debug fixtures using `REPLAY_CONTROL_DEV_ROOT` enable Insider features for testing.
 
 ## Project Structure
 
