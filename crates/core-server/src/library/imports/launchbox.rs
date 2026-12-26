@@ -3,9 +3,13 @@
 //! Streams the ~460 MB XML file (`launchbox-metadata.xml`) and extracts game
 //! metadata, matching entries to ROMs on disk via normalized title comparison.
 
+use crate::http::{download_to_file_with, shared_client};
+use crate::library_db::LAUNCHBOX_XML;
+use reqwest::header::{CONTENT_LENGTH, ETAG};
 use std::collections::HashMap;
 use std::io::BufRead;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use quick_xml::Reader;
 use quick_xml::XmlVersion;
@@ -350,132 +354,71 @@ pub struct HeadHeaders {
 }
 
 /// HEAD request. Returns `None` fields on failure or missing headers.
-fn fetch_head_headers(url: &str) -> HeadHeaders {
-    let output = match std::process::Command::new("curl")
-        .args(["-sI", "--max-time", "10", url])
-        .output()
-    {
-        Ok(o) => o,
-        Err(_) => return HeadHeaders::default(),
+async fn fetch_head_headers(url: &str) -> HeadHeaders {
+    let Ok(response) = shared_client()
+        .head(url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    else {
+        return HeadHeaders::default();
     };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut content_length = None;
-    let mut etag = None;
-    for line in text.lines() {
-        let lower = line.to_ascii_lowercase();
-        if let Some(v) = lower.strip_prefix("content-length:") {
-            content_length = v.trim().parse().ok();
-        } else if lower.starts_with("etag:") {
-            // ETags are case-sensitive (RFC 7232 §2.3) — extract from original line.
-            etag = line.get("etag:".len()..).map(|v| v.trim().to_string());
-        }
+    if !response.status().is_success() {
+        return HeadHeaders::default();
     }
+    let headers = response.headers();
     HeadHeaders {
-        content_length,
-        etag,
+        content_length: headers
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok()?.parse().ok()),
+        etag: headers
+            .get(ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned),
     }
 }
 
-/// Fetch the HEAD headers for the upstream LaunchBox ZIP without downloading it.
-/// Returns `None` fields if the server doesn't respond or omits a header.
-pub fn fetch_upstream_head() -> HeadHeaders {
-    fetch_head_headers(METADATA_URL)
+pub async fn fetch_upstream_head() -> HeadHeaders {
+    fetch_head_headers(METADATA_URL).await
 }
 
-/// Download LaunchBox Metadata.zip and extract to `launchbox-metadata.xml` in the given directory.
-///
-/// Uses `curl` with streaming stdout for download progress and extracts the
-/// single XML member in-process. No OS archive utility is required.
-/// The zip internally contains `Metadata.xml`, which is renamed after extraction.
-///
-/// `content_length` — if the caller already did a HEAD request (e.g. for an ETag check),
-/// pass the Content-Length here to skip a redundant HEAD. Pass `None` to fetch it.
-///
-/// `on_progress` is called with `(bytes_downloaded, total_bytes)` during the download.
-/// `total_bytes` is `None` if the server didn't provide Content-Length.
-pub fn download_metadata(
+pub async fn download_metadata(
     dest_dir: &Path,
     content_length: Option<u64>,
-    on_progress: impl Fn(u64, Option<u64>),
-) -> Result<std::path::PathBuf> {
-    use std::io::{Read, Write};
+    on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf> {
+    download_from(METADATA_URL, dest_dir, content_length, on_progress).await
+}
 
-    use crate::library_db::LAUNCHBOX_XML;
+async fn download_from(
+    url: &str,
+    dest_dir: &Path,
+    content_length: Option<u64>,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf> {
+    tokio::fs::create_dir_all(dest_dir)
+        .await
+        .map_err(|e| Error::io(dest_dir, e))?;
+    let zip_path = tempfile::NamedTempFile::new_in(dest_dir)
+        .map_err(|e| Error::io(dest_dir, e))?
+        .into_temp_path();
+    download_to_file_with(
+        shared_client(),
+        url,
+        &zip_path,
+        Duration::from_secs(1800),
+        1024 * 1024 * 1024,
+        |bytes, total| on_progress(bytes, total.or(content_length)),
+    )
+    .await?;
 
-    std::fs::create_dir_all(dest_dir).map_err(|e| {
-        Error::Other(format!(
-            "Cannot create directory {}: {e}",
-            dest_dir.display()
-        ))
-    })?;
-
-    let zip_path = dest_dir.join("Metadata.zip");
     let xml_path = dest_dir.join(LAUNCHBOX_XML);
-
-    let total_bytes = content_length.or_else(|| fetch_head_headers(METADATA_URL).content_length);
-    tracing::info!(
-        "Downloading LaunchBox metadata from {METADATA_URL} (size: {})",
-        total_bytes.map_or("unknown".to_string(), |n| format!("{n} bytes")),
-    );
-
-    let mut child = std::process::Command::new("curl")
-        .args(["-fsSL", "-o", "-", METADATA_URL])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| Error::Other(format!("Failed to spawn curl: {e}")))?;
-
-    let stdout = child.stdout.take().expect("piped stdout");
-    let mut reader = std::io::BufReader::with_capacity(64 * 1024, stdout);
-    let mut file = std::fs::File::create(&zip_path).map_err(|e| Error::io(&zip_path, e))?;
-
-    let mut downloaded: u64 = 0;
-    let mut buf = [0u8; 64 * 1024];
-    on_progress(0, total_bytes);
-
-    loop {
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| Error::Other(format!("Read error during download: {e}")))?;
-        if n == 0 {
-            break;
-        }
-        file.write_all(&buf[..n])
-            .map_err(|e| Error::io(&zip_path, e))?;
-        downloaded += n as u64;
-        on_progress(downloaded, total_bytes);
-    }
-
-    let status = child
-        .wait()
-        .map_err(|e| Error::Other(format!("curl wait failed: {e}")))?;
-    if !status.success() {
-        let _ = std::fs::remove_file(&zip_path);
-        // Try to read stderr for error details.
-        let stderr_msg = child
-            .stderr
-            .as_mut()
-            .and_then(|s| {
-                let mut buf = String::new();
-                s.read_to_string(&mut buf).ok().map(|_| buf)
-            })
-            .unwrap_or_default();
-        return Err(Error::Other(format!(
-            "Download failed (curl exit {}): {stderr_msg}",
-            status.code().unwrap_or(-1),
-        )));
-    }
-
-    // Extract Metadata.xml from the zip (upstream filename inside the archive).
-    // Always discard the large transient archive after the extraction attempt;
-    // a complete existing XML remains untouched when extraction fails.
-    tracing::info!("Extracting Metadata.xml from {}", zip_path.display());
-    let extraction_result = extract_metadata_xml(&zip_path, &xml_path);
-    let _ = std::fs::remove_file(&zip_path);
-    extraction_result?;
-
-    tracing::info!("{LAUNCHBOX_XML} extracted to {}", xml_path.display());
-    Ok(xml_path)
+    tokio::task::spawn_blocking(move || {
+        extract_metadata_xml(&zip_path, &xml_path)?;
+        Ok(xml_path)
+    })
+    .await
+    .map_err(|e| Error::Other(format!("LaunchBox extraction task failed: {e}")))?
 }
 
 /// Extract the exact LaunchBox XML member to a temporary file beside the
@@ -532,6 +475,70 @@ mod tests {
         writer.start_file("Metadata.xml", options).unwrap();
         writer.write_all(contents).unwrap();
         writer.finish().unwrap();
+    }
+
+    #[tokio::test]
+    async fn streams_metadata_with_progress_and_preserves_etag_case() {
+        let mut server = mockito::Server::new_async().await;
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("source.zip");
+        write_metadata_zip(&zip, b"<LaunchBox/>");
+        let body = std::fs::read(zip).unwrap();
+        let size = body.len() as u64;
+        let head = server
+            .mock("HEAD", "/metadata")
+            .with_header("ETag", r#""AbCd""#)
+            .with_header("Content-Length", &size.to_string())
+            .create_async()
+            .await;
+        let get = server
+            .mock("GET", "/metadata")
+            .with_body(body)
+            .create_async()
+            .await;
+        let url = format!("{}/metadata", server.url());
+        let headers = fetch_head_headers(&url).await;
+        assert_eq!(headers.etag.as_deref(), Some(r#""AbCd""#));
+        assert_eq!(headers.content_length, Some(size));
+        let mut events = Vec::new();
+        let out = dir.path().join("download");
+        let xml = download_from(&url, &out, None, |n, total| events.push((n, total)))
+            .await
+            .unwrap();
+        assert_eq!(events.first(), Some(&(0, Some(size))));
+        assert_eq!(events.last(), Some(&(size, Some(size))));
+        assert_eq!(std::fs::read(xml).unwrap(), b"<LaunchBox/>");
+        assert_eq!(std::fs::read_dir(out).unwrap().count(), 1);
+        head.assert_async().await;
+        get.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn failed_refresh_keeps_metadata_and_discards_temporary_download() {
+        let mut server = mockito::Server::new_async().await;
+        let _head = server
+            .mock("HEAD", "/metadata")
+            .with_status(503)
+            .with_header("ETag", "error-page")
+            .create_async()
+            .await;
+        let _get = server
+            .mock("GET", "/metadata")
+            .with_status(503)
+            .create_async()
+            .await;
+        let url = format!("{}/metadata", server.url());
+        let dir = tempfile::tempdir().unwrap();
+        let xml = dir.path().join(LAUNCHBOX_XML);
+        std::fs::write(&xml, b"old").unwrap();
+        assert!(fetch_head_headers(&url).await.etag.is_none());
+        assert!(
+            download_from(&url, dir.path(), None, |_, _| {})
+                .await
+                .is_err()
+        );
+        assert_eq!(std::fs::read(xml).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

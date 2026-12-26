@@ -486,6 +486,7 @@ async fn phase_migrate_manuals_layout(state: &AppState) {
 /// this to re-enrich already-indexed systems after the normal startup scan.
 async fn phase_first_run_seed(state: &AppState) -> bool {
     use replay_control_core_server::external_metadata::{self, meta_keys};
+    use replay_control_core_server::launchbox;
     use replay_control_core_server::library_db::resolve_launchbox_xml;
 
     let storage = state.storage();
@@ -526,22 +527,12 @@ async fn phase_first_run_seed(state: &AppState) -> bool {
     );
 
     if needs_launchbox {
-        let dest = download_dir.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            replay_control_core_server::launchbox::download_metadata(&dest, None, |_, _| {})
-        })
-        .await;
-        match result {
-            Ok(Ok(p)) => {
-                tracing::info!(
-                    "phase_first_run_seed: LaunchBox XML downloaded to {}",
-                    p.display()
-                );
-            }
-            Ok(Err(e)) => {
-                tracing::warn!("phase_first_run_seed: LaunchBox download failed: {e}")
-            }
-            Err(e) => tracing::warn!("phase_first_run_seed: LaunchBox task panicked: {e}"),
+        match launchbox::download_metadata(&download_dir, None, |_, _| {}).await {
+            Ok(path) => tracing::info!(
+                "phase_first_run_seed: LaunchBox XML downloaded to {}",
+                path.display()
+            ),
+            Err(e) => tracing::warn!("phase_first_run_seed: LaunchBox download failed: {e}"),
         }
     }
 

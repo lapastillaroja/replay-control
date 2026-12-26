@@ -313,8 +313,6 @@ pub async fn download_manual(
     let manuals_dir = state.storage().rc_dir().join("manuals").join(&system);
     let tmp_path = manuals_dir.join(format!("{safe_id}.tmp"));
 
-    // Encode the URL path for curl — retrokit TSV URLs often contain raw
-    // spaces, parentheses, and apostrophes that curl rejects as malformed.
     let encoded_url = encode_url_path(&canonical_url);
 
     tokio::fs::create_dir_all(&manuals_dir)
@@ -473,7 +471,7 @@ pub async fn delete_manual(system: String, manual_id: String) -> Result<(), Serv
 /// Percent-encode unsafe characters in the path portion of a URL.
 ///
 /// Retrokit TSV URLs often contain raw spaces, parentheses, and apostrophes
-/// which curl rejects as malformed. This function encodes only the path
+/// in the path. This function encodes only the path
 /// segments while preserving the scheme, host, and `/` separators.
 #[cfg(feature = "ssr")]
 fn encode_url_path(url: &str) -> String {

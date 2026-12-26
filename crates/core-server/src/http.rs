@@ -222,7 +222,7 @@ pub async fn download_to_file(
     timeout: std::time::Duration,
     max_bytes: u64,
 ) -> Result<u64> {
-    download_to_file_with(shared_client(), url, dest, timeout, max_bytes).await
+    download_to_file_with(shared_client(), url, dest, timeout, max_bytes, |_, _| {}).await
 }
 
 /// [`download_to_file`] for a **user-supplied** URL: validates the target is a
@@ -236,15 +236,24 @@ pub async fn download_to_file_guarded(
     max_bytes: u64,
 ) -> Result<u64> {
     assert_safe_download_url(url).await?;
-    download_to_file_with(ssrf_guarded_client(), url, dest, timeout, max_bytes).await
+    download_to_file_with(
+        ssrf_guarded_client(),
+        url,
+        dest,
+        timeout,
+        max_bytes,
+        |_, _| {},
+    )
+    .await
 }
 
-async fn download_to_file_with(
+pub(crate) async fn download_to_file_with(
     client: &reqwest::Client,
     url: &str,
     dest: &std::path::Path,
     timeout: std::time::Duration,
     max_bytes: u64,
+    mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<u64> {
     use tokio::io::AsyncWriteExt;
     use tokio_stream::StreamExt;
@@ -267,9 +276,13 @@ async fn download_to_file_with(
         )));
     }
 
-    let mut file = tokio::fs::File::create(dest)
+    let file = tokio::fs::File::create(dest)
         .await
         .map_err(|e| Error::io(dest, e))?;
+
+    let mut file = tokio::io::BufWriter::with_capacity(64 * 1024, file);
+    let total = resp.content_length();
+    progress(0, total);
 
     // Stream in an inner block so every failure path — read error, cap
     // exceeded, write error, or a deferred flush error (realistic on NFS:
@@ -291,6 +304,7 @@ async fn download_to_file_with(
             file.write_all(&chunk)
                 .await
                 .map_err(|e| Error::io(dest, e))?;
+            progress(written, total);
         }
         file.flush().await.map_err(|e| Error::io(dest, e))?;
         Ok(written)
