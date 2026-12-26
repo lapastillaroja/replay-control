@@ -7,15 +7,44 @@ use rusqlite::{
     Connection, OptionalExtension, Result as SqlResult, Transaction, params, params_from_iter,
 };
 
-use replay_control_core::collection::Collection;
 use replay_control_core::error::{Error, Result};
 use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core::search_scoring::{search_score, split_into_words};
+use replay_control_core::{collection::Collection, playlist::GameKey};
 
 use super::{
     DpSql, GameEntry, IdentityState, LibraryDb, PhaseState, SystemMeta, ThumbnailDownloadJob,
     ThumbnailJobState, ThumbnailPhaseState, library_meta, unix_now,
 };
+
+pub struct PlaylistItem {
+    pub key: GameKey,
+    pub name: String,
+    pub genre: String,
+    pub year: Option<u16>,
+    pub added: i64,
+    pub available: bool,
+    pub cover: Option<String>,
+}
+
+impl PlaylistItem {
+    pub fn from_game(game: GameEntry, added: i64) -> Self {
+        Self {
+            year: game.release_year(),
+            cover: game.box_art_url,
+            genre: game.genre_group,
+            name: game
+                .display_name
+                .unwrap_or_else(|| game.rom_filename.clone()),
+            key: GameKey {
+                system: game.system,
+                filename: game.rom_filename,
+            },
+            added,
+            available: true,
+        }
+    }
+}
 
 pub struct CollectionMember {
     pub system: String,
@@ -2879,6 +2908,40 @@ impl LibraryDb {
         } else {
             format!("WHERE {}", where_clauses.join(" AND "))
         }
+    }
+
+    /// A broad filter can select the whole library. Only hydrate full records for the requested page.
+    pub fn playlist_index(
+        conn: &Connection,
+        filter: &SearchFilter<'_>,
+    ) -> Result<Vec<PlaylistItem>> {
+        let (clauses, params) = Self::build_filter_clauses(None, None, &[], filter);
+        let sql=format!("SELECT system,rom_filename,coalesce(display_name,rom_filename),genre_group,release_date,box_art_url FROM game_library {}
+            ORDER BY coalesce(display_name,rom_filename) COLLATE NOCASE,system,rom_filename",Self::build_where_sql(&clauses));
+        let mut statement = conn
+            .prepare(&sql)
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let rows = statement
+            .query_map(params_from_iter(params), |row| {
+                Ok(PlaylistItem {
+                    key: GameKey {
+                        system: row.get(0)?,
+                        filename: row.get(1)?,
+                    },
+                    name: row.get(2)?,
+                    genre: row.get(3)?,
+                    year: row
+                        .get::<_, Option<String>>(4)?
+                        .as_deref()
+                        .and_then(super::year_from_release_date),
+                    added: 0,
+                    cover: row.get(5)?,
+                    available: true,
+                })
+            })
+            .map_err(|e| Error::Other(e.to_string()))?;
+        rows.collect::<SqlResult<Vec<_>>>()
+            .map_err(|e| Error::Other(e.to_string()))
     }
 
     /// Keep the header independent of result pagination and free-text filters.

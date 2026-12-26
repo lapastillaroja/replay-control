@@ -1034,13 +1034,11 @@ pub(crate) async fn rename_rom_cascade(
     // 3. Update user_data.db (box art overrides, game videos).
     if let Err(e) = state
         .user_data_writer
-        .try_write({
+        .transaction({
             let system = system.to_string();
             let old_filename = old_filename.to_string();
             let new_filename = new_filename.to_string();
-            move |conn| {
-                UserDataDb::rename_for_rom(conn, &system, &old_filename, &new_filename);
-            }
+            move |conn| UserDataDb::rename_for_rom(conn, &system, &old_filename, &new_filename)
         })
         .await
     {

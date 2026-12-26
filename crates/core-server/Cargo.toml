@@ -8,7 +8,7 @@ repository.workspace = true
 
 [features]
 default = []
-library = ["dep:quick-xml", "dep:chd", "dep:zip", "dep:nod", "dep:flate2", "dep:lz4_flex"]
+library = ["dep:image","dep:uuid","dep:quick-xml", "dep:chd", "dep:zip", "dep:nod", "dep:flate2", "dep:lz4_flex"]
 
 [dependencies]
 replay-control-core = { path = "../core" }
@@ -38,6 +38,8 @@ zip = { version = "9.0.3", default-features = false, features = [
 reqwest = { workspace = true, features = ["stream", "query"] }
 tempfile = "3.27.0"
 getrandom = "0.4.3"
+uuid = { optional = true, version = "1.28", features = ["v7"] }
+image = { optional = true, version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rcgen = "0.14.10"
 base64 = "0.23.1"
 time = "0.3.55"

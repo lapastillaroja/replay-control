@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use crate::api::AppState;
 use crate::api::activity::{Activity, IdentityPhase, IdentityProgress};
 use crate::api::db_pools::LIBRARY_MAINTENANCE_WRITE_TIMEOUT;
+use replay_control_core_server::user_data::playlists;
 
 use super::{IdentityJob, IdentityJobOutcome, is_hash_identifiable, update_identity_progress};
 
@@ -32,6 +33,9 @@ pub(crate) fn spawn_identity_jobs(
     generation: u64,
 ) {
     if jobs.is_empty() {
+        tokio::spawn(async move {
+            reconcile(&state, generation).await;
+        });
         return;
     }
     let worker_count = identity_worker_count();
@@ -58,6 +62,7 @@ pub(crate) fn spawn_identity_jobs(
             storage.kind.as_str()
         );
         if work_rows == 0 {
+            reconcile(&state, generation).await;
             tracing::info!(
                 "Identity phase: queued work finished completed=0 cancelled=0 failed=0 skipped={eligible_systems}"
             );
@@ -150,6 +155,9 @@ pub(crate) fn spawn_identity_jobs(
                 progress.systems_done = work_systems_done.min(progress.systems_total);
                 progress.elapsed_secs = identity_started.elapsed().as_secs();
             });
+        }
+        if failed == 0 && cancelled == 0 {
+            reconcile(&state, generation).await;
         }
         tracing::info!(
             "Identity phase: queued work finished completed={completed} cancelled={cancelled} failed={failed} skipped={skipped}"
@@ -575,4 +583,39 @@ async fn post_identity_enrich(
     state.library.invalidate_in_memory_views().await;
     state.invalidate_user_caches().await;
     Ok(())
+}
+
+async fn reconcile(state: &AppState, generation: u64) {
+    if state.ensure_storage_generation(generation).is_err() {
+        return;
+    }
+    let Ok(Ok(items)) = state.user_data_reader.try_read(playlists::snapshots).await else {
+        return;
+    };
+    if items.is_empty() {
+        return;
+    }
+    let Ok(Ok(fixes)) = state
+        .library_reader
+        .try_read(move |conn| playlists::repairs(conn, items))
+        .await
+    else {
+        return;
+    };
+    if fixes.is_empty() {
+        return;
+    }
+    let current = state.clone();
+    if let Err(error) = state
+        .user_data_writer
+        .transaction(move |tx| {
+            if current.ensure_storage_generation(generation).is_ok() {
+                playlists::apply_repairs(tx, fixes)?;
+            }
+            Ok(())
+        })
+        .await
+    {
+        tracing::warn!("Playlist reconciliation: {error}");
+    }
 }

@@ -659,6 +659,18 @@ Known keys:
 
 Defined in `crates/core-server/src/user_data/db.rs`. Separate from library.db so user choices survive metadata clears and rebuilds.
 
+### playlist and playlist_game
+
+Each playlist has a UUIDv7 stored as a 16-byte BLOB. URLs use the canonical UUID. An optional search definition distinguishes Smart Playlists from manual lists. Shelf order, visibility and artwork belong to the playlist. New items and per-type quotas are handled in one transaction on the user data writer.
+
+Manual membership is unique by playlist, system and filename. Each row retains a display title, position, time added and any known CRC32 and RetroAchievements hash. Browsing never writes to either database.
+
+After library identity work, reconciliation looks up each game using the existing `(system, rom_filename)` index. It accepts an exact filename match unless a known CRC32 or RetroAchievements hash conflicts. If all entries match, no system scan is needed.
+
+For missing or conflicting entries with a known CRC32 or hash, reconciliation groups the entries by system and scans each affected system once in `library.db`. In-memory maps match candidates by CRC32 or hash. Only a single compatible candidate can relink a game. Missing and ambiguous entries remain visible for later recovery.
+
+Back up the user database together with `uploads/playlists/` and `manuals/`. Uploaded covers are bounded WebP files named by playlist UUID. They live outside the rebuildable thumbnail cache.
+
 ### box_art_overrides
 
 User-selected box art for specific ROMs.

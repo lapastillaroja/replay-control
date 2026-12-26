@@ -44,3 +44,4 @@ mod capture;
 pub use capture::video_url;
 
 pub mod community;
+pub mod playlist;

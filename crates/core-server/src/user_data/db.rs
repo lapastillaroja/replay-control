@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::storage::RC_DIR;
 use replay_control_core::error::{Error, Result};
@@ -65,6 +65,8 @@ impl UserDataDb {
     /// Tables to probe for corruption detection.
     /// NOTE: update this list when adding new tables.
     pub const TABLES: &[&str] = &[
+        "playlist",
+        "playlist_game",
         "box_art_overrides",
         "game_videos",
         "game_manual_resource",
@@ -102,6 +104,7 @@ impl UserDataDb {
 
     /// Create all tables if they don't exist.
     pub fn init_tables(conn: &Connection) -> Result<()> {
+        super::playlists::init(conn).map_err(|e| Error::Other(e.to_string()))?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS box_art_overrides (
                     system TEXT NOT NULL,
@@ -683,6 +686,12 @@ impl UserDataDb {
 
     /// Delete all user data entries for a ROM (box art overrides, videos, manuals, links).
     pub fn delete_for_rom(conn: &Connection, system: &str, rom_filename: &str) {
+        if let Err(e) = conn.execute(
+            "DELETE FROM playlist_game WHERE system=?1 AND rom_filename=?2",
+            params![system, rom_filename],
+        ) {
+            tracing::warn!("Cannot remove playlist memberships: {e}");
+        }
         let _ = conn.execute(
             "DELETE FROM box_art_overrides WHERE system = ?1 AND rom_filename = ?2",
             params![system, rom_filename],
@@ -702,7 +711,13 @@ impl UserDataDb {
     }
 
     /// Rename a ROM across all user data tables.
-    pub fn rename_for_rom(conn: &Connection, system: &str, old_filename: &str, new_filename: &str) {
+    pub fn rename_for_rom(
+        conn: &Transaction,
+        system: &str,
+        old_filename: &str,
+        new_filename: &str,
+    ) -> rusqlite::Result<()> {
+        super::playlists::rename_game(conn, system, old_filename, new_filename)?;
         if let Err(e) = conn.execute(
             "UPDATE box_art_overrides SET rom_filename = ?3 WHERE system = ?1 AND rom_filename = ?2",
             params![system, old_filename, new_filename],
@@ -727,6 +742,7 @@ impl UserDataDb {
         ) {
             tracing::warn!("Failed to update game_resource_link: {e}");
         }
+        Ok(())
     }
 }
 
