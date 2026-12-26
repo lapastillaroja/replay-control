@@ -7,7 +7,7 @@ params:
   language: Idioma
   menu: Menú
   features: Funciones
-  previewLink: Avance de la 2.0
+  previewLink: Beta 2.0
   docs: Guías (EN)
   support: Colabora
   start: Primeros pasos (EN)
@@ -16,26 +16,27 @@ params:
   secondLine: "Juega "
   accent: en la tele.
   intro: Explora tu colección desde el móvil, redescubre un clásico y lánzalo en tu Raspberry Pi. Todo desde el navegador.
-  install: Instalar Replay Control (EN)
+  install: Instalar la beta
   takeTour: Ver funciones
   free: Gratis y de código abierto · Sin instalar nada en el móvil
   tvAlt: Sonic the Hedgehog 2 en la pantalla del televisor
   phoneAlt: Ficha de Sonic the Hedgehog 2 con el botón para jugar en la tele
   systemsTitle: Tus sistemas
   systemsLink: Ver la lista de RePlayOS
-  systemNames: [Arcade, Mega Drive, Super Nintendo, PlayStation, Dreamcast, Game Boy Advance]
+  systemNames: [Arcade, Mega Drive, Super Nintendo, PlayStation, PlayStation 2, Dreamcast, Game Boy Advance, Ports nativos]
   inside: Así es Replay Control
   tourHeading: ¿A qué jugamos hoy?
-  wip: Vista previa · En desarrollo
-  previewTitle: Un primer vistazo a Replay Control 2.0
-  previewText: Descubre la nueva pantalla de inicio, las fichas de juego más completas y cómo aprovechamos el espacio en pantallas grandes. El diseño aún puede cambiar.
-  previewNames: [Biblioteca, Ficha del juego, Favoritos]
+  betaGuide: Cómo probar la beta
+  wip: Beta pública · En desarrollo
+  previewTitle: Tu biblioteca, tus listas
+  previewText: Elige juegos para el fin de semana o guarda una búsqueda que se actualiza con tu biblioteca. La nueva interfaz Moderna está abierta a todos. Durante la beta puedes seguir usando la Clásica en el navegador que prefieras.
+  previewNames: [Inicio, Ficha del juego, Listas, Favoritos, Descubrir, Multimedia]
   enlarge: Ampliar imagen
   supportTitle: Apoya el proyecto
   supportHeading: Ayúdanos a dar forma a la próxima versión.
-  supportText: Replay Control es gratis. Estamos preparando una suscripción de 3 USD al mes en Patreon y una opción para hacer donaciones puntuales. Tu apoyo en Patreon también ayudará a financiar otras herramientas como Neti Control, que anunciaremos próximamente.
+  supportText: Replay Control es gratis. Estamos preparando una suscripción de 3 € al mes en Patreon y una opción para hacer donaciones puntuales. Tu apoyo en Patreon también ayudará a financiar otras herramientas como Neti Control, que anunciaremos próximamente.
   github: Sigue el desarrollo en GitHub
-  insiderText: Queremos que quienes apoyen el proyecto puedan probar antes los nuevos diseños y herramientas opcionales, y votar qué desarrollamos después.
+  insiderText: Con RC Insiders puedes crear listas ilimitadas, personalizar sus portadas y guardar o restaurar tus favoritos. También podrás probar antes algunas funciones y votar qué desarrollamos después.
   privacy: Privacidad (EN)
   releases: Versiones
   top: Volver arriba
@@ -47,15 +48,15 @@ params:
       description: Recibe recomendaciones de tu propia colección. Explora una saga, busca juegos del mismo estudio o deja que el azar elija por ti.
     - title: Organiza tus favoritos
       description: Agrupa tus juegos por sistema, género o número de jugadores. Encuentra uno para dos antes de que tu amigo se siente en el sofá.
-    - title: Controla la partida
-      description: Haz capturas, ajusta el volumen y gestiona los estados guardados desde el móvil mientras juegas en la tele.
+    - title: Manuales y vídeos a mano
+      description: Abre el manual, fija un vídeo de la partida o añade una guía desde la ficha del juego.
   questions:
-    - question: ¿Serán públicas las betas?
-      answer: Sí. Cualquiera podrá probarlas. La integración básica con RePlayOS y las correcciones de compatibilidad seguirán disponibles para todos.
+    - question: ¿Qué incluye la versión gratuita?
+      answer: La interfaz Moderna, tres listas manuales y tres inteligentes por biblioteca. La integración básica con RePlayOS y las mejoras de compatibilidad seguirán disponibles para todos.
     - question: ¿Las funciones de Insiders llegarán a todos?
       answer: Algunas llegarán primero a RC Insiders y más tarde a todos. Aún no hemos decidido si habrá herramientas avanzadas exclusivas para Insiders.
     - question: ¿Cómo activaré las funciones de Insiders?
-      answer: Cuando lancemos el programa, tenemos previsto compartir un código en Patreon. Introdúcelo en Ajustes → RC Insiders. Publicaremos un nuevo código cuando cambie.
+      answer: Cuando se abra la suscripción, copia el código de la publicación para miembros de Patreon. En RePlayOS, accede como administrador y guárdalo en Ajustes → RC Insiders. Cuando caduque, introduce el nuevo código. Conservarás tus listas.
     - question: ¿Es lo mismo que RePlayOS Insiders?
       answer: No. RePlayOS tiene su propio programa. Unirte a RC Insiders no desbloqueará las funciones de RePlayOS Insiders.
 ---

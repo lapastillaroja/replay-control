@@ -44,7 +44,7 @@
         <h1>{{ .Params.headline }}<br>{{ .Params.secondLine }}<em>{{ .Params.accent }}</em></h1>
         <p>{{ .Params.intro }}</p>
         <div class="actions">
-          <a class="btn fire" href="{{ relref $en "docs/features/install.md" }}">{{ .Params.install }} <span>→</span></a>
+          <a class="btn fire" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.install }} <span>→</span></a>
           <a class="link" href="#tour">{{ .Params.takeTour }} ↓</a>
         </div>
         <small>{{ .Params.free }}</small>
@@ -55,10 +55,10 @@
           <div class="bezel"><div class="screen">
             <img src="{{ "landing/tv.png" | relURL }}" alt="{{ .Params.tvAlt }}">
           </div></div>
-          <div class="hardware" aria-hidden="true"><b></b><strong>REPLAY</strong><span></span><span></span><i></i></div>
+          <div class="hardware" aria-hidden="true"><b></b><img src="{{ "landing/replayos-logo.png" | relURL }}" alt=""><span></span><span></span><i></i></div>
         </div>
         <div class="phone">
-          <img src="{{ "screenshots/detail-sonic2-mobile.png" | relURL }}" alt="{{ .Params.phoneAlt }}">
+          <img src="{{ "landing/preview-detail-390.png" | relURL }}" alt="{{ .Params.phoneAlt }}">
         </div>
         {{ range slice "spark" "spark small" }}
           <svg class="{{ . }}" viewBox="0 0 50 50" aria-hidden="true">
@@ -103,6 +103,7 @@
         <div class="label"><i></i> {{ .Params.wip }}</div>
         <h2>{{ .Params.previewTitle }}</h2>
         <p>{{ .Params.previewText }}</p>
+        <a class="beta-guide" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.betaGuide }} →</a>
         <div class="tabs" role="group" aria-label="{{ .Params.previewLink }}">
           {{ range $i, $screen := $en.Params.previews }}
             <a aria-current="{{ eq $i 0 }}" href="{{ printf "landing/preview-%s-1440.png" . | relURL }}"

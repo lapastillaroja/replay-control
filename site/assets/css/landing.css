@@ -285,11 +285,11 @@ small {
   background: repeating-linear-gradient(90deg, #10111a 0 2px, #484952 2px 4px);
   height: 27%;
 }
-.hardware strong {
-  margin: auto;
-  font: bold clamp(6px, 0.76vw, 12px) monospace;
-  color: #b3b3ba;
-  letter-spacing: 0.23em;
+.hardware img {
+  width: 24%;
+  max-height: 64%;
+  object-fit: contain;
+  margin-inline: auto;
 }
 .hardware span {
   width: 4%;
@@ -343,6 +343,25 @@ small {
   border-block: 1px solid var(--line);
   padding: 25px 0;
 }
+.systems .row {
+  display: grid;
+  grid-template-columns: auto repeat(8, minmax(0, 1fr));
+  text-align: center;
+  align-items: start;
+  gap: 20px 8px;
+}
+.systems .row div {
+  align-self: center;
+}
+@media (max-width: 1280px) {
+  .systems .row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 800px;
+  }
+  .systems .row div {
+    grid-column: 1/-1;
+  }
+}
 .systems b {
   display: block;
   font-size: 20px;
@@ -359,7 +378,7 @@ figure {
   gap: 4px;
 }
 figure img {
-  width: 85px;
+  width: min(85px, 100%);
   height: 54px;
   object-fit: contain;
 }
@@ -653,15 +672,6 @@ body:has(dialog[open]) {
   .actions {
     margin: 23px 0 10px;
   }
-  .systems .row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px 0;
-    text-align: center;
-  }
-  .systems .row div {
-    grid-column: 1/-1;
-  }
   .tour,
   .support {
     display: flex;
@@ -859,15 +869,6 @@ html:lang(ja) figure {
   nav {
     font-size: 15px;
   }
-  html:lang(ja) .systems .row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    text-align: center;
-    gap: 20px 0;
-  }
-  html:lang(ja) .systems .row div {
-    grid-column: 1/-1;
-  }
 }
 @media (max-width: 800px) {
   header .brand {
@@ -909,3 +910,11 @@ html:lang(ja) figure {
     flex-wrap: wrap;
   }
 }
+
+.beta-guide {
+  display: inline-block;
+  margin-top: 1rem;
+  color: #ffbf41;
+  font-weight: 600;
+}
+.tabs { flex-wrap: wrap; }

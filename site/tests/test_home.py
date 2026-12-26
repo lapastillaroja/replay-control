@@ -43,8 +43,41 @@ def test_home_language(browser, locale, language, width):
     expect(active).to_have_attribute("lang", language)
     assert page.url.endswith("#preview")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator(".hardware img")).to_have_attribute("src", re.compile(r"/replayos-logo.png$"))
+    expect(page.locator(".hero .phone img")).to_have_attribute("src", re.compile(r"/preview-detail-390.png$"))
+    for img in page.locator(".hero img").all():
+        img.evaluate("image => image.decode()")
+    expect(page.locator("#support")).to_contain_text({"en": "€3", "es": "3 €", "ja": "3ユーロ"}[language])
+    assert "HTTPS" not in page.locator("#insiders").text_content()
+    steps = page.locator("#steps details")
+    for index, screen in enumerate(("preview-games-390", "preview-discover-390", "preview-fav-390", "tour-media")):
+        step = steps.nth(index)
+        if not step.evaluate("step => step.open"):
+            step.locator("summary").click()
+        expect(page.locator("#current")).to_have_attribute("src", re.compile(rf"/{screen}\.png$"))
+        page.locator("#current").evaluate("image => image.decode()")
+    tabs = page.locator("#preview .tabs a")
+    for tab in tabs.all():
+        tab.click()
+        expect(tab).to_have_attribute("aria-current", "true")
+        expect(page.locator("#study")).to_have_attribute("alt", tab.inner_text())
+        page.locator("#study").evaluate("image => image.decode()")
+        size = 390 if width <= 600 else 1440
+        assert page.locator("#study").evaluate("image => image.currentSrc").endswith(f"-{size}.png")
+    expect(page.locator('#preview .tabs a[href*="playlists-"]')).to_have_count(1)
     install = page.locator(".btn.fire").evaluate("link => link.href")
-    assert install == base + "docs/features/installation/"
+    assert install == base + "docs/features/installation/#install-the-beta"
+    assert page.locator(".beta-guide").evaluate("link => link.href") == install
+    systems = page.locator(".systems figure")
+    expect(systems).to_have_count(8)
+    for icon in ("sony_ps2", "native_games"):
+        systems.locator(f'img[src$="/{icon}.png"]').evaluate("image => image.decode()")
+    guide = browser.new_page()
+    guide.route("**/*", serve)
+    guide.goto(install)
+    expect(guide.locator("#install-the-beta")).to_be_visible()
+    expect(guide.locator("pre").filter(has_text="--version beta").first).to_be_visible()
+    guide.close()
     expect(page.locator("#support")).to_contain_text("Neti Control")
 
     page.locator('.languages [lang="en"]').click()
