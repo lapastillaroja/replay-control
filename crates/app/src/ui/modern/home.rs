@@ -1,7 +1,7 @@
 use std::{cmp::Reverse, collections::HashMap};
 
 use crate::{
-    components::confirm_dialog::use_confirm_dialog,
+    components::{confirm_dialog::use_confirm_dialog, now_playing_bar::SaveStateRevision},
     hooks::{use_launch_control, use_now_playing},
     i18n::{Key, t, tf, use_i18n},
     pages::home::SystemGrid,
@@ -199,7 +199,11 @@ pub fn SaveSlotPreference() -> impl IntoView {
 }
 
 #[component]
-pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl IntoView {
+pub fn FeaturedActions(
+    game: GameRef,
+    api: RwSignal<ReplayApiStatus>,
+    revision: SaveStateRevision,
+) -> impl IntoView {
     let i18n = use_i18n();
     let dialog = use_confirm_dialog();
     let now = use_now_playing();
@@ -213,23 +217,26 @@ pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl In
     let launch = use_launch_control(system, filename, path, name);
     let connected = Memo::new(move |_| api.read().is_active());
     let playing = move || matches!(&*now.read(), NowPlayingState::Playing {system: current,filename: file,..} if *current == system.get_value() && *file == filename.get_value());
-    let slots = LocalResource::new(move || {
-        let active = connected.get();
-        #[cfg(feature = "hydrate")]
-        let active = active && show_save_slots();
-        let system = system.get_value();
-        let filename = filename.get_value();
-        async move {
-            if !active {
-                return Vec::new();
+    let enabled = RwSignal::new(true);
+    #[cfg(feature = "hydrate")]
+    Effect::new(move |_| enabled.set(show_save_slots()));
+    let target = (system.get_value(), filename.get_value());
+    let slots = Resource::new_blocking(
+        move || (connected.get() && enabled.get(), revision.0.get()),
+        move |(active, _)| {
+            let (system, filename) = target.clone();
+            async move {
+                if !active {
+                    return Vec::new();
+                }
+                newest_saves(
+                    server_fns::get_save_state_slots(system, filename)
+                        .await
+                        .unwrap_or_default(),
+                )
             }
-            newest_saves(
-                server_fns::get_save_state_slots(system, filename)
-                    .await
-                    .unwrap_or_default(),
-            )
-        }
-    });
+        },
+    );
     let resume = Action::new(move |slot: &u8| server_fns::resume_game(path.get_value(), *slot));
     let disabled = move || {
         launch.launching.get() || resume.pending().get() || launch.restriction.get().is_some()
@@ -260,6 +267,12 @@ pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl In
     };
     let save_button = move |save: SaveStateSlotStatus| {
         let slot = save.slot;
+        let preview = save.preview_url.map(|url| {
+            format!(
+                "{url}&modified={}",
+                save.modified_unix_secs.unwrap_or_default()
+            )
+        });
         let label = move || format!("{} {slot}", t(i18n.locale.get(), Key::SaveStatesSlot));
         let load = move |_| {
             let locale = i18n.locale.get_untracked();
@@ -279,9 +292,9 @@ pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl In
             );
         };
         view! {
-            <button class="resume-slot" disabled=disabled on:click=load title=move || t(i18n.locale.get(),Key::SaveStatesLoad)>
-                {save.preview_url.map(|url| view! { <img src=url alt="" /> })}
-                <span>"▶ "{label}</span>
+            <button class="resume-slot" aria-label=label disabled=disabled on:click=load title=move || t(i18n.locale.get(),Key::SaveStatesLoad)>
+                {preview.map(|url| view! { <img src=url alt="" /> })}
+                <span><span class="slot-text">"▶ "{move || t(i18n.locale.get(),Key::SaveStatesSlot)}" "</span>{slot}</span>
             </button>
         }
     };
@@ -289,7 +302,9 @@ pub fn FeaturedActions(game: GameRef, api: RwSignal<ReplayApiStatus>) -> impl In
         <Show when=move || connected.get()>
             <div class="featured-actions">
                 <Show when=move || !playing()>
-                    <button class="game-action-launch" disabled=disabled on:click=move |_| launch.on_launch.run(())>"▶ "{play_label}</button>
+                    <button class="game-action-launch" disabled=disabled title=play_label aria-label=play_label on:click=move |_| launch.on_launch.run(())>
+                        <span aria-hidden="true">"▶"</span><span class="launch-label">{play_label}</span>
+                    </button>
                 </Show>
                 <Suspense>{move || slots.get().map(|items| items.into_iter().map(save_button).collect_view())}</Suspense>
                 <span role="status">{error}</span>

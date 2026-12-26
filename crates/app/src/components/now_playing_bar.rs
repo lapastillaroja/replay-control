@@ -1,3 +1,4 @@
+use crate::components::action_icon::{ActionIcon, ActionSvg};
 use leptos::prelude::*;
 use leptos_router::components::A;
 
@@ -11,6 +12,9 @@ use crate::util::format_elapsed_short;
 use replay_control_core::locale::Locale;
 use replay_control_core::replay_api::{DiscInfo, PlayState};
 use replay_control_core::systems::system_abbreviation;
+
+#[derive(Clone, Copy)]
+pub struct SaveStateRevision(pub RwSignal<u64>);
 
 #[component]
 pub fn NowPlayingBar() -> impl IntoView {
@@ -263,7 +267,7 @@ fn SaveStatesPanel(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let slot = RwSignal::new(1_u8);
-    let refresh = RwSignal::new(0_u64);
+    let SaveStateRevision(refresh) = expect_context();
     let save_slots = Resource::new(
         move || (system.clone(), filename.clone(), refresh.get()),
         |(system, filename, _)| server_fns::get_save_state_slots(system, filename),
@@ -730,14 +734,7 @@ fn PlayerControlSvgIcon(icon: PlayerControlIcon) -> impl IntoView {
                 <path d="M3 3v6h6"></path>
             </svg>
         }.into_any(),
-        PlayerControlIcon::Save => view! {
-            <svg class="now-playing-control-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path>
-                <path d="M7 3v5h8"></path>
-                <path d="M12 12v7"></path>
-                <path d="m8.5 15.5 3.5-3.5 3.5 3.5"></path>
-            </svg>
-        }.into_any(),
+        PlayerControlIcon::Save => view! {<ActionSvg icon=ActionIcon::Save/>}.into_any(),
         PlayerControlIcon::Load => view! {
             <svg class="now-playing-control-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path>

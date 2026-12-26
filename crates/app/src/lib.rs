@@ -46,7 +46,7 @@ use components::asset_health_banner::AssetHealthBanner;
 use components::confirm_dialog::{ConfirmDialogHost, provide_confirm_dialog};
 use components::corruption_banner::CorruptionBanner;
 use components::metadata_banner::MetadataBusyBanner;
-use components::now_playing_bar::NowPlayingBar;
+use components::now_playing_bar::{NowPlayingBar, SaveStateRevision};
 use components::replay_api_status_banner::ReplayApiStatusBanner;
 use components::rom_watcher_banner::RomWatcherBanner;
 use components::saved_searches::SavedSearchPage;
@@ -175,10 +175,21 @@ pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(StorageStatus::default()));
     provide_context(RwSignal::new(RomWatcherStatus::default()));
     provide_context(RwSignal::new(Vec::<AssetHealthIssue>::new()));
-    let replay_api_status = RwSignal::new(ReplayApiStatus::default());
+    let initial_status: SharedValue<ReplayApiStatus> = SharedValue::new(|| {
+        #[cfg(feature = "ssr")]
+        {
+            use_context::<AppState>()
+                .and_then(|state| state.replay_api.as_ref().map(|api| api.status()))
+                .unwrap_or_default()
+        }
+        #[cfg(not(feature = "ssr"))]
+        ReplayApiStatus::default()
+    });
+    let replay_api_status = RwSignal::new(initial_status.into_inner());
     provide_context(replay_api_status);
     hooks::provide_replay_capabilities(replay_api_status);
     hooks::provide_now_playing(initial_now_playing_state());
+    provide_context(SaveStateRevision(RwSignal::new(0)));
     provide_context(Clock::install());
 
     // Fed by SseEventsListener; the skin page subscribes so its "current"

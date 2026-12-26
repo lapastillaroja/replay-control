@@ -1,17 +1,22 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use crate::components::boxart_placeholder::BoxArtPlaceholder;
+use crate::components::{
+    boxart_placeholder::BoxArtPlaceholder, now_playing_bar::SaveStateRevision,
+};
 use crate::server_fns::GameRef;
 use crate::ui::modern::home::FeaturedActions;
 use replay_control_core::{insiders::Interface, replay_api::ReplayApiStatus};
 
 #[derive(Clone, Copy)]
-pub struct FeaturedControls(Option<RwSignal<ReplayApiStatus>>);
+pub struct FeaturedControls(Option<(RwSignal<ReplayApiStatus>, SaveStateRevision)>);
 
 impl FeaturedControls {
     pub fn from_context() -> Self {
-        Self((expect_context::<Interface>() == Interface::Modern).then(expect_context))
+        Self(
+            (expect_context::<Interface>() == Interface::Modern)
+                .then(|| (expect_context(), expect_context())),
+        )
     }
 }
 
@@ -54,8 +59,9 @@ pub fn FeaturedGame(
         </A>
     };
     match controls.0 {
-        Some(api) => {
-            view! { <div class="featured-game">{link}<FeaturedActions game api /></div> }.into_any()
+        Some((api, revision)) => {
+            view! { <div class="featured-game">{link}<FeaturedActions game api revision /></div> }
+                .into_any()
         }
         None => link.into_any(),
     }

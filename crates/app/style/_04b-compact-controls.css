@@ -35,7 +35,7 @@
     --button-padding: var(--control-padding-y);
 }
 
-.now-playing-control-icon {
+.action-icon, .now-playing-control-icon {
     width: var(--icon-size-md);
     height: var(--icon-size-md);
     stroke: currentColor;
