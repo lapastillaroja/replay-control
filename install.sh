@@ -80,7 +80,6 @@ PACKAGE_REQUESTED=false
 PACKAGE_FILE=""
 PI_ADDR="${REPLAY_PI_ADDR:-}"
 VERSION="${REPLAY_CONTROL_VERSION:-latest}"
-TMPDIR_WORK=""
 
 # Candidate storage roots that may hold the .replay-control/ data dir.
 # Mirrors crates/core-server/src/platform/storage.rs.
@@ -88,13 +87,7 @@ REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd /media/nfs)
 
 # ── Cleanup ─────────────────────────────────────────────────────────────────
 
-cleanup() {
-    teardown_askpass
-    if [[ -n "${TMPDIR_WORK:-}" ]] && [[ -d "${TMPDIR_WORK}" ]]; then
-        rm -rf "$TMPDIR_WORK"
-    fi
-}
-trap cleanup EXIT
+trap teardown_askpass EXIT
 
 # ── Usage ───────────────────────────────────────────────────────────────────
 
@@ -265,7 +258,8 @@ resolve_version() {
             fatal "Could not determine the latest stable release. Retry or specify --version."
         fi
     fi
-    [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]] || fatal "Invalid release tag: $VERSION"
+    [[ "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] ||
+        fatal "No signed RC2 release found for $VERSION. Try --version beta."
 }
 
 install_package() {
@@ -277,51 +271,91 @@ install_package() {
     fi
     if $DRY_RUN; then
         dry "Would install Debian package ${PACKAGE_FILE:-from release $VERSION} on $destination"
+        [[ -n "$PACKAGE_FILE" ]] || dry "Would configure signed APT updates for the release channel"
         return
     fi
-    [[ -n "$PACKAGE_FILE" ]] || resolve_version
     if [[ "$MODE" == ssh ]]; then
         setup_askpass
     fi
-    fetch_and_install_package || fatal "Debian package installation failed on $destination"
+    if [[ -n "$PACKAGE_FILE" ]]; then
+        install_local_file || fatal "Debian package installation failed on $destination"
+        return
+    fi
+    resolve_version
+    if [[ "$MODE" == ssh ]]; then
+        run_ssh bash -s -- "${VERSION#v}" < <(
+            declare -f install_release install_verified_package
+            printf 'install_release "$1"\n'
+        )
+    else
+        install_release "${VERSION#v}"
+    fi
 }
 
-fetch_and_install_package() {
-    TMPDIR_WORK="$(mktemp -d)"
-    local package arch=arm64
-    if [[ "$MODE" != ssh ]]; then
-        arch=$(dpkg --print-architecture)
+install_release() (
+    set -euo pipefail
+    local version=$1 arch channel=stable
+    arch=$(dpkg --print-architecture)
+    [[ "$arch" == arm64 || "$arch" == amd64 ]] || exit 1
+    [[ "$version" != *-beta.* ]] || channel=beta
+    local base="https://github.com/lapastillaroja/replay-control/releases/download/v$version"
+    local package="replay-control_${version}_${arch}.deb"
+    local source=/etc/apt/sources.list.d/replay-control.sources
+    local work file
+    command -v sqv >/dev/null || { echo 'Signed installation requires Debian 13 with sqv.' >&2; exit 1; }
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    cd "$work"
+    if [[ -f "$source" ]] && ! grep -qxF '# Managed by Replay Control install.sh' "$source"; then
+        echo "Existing custom APT source at $source. Move it aside before installing." >&2
+        exit 1
     fi
-    [[ "$arch" == arm64 || "$arch" == amd64 ]] || return 1
-    if [[ -n "$PACKAGE_FILE" ]]; then
-        [[ -s "$PACKAGE_FILE" ]] || fatal "Package file not found: $PACKAGE_FILE"
-        package=$(basename "$PACKAGE_FILE")
-        [[ "$package" =~ ^replay-control_([0-9A-Za-z.+~-]+)_(arm64|amd64)\.deb$ ]] || fatal "Unexpected package filename: $package"
-        VERSION="v${BASH_REMATCH[1]}"
-        cp "$PACKAGE_FILE" "$TMPDIR_WORK/$package"
-    else
-        command -v curl >/dev/null || return 1
-        package="replay-control_${VERSION#v}_${arch}.deb"
-        local base="https://github.com/$REPO/releases/download/$VERSION"
-        if ! curl -fsSL -o "$TMPDIR_WORK/$package" "$base/$package"; then
-            error "No Debian package in release $VERSION"
-            return 1
-        fi
-        curl -fsSL -o "$TMPDIR_WORK/checksums.sha256" "$base/checksums.sha256" || fatal "Package checksum manifest is unavailable"
-        local expected
-        expected=$(awk -v name="$package" '$2 == name {print $1}' "$TMPDIR_WORK/checksums.sha256")
-        [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || fatal "Package checksum is missing or invalid"
-        if command -v sha256sum >/dev/null; then
-            (cd "$TMPDIR_WORK" && printf '%s  %s\n' "$expected" "$package" | sha256sum -c -) || fatal "Package checksum mismatch"
-        else
-            (cd "$TMPDIR_WORK" && printf '%s  %s\n' "$expected" "$package" | shasum -a 256 -c -) || fatal "Package checksum mismatch"
-        fi
-    fi
+
+    # The public key is reviewed alongside this script, independently of release assets.
+    curl -fsSL -o key.asc https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc
+    for file in checksums.sha256 checksums.sha256.asc; do
+        curl -fsSL -o "$file" "$base/$file"
+    done
+    sqv --keyring=key.asc --signature-file=checksums.sha256.asc checksums.sha256
+    local expected
+    expected=$(awk -v name="$package" '$2 == name {print $1}' checksums.sha256)
+    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing signed checksum for $package" >&2; exit 1; }
+    curl -fsSL -o "$package" "$base/$package"
+    printf '%s  %s\n' "$expected" "$package" | sha256sum -c -
+
+    # Inline the key so changing channels requires one atomic file replacement.
+    {
+        echo '# Managed by Replay Control install.sh'
+        echo 'Types: deb'
+        echo 'URIs: https://packages.replaycontrol.com/apt'
+        echo "Suites: $channel"
+        echo 'Components: main'
+        echo "Architectures: $arch"
+        echo 'Signed-By:'
+        sed -e 's/^$/./' -e 's/^/ /' key.asc
+    } > replay-control.sources
+    apt-get -o Dir::Etc::sourcelist="$work/replay-control.sources" \
+        -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
+        --error-on=any update
+    install_verified_package "$work/$package" "$version"
+    local pending
+    pending=$(mktemp "${source}.XXXXXX")
+    install -m 644 replay-control.sources "$pending"
+    mv -f "$pending" "$source"
+    echo "Configured signed Replay Control $channel updates through APT."
+)
+
+install_local_file() {
+    [[ -s "$PACKAGE_FILE" ]] || fatal "Package file not found: $PACKAGE_FILE"
+    local package
+    package=$(basename "$PACKAGE_FILE")
+    [[ "$package" =~ ^replay-control_([0-9A-Za-z.+~-]+)_(arm64|amd64)\.deb$ ]] || fatal "Unexpected package filename: $package"
+    VERSION="v${BASH_REMATCH[1]}"
     if [[ "$MODE" == ssh ]]; then
         local remote_dir
         remote_dir=$(run_ssh 'mktemp -d /tmp/replay-control.XXXXXXXXXX') || fatal "Could not stage the package"
         [[ "$remote_dir" =~ ^/tmp/replay-control\.[a-zA-Z0-9]{10}$ ]] || fatal "Invalid staging directory"
-        if ! run_scp "$TMPDIR_WORK/$package" "${PI_USER}@${PI_ADDR}:$remote_dir/$package"; then
+        if ! run_scp "$PACKAGE_FILE" "${PI_USER}@${PI_ADDR}:$remote_dir/$package"; then
             run_ssh "rm -f $remote_dir/$package && rmdir $remote_dir" || true
             fatal "Could not transfer package"
         fi
@@ -332,7 +366,7 @@ fetch_and_install_package() {
         run_ssh "rm -f $remote_dir/$package && rmdir $remote_dir" || true
         return "$install_result"
     else
-        install_verified_package "$TMPDIR_WORK/$package" "${VERSION#v}"
+        install_verified_package "$(realpath "$PACKAGE_FILE")" "${VERSION#v}"
     fi
 }
 
@@ -657,6 +691,7 @@ uninstall_local() {
            dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
             dry "Would run: apt-get remove -y replay-control"
         fi
+        dry "Would remove the installer-managed APT source"
         dry "Would stop and disable ${SERVICE_NAME}"
         dry "Would remove: ${SERVICE_FILE} ${AVAHI_FILE} ${INSTALL_DIR}/replay-control-app ${INSTALL_DIR}/catalog.sqlite"
         dry "Would remove: ${DEV_DROPIN}"
@@ -678,6 +713,9 @@ uninstall_local() {
     info "Uninstalling locally..."
     if command -v dpkg-query >/dev/null && dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
         DEBIAN_FRONTEND=noninteractive apt-get remove -y replay-control
+    fi
+    if grep -qxF '# Managed by Replay Control install.sh' /etc/apt/sources.list.d/replay-control.sources 2>/dev/null; then
+        rm -f /etc/apt/sources.list.d/replay-control.sources
     fi
     systemctl stop "$SERVICE_NAME" 2>/dev/null || true
     systemctl disable "$SERVICE_NAME" 2>/dev/null || true
@@ -757,6 +795,9 @@ set -euo pipefail
 
 if dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
     DEBIAN_FRONTEND=noninteractive apt-get remove -y replay-control
+fi
+if grep -qxF '# Managed by Replay Control install.sh' /etc/apt/sources.list.d/replay-control.sources 2>/dev/null; then
+    rm -f /etc/apt/sources.list.d/replay-control.sources
 fi
 systemctl stop replay-control 2>/dev/null || true
 systemctl disable replay-control 2>/dev/null || true

@@ -6,25 +6,31 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: 'Tag to build and release (e.g. v0.3.0)'
+        description: 'Tag to build and release (e.g. v2.0.0-beta.1)'
         required: true
         type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build and release (e.g. v0.3.0)'
+        description: 'Tag to build and release (e.g. v2.0.0-beta.1)'
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   site:
     runs-on: ubuntu-22.04
     steps:
+      - name: Require an RC2 stable or beta tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
+
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -106,7 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -149,7 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -178,13 +184,15 @@ jobs:
           retention-days: 1
           path: replay-control-*.flatpak
 
-  publish:
+  packages:
     needs: [server, flatpak]
+    permissions:
+      contents: read
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -202,30 +210,114 @@ jobs:
       - name: Install package tools
         run: sudo apt-get update && sudo apt-get install -y dpkg-dev rpm
 
-      - name: Build release packages and checksums
+      - name: Build release packages
+        env:
+          tag: ${{ inputs.tag || github.ref_name }}
         run: |
-          tag="${{ inputs.tag || github.ref_name }}"
           app_version=$(cargo metadata --no-deps --format-version 1 | \
             python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "replay-control-app"))')
           if [[ "$tag" != "v$app_version" ]]; then
             echo "Release tag $tag does not match app version v$app_version" >&2
             exit 1
           fi
-          ./scripts/package-deb.sh "${{ inputs.tag || github.ref_name }}" arm64
-          ./scripts/package-deb.sh "${{ inputs.tag || github.ref_name }}" amd64
-          ./scripts/package-rpm.sh "${{ inputs.tag || github.ref_name }}"
-          sha256sum \
-              replay-control_*_arm64.deb \
-              replay-control_*_amd64.deb \
-              replay-control-*-1.x86_64.rpm \
-              replay-control-*.flatpak \
-              install.sh \
-              > checksums.sha256
+          ./scripts/package-deb.sh "$tag" arm64
+          ./scripts/package-deb.sh "$tag" amd64
+          ./scripts/package-rpm.sh "$tag"
+          mkdir unsigned
+          cp replay-control_*.deb replay-control-*.rpm replay-control-*.flatpak install.sh unsigned/
 
-      - name: Upload to GitHub Release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-packages
+          retention-days: 1
+          compression-level: 0
+          path: unsigned/
+
+  sign:
+    needs: packages
+    runs-on: ubuntu-24.04
+    environment: packages
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-packages
+          path: assets
+
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm flatpak ostree gnupg
+
+      - name: Sign RC2 assets and repository indexes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+          PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
+        run: python3 scripts/sign-packages.py "$TAG" assets repository
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-packages
+          retention-days: 3
+          compression-level: 0
+          path: |
+            assets/
+            repository/
+
+  publish:
+    needs: sign
+    outputs:
+      publish_container: ${{ steps.settings.outputs.publish_container }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    environment: packages
+    concurrency:
+      group: replay-control-package-publication
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-packages
+          path: signed
+
+      - name: Check publication settings
+        id: settings
+        env:
+          CONTAINER: ${{ vars.CONTAINER_PUBLISH_ENABLED }}
+          ENABLED: ${{ vars.PACKAGE_PUBLISH_ENABLED }}
+        run: |
+          python3 -m pip install 'boto3>=1.36,<2'
+          python3 scripts/publish_packages.py "$TAG" signed/repository
+          if [[ "$ENABLED" != true ]]; then
+            echo "Package publication is disabled. Review the signed artifact before enabling."
+            exit 1
+          fi
+          if [[ "$CONTAINER" == true ]]; then
+            echo "publish_container=true" >> "$GITHUB_OUTPUT"
+          fi
+          cmp packaging/replay-control.asc signed/assets/replay-control.asc || {
+            echo "Commit the approved public signing key in packaging/replay-control.asc before publishing." >&2
+            exit 1
+          }
+
+      - name: Upload and verify the GitHub draft
+        working-directory: signed/assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           # A rerun may repair an incomplete draft, but replacing assets on a
           # published release would expose a mixed set during the upload.
@@ -248,27 +340,40 @@ jobs:
             replay-control_*_amd64.deb \
             replay-control-*-1.x86_64.rpm \
             replay-control-*.flatpak \
-            install.sh \
-            checksums.sha256 \
+            install.sh replay-control.asc repository.sha256 \
+            checksums.sha256 checksums.sha256.asc \
             --clobber
 
           # Check what GitHub actually serves while the release is still a
-          # draft. All release assets are covered by checksums.sha256.
+          # draft. Compare the detached signature separately.
           release_assets_dir=$(mktemp -d)
           trap 'rm -rf "$release_assets_dir"' EXIT
           gh release download "$TAG" \
             --repo "${{ github.repository }}" \
             --dir "$release_assets_dir"
           cmp checksums.sha256 "$release_assets_dir/checksums.sha256"
+          cmp checksums.sha256.asc "$release_assets_dir/checksums.sha256.asc"
           (cd "$release_assets_dir" && sha256sum -c checksums.sha256)
           expected_assets=$(awk '{print $2}' checksums.sha256 | sort)
           actual_assets=$(find "$release_assets_dir" -maxdepth 1 -type f \
-            ! -name checksums.sha256 -printf '%f\n' | sort)
+            ! -name checksums.sha256 ! -name checksums.sha256.asc -printf '%f\n' | sort)
           if [[ "$actual_assets" != "$expected_assets" ]]; then
             echo "Release asset set does not match checksums.sha256" >&2
             exit 1
           fi
 
+      - name: Publish verified repositories to R2
+        env:
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python3 scripts/publish_packages.py "$TAG" signed/repository --publish
+
+      - name: Publish the verified GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           # release-plz created the release as a draft (git_release_draft).
           # Publish only after the uploaded assets pass checksum verification.
           # Maintenance releases must not replace a newer stable major.

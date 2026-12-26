@@ -23,7 +23,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 ### Changed
 
 - Flatpak users can download the selected release directly from Settings → Updates.
-- Replay Control now installs and updates through a Debian package on Raspberry Pi. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
+- On Raspberry Pi, the installer now verifies the release signature and sets up signed APT updates. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
 - RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.
 - When anonymous analytics are enabled, reports include the RePlayOS version when available.
 - The project now uses Leptos and Axum 0.8. The [Rust workspace](README.md#project-structure) lives under `crates/` and uses Cargo resolver 3.

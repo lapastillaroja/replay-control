@@ -54,6 +54,10 @@ jobs:
 
   # Chain the build workflow — tags created via GitHub API don't trigger push:tags events
   build:
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     needs: release
     if: needs.release.outputs.released == 'true'
     uses: ./.github/workflows/build-release.yml

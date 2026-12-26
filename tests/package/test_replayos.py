@@ -163,6 +163,7 @@ def test_replayos_clean_upgrade_and_remove(package, container_factory, replayos_
     container.exec("mkdir", "-p", "/etc/systemd/system/replay-control.service.d")
     container.exec("touch", "/etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf")
     container.exec("bash", "/root/install-new.sh", "--uninstall")
+    assert not container.exists("/etc/apt/sources.list.d/replay-control.sources")
     removed = container.exec("dpkg-query", "-W", "-f=${Status}", "replay-control", check=False)
     assert "install ok installed" not in removed.stdout
     assert container.exists("/etc/default/replay-control")

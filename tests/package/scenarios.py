@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from support import assert_owned, eventually, package_version
+from support import ROOT, assert_owned, eventually, package_version
 
 
 def configure(container, *, storage=None, https_port=8443, mock_updates=False, skip_seed=True):
@@ -31,36 +31,66 @@ def install_package(container, package, *, update_index=True):
 
 
 def install_release(container, package, *, on_pi):
-    """Serve the two release files locally, leaving health probes on real curl."""
-    container.copy("install.sh", "/root/install-new.sh")
+    """Run the installer against a disposable signed release and APT index."""
+    channel = "beta" if "-beta." in package.app_version else "stable"
+    # Redirect only the network origins. Use the real Debian signature verifiers.
+    script = (ROOT / "install.sh").read_text()
+    script = script.replace("https://packages.replaycontrol.com/apt", "file:/srv/apt")
+    script = script.replace("https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc", "file:///srv/key.asc")
+    script = script.replace("https://github.com/lapastillaroja/replay-control/releases/download/v$version", "file:///root")
+    script = script.replace("https://api.github.com/repos/$REPO/releases/latest", "file:///root/latest")
+    container.write("/root/latest", json.dumps({"tag_name": "v" + package.app_version}))
+    container.write("/root/install-new.sh", script)
+    container.copy("scripts/sign-packages.py", "/root/sign-packages.py")
     container.exec("apt-get", "update", "-qq")
-    container.exec("mkdir", "-p", "/root/fixture")
-    container.write("/root/fixture/curl", f"""#!/bin/bash
-set -eu
-case "${{@: -1}}" in
-    https://api.github.com/repos/lapastillaroja/replay-control/releases/latest)
-        echo '{{"tag_name":"v{package.app_version}"}}' ;;
-    https://github.com/lapastillaroja/replay-control/releases/download/v{package.app_version}/*)
-        [[ "$2" == -o ]]
-        url=${{@: -1}}
-        cp "/root/${{url##*/}}" "$3" ;;
-    *) exec /usr/bin/curl "$@" ;;
-esac
-""")
-    container.exec("chmod", "+x", "/root/fixture/curl")
-    env = {"PATH": "/root/fixture:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+    container.copy("tests/package/sign_debian_fixture.py", "/root/sign_debian_fixture.py")
+    container.exec("python3", "/root/sign_debian_fixture.py", package.app_version, channel, package.arch)
     args = ["bash", "/root/install-new.sh"]
     if not on_pi:
         args.append("--package")
-    name = package.path.name
-    manifest = "/root/checksums.sha256"
-    container.write(manifest, f"{'0' * 64}  {name}\n")
-    rejected = container.exec(*args, env=env, check=False)
-    assert rejected.returncode != 0 and "checksum mismatch" in rejected.stderr
-    assert not container.exists("/usr/bin/replay-control-app")
-    digest = hashlib.sha256(package.path.read_bytes()).hexdigest()
-    container.write(manifest, f"{digest}  {name}\n")
-    container.exec(*args, env=env)
+    source = "/etc/apt/sources.list.d/replay-control.sources"
+    for path in ("/root/checksums.sha256", f"/srv/apt/dists/{channel}/InRelease"):
+        original = container.read(path) + "\n"
+        container.write(path, original.replace(channel, "fake") if channel in original else "bad\n")
+        rejected = container.exec(*args, check=False)
+        assert rejected.returncode != 0
+        assert not container.exists(source)
+        assert not container.exists("/usr/bin/replay-control-app")
+        container.write(path, original)
+    deb = f"/root/{package.path.name}"
+    container.exec("mv", deb, deb + ".good")
+    container.write(deb, "corrupt package")
+    rejected = container.exec(*args, check=False)
+    assert rejected.returncode != 0 and "FAILED" in rejected.stdout
+    assert not container.exists(source)
+    container.exec("mv", deb + ".good", deb)
+    container.exec(*args)
+    assert f"Suites: {channel}" in container.read(source)
+    assert "BEGIN PGP PUBLIC KEY BLOCK" in container.read(source)
+    refresh_signed_source(container)
+    assert "file:/srv/apt" in container.output("apt-cache", "policy", "replay-control")
+
+
+def refresh_signed_source(container):
+    container.exec(
+        "apt-get", "update", "--error-on=any", "-qq",
+        "-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/replay-control.sources",
+        "-o", "Dir::Etc::sourceparts=-", "-o", "APT::Get::List-Cleanup=false",
+    )
+
+
+def upgrade_from_signed_source(container, package):
+    version = package.app_version + "+test1"
+    channel = "beta" if "-beta." in version else "stable"
+    make_deb_revision(container, f"/root/{package.path.name}", package.version + "+test1",
+                      f"/root/replay-control_{version}_{package.arch}.deb")
+    container.exec("rm", "-rf", "/srv/apt", "/root/checksums.sha256.asc")
+    container.exec("python3", "/root/sign_debian_fixture.py", version, channel, package.arch)
+    refresh_signed_source(container)
+    container.exec("apt-get", "install", "--only-upgrade", "-y", "replay-control",
+                   env={"DEBIAN_FRONTEND": "noninteractive"})
+    assert package_version(container, "deb") == package.version + "+test1"
+    assert json.loads(container.wait_http())["version"] == package.app_version
 
 
 def assert_package_files(container, package):

@@ -12,6 +12,7 @@ from scenarios import (
     install_release,
     run_update_now,
     select_storage,
+    upgrade_from_signed_source,
     wait_storage,
 )
 from support import eventually, package_version
@@ -223,6 +224,7 @@ def test_default_debian_installer_migrates_archive_layout(package, container_fac
     install_release(container, package, on_pi=True)
     assert package_version(container, "deb") == package.version
     assert json.loads(container.wait_http())["version"] == package.app_version
+    upgrade_from_signed_source(container, package)
     assert 'font_size = "large"' in container.read("/etc/replay-control/settings.cfg")
     assert container.read("/var/lib/replay-control/migration-marker") == "original data"
     assert not container.exists("/etc/systemd/system/replay-control.service")
