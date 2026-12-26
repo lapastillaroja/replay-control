@@ -1,20 +1,32 @@
 use axum::extract::multipart::Field;
-use axum::extract::{Multipart, Path, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::StatusCode;
+use axum::response::Redirect;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use replay_control_core::playlist::{Artwork, Edit};
+use replay_control_core_server::db_pool::rusqlite;
 use replay_control_core_server::roms::{MAX_ROM_UPLOAD_BYTES, RomUploadStaging};
+use replay_control_core_server::user_data::{artwork, playlists};
 use replay_control_core_server::user_data_db::{ManualEntry, ManualOrigin, UserDataDb};
 
 use super::AppState;
 
 const MAX_MANUAL_UPLOAD_BYTES: u64 = 64 * 1024 * 1024;
 
+pub(super) fn multipart_limit(file_limit: u64) -> DefaultBodyLimit {
+    // The extractor counts headers, boundaries and the library field as well.
+    DefaultBodyLimit::max(file_limit as usize + 64 * 1024)
+}
+
 /// Read a multipart field into memory, aborting with 413 once it exceeds
 /// `max_bytes`. Unlike `Field::bytes()`, which buffers the whole field before
 /// any size check, this bounds peak memory to `max_bytes` + one chunk — the
 /// difference between a rejected request and an OOM on a 512 MB appliance.
-async fn read_field_capped(mut field: Field<'_>, max_bytes: u64) -> Result<Vec<u8>, StatusCode> {
+pub(super) async fn read_field_capped(
+    mut field: Field<'_>,
+    max_bytes: u64,
+) -> Result<Vec<u8>, StatusCode> {
     let mut buf = Vec::new();
     while let Some(chunk) = field.chunk().await.map_err(|_| StatusCode::BAD_REQUEST)? {
         if buf.len() as u64 + chunk.len() as u64 > max_bytes {
@@ -290,4 +302,99 @@ pub fn routes() -> Router<AppState> {
         .route("/upload/{system}", post(upload_rom))
         .route("/manuals/upload/{system}", post(upload_manual))
         .route("/upload/targets", get(list_upload_targets))
+        .route(
+            "/playlists/{id}/art",
+            get(playlist_art)
+                .post(upload_art)
+                .layer(multipart_limit(artwork::MAX_BYTES)),
+        )
+}
+
+async fn playlist_art(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<([(&'static str, &'static str); 2], Vec<u8>), StatusCode> {
+    let rc = state.storage().rc_dir();
+    let bytes = tokio::task::spawn_blocking(move || {
+        let path = artwork::location(&rc, &id).ok()?;
+        if std::fs::metadata(&path).ok()?.len() > artwork::MAX_BYTES {
+            return None;
+        }
+        std::fs::read(path).ok()
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    Ok((
+        [
+            ("content-type", "image/webp"),
+            ("cache-control", "private, no-store"),
+        ],
+        bytes,
+    ))
+}
+
+async fn upload_art(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    mut multipart: Multipart,
+) -> Result<Redirect, StatusCode> {
+    if !state.insiders.status().is_insider() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    state
+        .require_storage_ready_or_conflict("upload playlist artwork")
+        .await?;
+    let storage = state.storage();
+    let generation = state.storage_generation();
+    let bad = StatusCode::BAD_REQUEST;
+    let internal = StatusCode::INTERNAL_SERVER_ERROR;
+    let library = multipart.next_field().await.map_err(|_| bad)?.ok_or(bad)?;
+    if library.name() != Some("library")
+        || read_field_capped(library, 1024).await? != storage.library_key().as_bytes()
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let key = id.clone();
+    state
+        .user_data_reader
+        .try_read(move |c| playlists::get(c, &key))
+        .await
+        .map_err(|_| internal)?
+        .map_err(|_| StatusCode::NOT_FOUND)?;
+    let field = multipart.next_field().await.map_err(|_| bad)?.ok_or(bad)?;
+    if field.name() != Some("image") {
+        return Err(bad);
+    }
+    let data = read_field_capped(field, artwork::MAX_BYTES).await?;
+    state
+        .ensure_storage_generation(generation)
+        .map_err(|_| StatusCode::CONFLICT)?;
+    let key = id.clone();
+    tokio::task::spawn_blocking(move || artwork::replace(&storage.rc_dir(), &key, data))
+        .await
+        .map_err(|_| internal)?
+        .map_err(|_| bad)?;
+    state
+        .ensure_storage_generation(generation)
+        .map_err(|_| StatusCode::CONFLICT)?;
+    let key = id.clone();
+    let current = state.clone();
+    state
+        .user_data_writer
+        .transaction(move |tx| {
+            if current.ensure_storage_generation(generation).is_err() {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            playlists::change(
+                tx,
+                &key,
+                Edit::Artwork(Artwork::Upload),
+                None,
+                current.insiders.status().is_insider(),
+            )
+        })
+        .await
+        .map_err(|_| internal)?;
+    Ok(Redirect::to(&format!("/playlists/{id}")))
 }

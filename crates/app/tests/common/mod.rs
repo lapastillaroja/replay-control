@@ -238,11 +238,17 @@ pub fn register_server_fns() {
     server_fn::axum::register_explicit::<server_fns::AddGameResourceLink>();
     server_fn::axum::register_explicit::<server_fns::RemoveGameResourceLink>();
     server_fn::axum::register_explicit::<server_fns::GetCollection>();
+    server_fn::axum::register_explicit::<server_fns::GetPlaylists>();
+    server_fn::axum::register_explicit::<server_fns::GetPlaylist>();
+    server_fn::axum::register_explicit::<server_fns::GetPlaylistName>();
+    server_fn::axum::register_explicit::<server_fns::GetPlaylistShortcuts>();
+    server_fn::axum::register_explicit::<server_fns::ChangePlaylist>();
     server_fn::axum::register_explicit::<server_fns::GlobalSearch>();
     server_fn::axum::register_explicit::<server_fns::GetAllGenres>();
     server_fn::axum::register_explicit::<server_fns::GetSystemGenres>();
     server_fn::axum::register_explicit::<server_fns::RandomGame>();
     server_fn::axum::register_explicit::<server_fns::RandomGameForSystem>();
+    server_fn::axum::register_explicit::<server_fns::RandomSearchMatch>();
     server_fn::axum::register_explicit::<server_fns::SearchByDeveloper>();
     server_fn::axum::register_explicit::<server_fns::SearchByBoard>();
     server_fn::axum::register_explicit::<server_fns::GetRegionPreference>();

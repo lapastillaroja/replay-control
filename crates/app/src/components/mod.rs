@@ -25,6 +25,7 @@ pub mod rom_list;
 pub mod rom_watcher_banner;
 pub mod saved_searches;
 pub mod search_controls;
+pub mod search_params;
 pub mod setup_checklist;
 pub mod stat_card;
 pub mod status_message;

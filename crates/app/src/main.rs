@@ -37,13 +37,14 @@ mod ssr {
 
     use replay_control_app::api;
     use replay_control_app::server_fns::{
-        AddGameResourceLink, ChangeRcInsiderCode, CompleteFirstSetup, DeleteUserCapture,
-        DowngradeAdminToUser, EnableReplayApiAssisted, GetActiveOverrideConfigs,
+        AddGameResourceLink, ChangePlaylist, ChangeRcInsiderCode, CompleteFirstSetup,
+        DeleteUserCapture, DowngradeAdminToUser, EnableReplayApiAssisted, GetActiveOverrideConfigs,
         GetAdminSessionTimeout, GetAuthStatus, GetCollection, GetGamePlaytime,
-        GetGameResourceLinks, GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats, GetRcInsiders,
-        GetReplayApiStatus, GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings,
-        GetSaveStateSlots, GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode,
-        Logout, LogoutAllBrowsers, PowerOffReplayosDevice, RegenerateTlsCertificateInfo,
+        GetGameResourceLinks, GetLibraryPlaytime, GetLinkPlayConfig, GetLiveStats, GetPlaylist,
+        GetPlaylistName, GetPlaylistShortcuts, GetPlaylists, GetRcInsiders, GetReplayApiStatus,
+        GetReplayCapabilities, GetReplayInsiderConfig, GetReplayosSettings, GetSaveStateSlots,
+        GetTlsCertificateInfo, GetUserCaptures, LoginAdmin, LoginWithReplayCode, Logout,
+        LogoutAllBrowsers, PowerOffReplayosDevice, RandomSearchMatch, RegenerateTlsCertificateInfo,
         RemoveActiveOverrideSettings, RemoveGameResourceLink, ReprobeReplayApi,
         RestartReplayosGame, ResumeGame, SaveActiveOverrideConfig, SaveLinkPlayConfig,
         SaveReplayInsiderTokenAndRestart, SaveReplayosKioskMode, SaveReplayosMessageDuration,
@@ -984,6 +985,12 @@ mod ssr {
         server_fn::axum::register_explicit::<replay_control_app::server_fns::RemoveGameVideo>();
         server_fn::axum::register_explicit::<replay_control_app::server_fns::SearchGameVideos>();
         server_fn::axum::register_explicit::<GetCollection>();
+        server_fn::axum::register_explicit::<GetPlaylists>();
+        server_fn::axum::register_explicit::<GetPlaylist>();
+        server_fn::axum::register_explicit::<GetPlaylistName>();
+        server_fn::axum::register_explicit::<GetPlaylistShortcuts>();
+        server_fn::axum::register_explicit::<RandomSearchMatch>();
+        server_fn::axum::register_explicit::<ChangePlaylist>();
         server_fn::axum::register_explicit::<GetGameResourceLinks>();
         server_fn::axum::register_explicit::<AddGameResourceLink>();
         server_fn::axum::register_explicit::<RemoveGameResourceLink>();

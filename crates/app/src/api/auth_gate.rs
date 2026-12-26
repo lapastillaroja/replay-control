@@ -355,7 +355,9 @@ fn is_user_route(method: &axum::http::Method, path: &str) -> bool {
             | (&Method::DELETE, "/api/favorites")
             | (&Method::PUT, "/api/favorites/group")
             | (&Method::PUT, "/api/favorites/flatten")
-    ) || (method == Method::POST && path.starts_with("/api/manuals/upload/"))
+    ) || (method == Method::POST
+        && (path.starts_with("/api/manuals/upload/")
+            || (path.starts_with("/api/playlists/") && path.ends_with("/art"))))
 }
 
 fn is_user_read_server_function(function: &str) -> bool {
@@ -367,6 +369,10 @@ fn is_user_read_server_function(function: &str) -> bool {
             | "get_rom_detail"
             | "get_rom_file_group"
             | "get_collection"
+            | "get_playlists"
+            | "get_playlist"
+            | "get_playlist_name"
+            | "get_playlist_shortcuts"
             | "global_search"
             | "get_all_genres"
             | "get_system_genres"
@@ -374,6 +380,7 @@ fn is_user_read_server_function(function: &str) -> bool {
             | "search_by_board"
             | "random_game"
             | "random_game_for_system"
+            | "random_search_match"
             | "get_related_games"
             | "get_recommendations"
             | "get_game_documents"
@@ -498,6 +505,7 @@ fn is_user_server_function(function: &str) -> bool {
                 | "get_favorites"
                 | "get_system_favorites"
                 | "add_favorite"
+                | "change_playlist"
                 | "remove_favorite"
                 | "organize_favorites"
                 | "group_favorites"
@@ -986,6 +994,7 @@ mod tests {
         ("insiders.rs", include_str!("../server_fns/insiders.rs")),
         ("manuals.rs", include_str!("../server_fns/manuals.rs")),
         ("metadata.rs", include_str!("../server_fns/metadata.rs")),
+        ("playlists.rs", include_str!("../server_fns/playlists.rs")),
         (
             "recommendations.rs",
             include_str!("../server_fns/recommendations.rs"),

@@ -1113,3 +1113,151 @@ async fn resume_launches_then_waits_for_the_right_game_before_loading() {
         ]
     );
 }
+
+async fn playlist_call<F: ServerFn>(
+    app: &axum::Router,
+    body: serde_json::Value,
+) -> serde_json::Value {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(F::PATH)
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}: {}",
+        F::PATH,
+        String::from_utf8_lossy(&bytes)
+    );
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn playlist_quotas_and_rebuild_preserve_manual_entries() {
+    use serde_json::json;
+    use server_fns::{ChangePlaylist, GetPlaylist, GetPlaylists};
+    setup();
+    let env = TestEnv::new().await;
+    let app = test_router(env.state.clone());
+    let game = json!({"system":"nintendo_nes","filename":"TestGame.nes"});
+    let create = |name: &str, search: Option<&str>| {
+        let request = json!({"library_key":env.state.library_key(),"id":"","edit":{"Create":{
+            "name":name,"game":if search.is_some(){serde_json::Value::Null}else{game.clone()},"search":search
+        }}});
+        playlist_call::<ChangePlaylist>(&app, request)
+    };
+    let first = create("Trip", None).await;
+    let (b, c, d) = tokio::join!(
+        create("Two", None),
+        create("Three", None),
+        create("Four", None)
+    );
+    assert_eq!([b, c, d].iter().filter(|id| id.is_string()).count(), 2);
+    let smart = create("NES", Some(r#"{"scope":{"systems":["nintendo_nes"]}}"#)).await;
+    let detail = |id: &serde_json::Value| {
+        playlist_call::<GetPlaylist>(
+            &app,
+            json!({"id":id,"filter":{"search":{},"sort":"","offset":0}}),
+        )
+    };
+    assert_eq!(detail(&smart).await["total"], 2);
+    for id in [&smart, &first] {
+        let empty = playlist_call::<GetPlaylist>(
+            &app,
+            json!({"id":id,"filter":{"search":{"scope":{"systems":["sega_smd"]}}}}),
+        )
+        .await;
+        assert_eq!(empty["total"], 0);
+        assert!(empty["random"].is_null());
+        assert_eq!(empty["systems"][0][0], "nintendo_nes");
+        let matching = playlist_call::<GetPlaylist>(
+            &app, json!({"id":id,"filter":{"search":{"query":"TestGame","scope":{"systems":["nintendo_nes"]}}}}),
+        ).await;
+        assert_eq!(matching["total"], 1);
+        assert_eq!(matching["random"], game);
+    }
+    let memberships = playlist_call::<GetPlaylists>(&app, json!({"game":game,"home":false})).await;
+    assert_eq!(memberships.as_array().unwrap().len(), 3);
+    assert!(
+        memberships
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["member"] == true)
+    );
+    let href = format!("/playlists/{}", first.as_str().unwrap());
+    let editor = format!("{href}?edit=true");
+    for (url, marker) in [
+        (editor.as_str(), "pl-edit"),
+        ("/", "pl-card"),
+        ("/search", "pl-links"),
+        ("/playlists", "pl-manager"),
+        (href.as_str(), "pl-row"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::get(url).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let html = std::str::from_utf8(&bytes).unwrap();
+        assert!(
+            html.contains(marker) && html.contains("Trip"),
+            "Missing SSR playlist on {url}"
+        );
+    }
+    let before = detail(&first).await;
+    assert!(before["rows"][0]["game"].is_object());
+    common::seed_system(&env.state, "nintendo_nes", vec![]).await;
+    let after = detail(&first).await;
+    assert_eq!(before["rows"][0]["name"], after["rows"][0]["name"]);
+    assert!(after["rows"][0]["game"].is_null());
+    assert!(after["random"].is_null());
+    assert_eq!(detail(&smart).await["total"], 0);
+}
+
+#[test]
+fn playlist_artwork_follows_membership_and_restores_pins() {
+    use replay_control_core::playlist::{Artwork, GameKey};
+    use server_fns::artwork_urls;
+    let games: Vec<_> = ["Red", "Blue", "Green", "Gold"]
+        .map(|name| GameKey {
+            system: "nintendo_nes".into(),
+            filename: name.into(),
+        })
+        .into();
+    let pinned = Artwork::Panorama(Some(games[3].clone()));
+    let preview = |art: &Artwork, len| {
+        artwork_urls(
+            art,
+            "id",
+            &[],
+            games[..len].iter().map(|key| (key, key.filename.as_str())),
+        )
+    };
+    assert_eq!(preview(&pinned, 4), ["Gold", "Red", "Blue"]);
+    assert_eq!(preview(&pinned, 3), ["Red", "Blue", "Green"]);
+    assert_eq!(preview(&pinned, 4), ["Gold", "Red", "Blue"]);
+    assert_eq!(preview(&pinned.with_pin(None), 2), ["Red", "Blue"]);
+    let systems = [("nintendo_nes".into(), 4), ("sega_smd".into(), 2)];
+    let icons = |art: &Artwork| artwork_urls(art, "id", &systems, std::iter::empty());
+    assert_eq!(icons(&Artwork::Systems).len(), 2);
+    assert_eq!(
+        icons(&Artwork::Icon("sega_smd".into())),
+        ["/static/icons/systems/sega_smd.png"]
+    );
+    assert_eq!(
+        icons(&Artwork::Icon("not_in_list".into())),
+        icons(&Artwork::Systems)
+    );
+}

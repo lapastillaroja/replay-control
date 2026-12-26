@@ -11,6 +11,8 @@ use replay_control_core_server::user_data_db::UserDataDb;
 mod auth;
 mod boxart;
 mod collection;
+mod playlists;
+pub use playlists::*;
 mod favorites;
 mod images;
 mod insiders;
