@@ -361,3 +361,41 @@ async fn external_marker_edits_refresh_both_layouts() {
         .expect("external changes must invalidate cached lists");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rename_preserves_nested_rom_paths_and_unrelated_favourites() {
+    use std::fs;
+    let env = TestEnv::new().await;
+    let storage = env.state.storage();
+    let parent = storage.roms_dir().join("nintendo_nes/USA");
+    let root = storage.favorites_dir();
+    fs::create_dir_all(&parent).unwrap();
+    fs::create_dir_all(root.join("Family/Top")).unwrap();
+    fs::write(parent.join("Game.nes"), b"rom").unwrap();
+    let marker = "nintendo_nes@Game.nes.fav";
+    let original = "/roms/nintendo_nes/USA/Game.nes";
+    let unrelated = "/roms/nintendo_nes/Japan/Game.nes";
+    fs::write(root.join(marker), unrelated).unwrap();
+    fs::write(root.join("Family/Top").join(marker), original).unwrap();
+
+    let app = test_api_router(env.state.clone());
+    let request = Request::put("/api/roms/rename")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "relative_path": original,
+                "new_filename": "New.nes"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    assert_json_ok(app.oneshot(request).await.unwrap()).await;
+
+    assert!(parent.join("New.nes").is_file());
+    assert_eq!(fs::read_to_string(root.join(marker)).unwrap(), unrelated);
+    assert!(!root.join("Family/Top").join(marker).exists());
+    assert_eq!(
+        fs::read_to_string(root.join("Family/Top/nintendo_nes@New.nes.fav")).unwrap(),
+        "/roms/nintendo_nes/USA/New.nes"
+    );
+}

@@ -1,5 +1,8 @@
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
+use tempfile::Builder;
 
 pub use replay_control_core::favorites::{Favorite, OrganizeCriteria, OrganizeResult};
 
@@ -108,6 +111,49 @@ pub async fn add_favorite(
         subfolder,
         date_added,
     })
+}
+
+pub fn rename_rom_markers(
+    storage: &StorageLocation,
+    system: &str,
+    old_path: &str,
+    new_filename: &str,
+) -> io::Result<()> {
+    let root = storage.favorites_dir();
+    if !root.try_exists()? || root.is_symlink() {
+        return Ok(());
+    }
+    let old_path = old_path.trim_start_matches('/');
+    let Some((parent, old_filename)) = old_path.rsplit_once('/') else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let old_marker = format!("{system}@{old_filename}.fav");
+    let new_marker = format!("{system}@{new_filename}.fav");
+    let mut dirs = vec![root];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            let name = entry.file_name();
+            if kind.is_dir() && !name.to_string_lossy().starts_with(['.', '_']) {
+                dirs.push(entry.path());
+            } else if kind.is_file() && name == old_marker.as_str() {
+                let contents = fs::read_to_string(entry.path())?;
+                let path = contents.trim_end_matches(['\r', '\n']);
+                if path.trim_start_matches('/') != old_path {
+                    continue;
+                }
+                let prefix = if path.starts_with('/') { "/" } else { "" };
+                let mut tmp = Builder::new()
+                    .permissions(entry.metadata()?.permissions())
+                    .tempfile_in(&dir)?;
+                write!(tmp, "{prefix}{parent}/{new_filename}")?;
+                tmp.persist_noclobber(dir.join(&new_marker))?;
+                fs::remove_file(entry.path())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Remove a favorite by its .fav filename and optional subfolder.

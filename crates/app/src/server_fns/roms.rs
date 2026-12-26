@@ -960,12 +960,6 @@ pub async fn rename_rom(
     super::require_storage_mutation_allowed(&state, "rename ROMs").await?;
     let storage = state.storage();
 
-    // Extract old filename for cascade.
-    let old_filename = std::path::Path::new(&relative_path)
-        .file_name()
-        .map(|f| f.to_string_lossy().to_string())
-        .unwrap_or_default();
-
     let new_path =
         rename_rom_file(&storage, &system, &relative_path, &new_filename).map_err(|e| {
             // A name collision is actionable — the user can pick a different name —
@@ -979,7 +973,7 @@ pub async fn rename_rom(
         })?;
 
     // Phase 3: Rename cascade — update all associated data.
-    rename_rom_cascade(&state, &storage, &system, &old_filename, &new_filename).await;
+    rename_rom_cascade(&state, &storage, &system, &relative_path, &new_filename).await;
 
     if let Err(e) = state
         .library
@@ -999,13 +993,14 @@ pub async fn rename_rom(
 /// Errors are logged but do not block the rename — the file rename
 /// has already succeeded by the time this is called.
 #[cfg(feature = "ssr")]
-async fn rename_rom_cascade(
+pub(crate) async fn rename_rom_cascade(
     state: &crate::api::AppState,
     storage: &StorageLocation,
     system: &str,
-    old_filename: &str,
+    relative_path: &str,
     new_filename: &str,
 ) {
+    let old_filename = relative_path.rsplit('/').next().unwrap_or(relative_path);
     // 1 & 2. Rename favorites (.fav rename + content update) and screenshots.
     // Both walk storage directories, so run them off the async runtime to
     // avoid stalling a tokio worker on slow USB/NFS.
@@ -1013,18 +1008,15 @@ async fn rename_rom_cascade(
         let storage = storage.clone();
         let data_storage = state.replay_data_storage();
         let system = system.to_string();
+        let relative_path = relative_path.to_owned();
         let old_filename = old_filename.to_string();
         let new_filename = new_filename.to_string();
         move || {
-            let old_fav = format!("{system}@{old_filename}.fav");
-            let new_fav = format!("{system}@{new_filename}.fav");
-            rename_fav_recursive(
-                &storage.favorites_dir(),
-                &old_fav,
-                &new_fav,
-                &system,
-                &new_filename,
-            );
+            if let Err(error) =
+                favorites::rename_rom_markers(&storage, &system, &relative_path, &new_filename)
+            {
+                tracing::warn!("Cannot update favourite markers: {error}");
+            }
 
             let captures_dir = data_storage.captures_dir().join(&system);
             for (path, rest) in find_matching_screenshots(&captures_dir, &old_filename) {
@@ -1069,39 +1061,6 @@ async fn rename_rom_cascade(
         .await
     {
         tracing::warn!("ROM rename library cascade failed: {e}");
-    }
-}
-
-/// Recursively find and rename a .fav file, updating its content too.
-#[cfg(feature = "ssr")]
-fn rename_fav_recursive(
-    dir: &std::path::Path,
-    old_fav: &str,
-    new_fav: &str,
-    system: &str,
-    new_filename: &str,
-) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !name.starts_with('_') && !name.starts_with('.') {
-                rename_fav_recursive(&path, old_fav, new_fav, system, new_filename);
-            }
-        } else if entry.file_name().to_string_lossy() == old_fav {
-            let new_path = path.parent().unwrap_or(dir).join(new_fav);
-            // Update the content (rom_path inside the .fav file).
-            let new_content = format!("/roms/{system}/{new_filename}");
-            if let Err(e) = std::fs::write(&path, &new_content) {
-                tracing::warn!("Failed to update .fav content: {e}");
-            }
-            if let Err(e) = std::fs::rename(&path, &new_path) {
-                tracing::warn!("Failed to rename .fav file: {e}");
-            }
-        }
     }
 }
 

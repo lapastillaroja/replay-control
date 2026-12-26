@@ -6,17 +6,17 @@ use replay_control_core_server::launch::launch_parts;
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use crate::server_fns::rename_rom_cascade;
+use replay_control_core_server::roms;
 
-async fn list_systems(
-    State(state): State<AppState>,
-) -> Json<Vec<replay_control_core_server::roms::SystemSummary>> {
+async fn list_systems(State(state): State<AppState>) -> Json<Vec<roms::SystemSummary>> {
     Json(super::library_systems::system_summaries(&state.library_reader).await)
 }
 
 async fn list_system_roms(
     State(state): State<AppState>,
     Path(system): Path<String>,
-) -> Json<Vec<replay_control_core_server::roms::RomEntry>> {
+) -> Json<Vec<roms::RomEntry>> {
     let storage = state.storage();
 
     // Stored library only: this is a GET handler, so it stays read-only. A miss
@@ -51,13 +51,23 @@ async fn rename_rom(
     // The request carries only the path; the system folder is its first
     // component (`roms/<system>/...`).
     let (system, _) = launch_parts(&payload.relative_path).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let new_path = replay_control_core_server::roms::rename_rom(
-        &state.storage(),
+    let storage = state.storage();
+    let new_path = roms::rename_rom(
+        &storage,
         system,
         &payload.relative_path,
         &payload.new_filename,
     )
     .map_err(|_| StatusCode::NOT_FOUND)?;
+    rename_rom_cascade(
+        &state,
+        &storage,
+        system,
+        &payload.relative_path,
+        &payload.new_filename,
+    )
+    .await;
+    state.library.invalidate_favorites().await;
     if let Err(e) = state
         .library
         .clear_library_and_invalidate_caches(&state.library_writer)
@@ -72,7 +82,7 @@ async fn rename_rom(
 }
 
 async fn find_duplicates(State(state): State<AppState>) -> Json<Vec<DuplicateResponse>> {
-    let dupes = replay_control_core_server::roms::find_duplicates(&state.storage()).await;
+    let dupes = roms::find_duplicates(&state.storage()).await;
     Json(
         dupes
             .into_iter()
