@@ -399,7 +399,7 @@ impl ArcadeBoard {
     pub const fn sourcefiles(self) -> &'static [&'static str] {
         match self {
             ArcadeBoard::Cps1 => &["capcom/cps1.cpp", "cps1.c"],
-            ArcadeBoard::Cps2 => &["capcom/cps2.cpp", "cps2.c"],
+            ArcadeBoard::Cps2 => &["capcom/cps2.cpp", "capcom/cps2_custom.cpp", "cps2.c"],
             ArcadeBoard::Cps3 => &["capcom/cps3.cpp", "cps3/cps3.cpp", "cps3.c"],
             ArcadeBoard::NeoGeoMvs => &["neogeo/neogeo.cpp", "snk/neogeo.cpp", "neogeo.c"],
             ArcadeBoard::SegaSystemC2 => &["sega/segac2.cpp", "segac2.c"],
@@ -480,10 +480,18 @@ impl ArcadeBoard {
             ArcadeBoard::MidwayVegas => &["midway/vegas.cpp", "williams/vegas.cpp"],
             ArcadeBoard::NamcoSystem1 => &["namco/namcos1.cpp", "pre90s/namcos1.cpp", "namcos1.c"],
             ArcadeBoard::NamcoSystem2 => &["namco/namcos2.cpp", "pst90s/namcos2.cpp", "namcos2.c"],
-            ArcadeBoard::NamcoSystem10 => &["namco/namcos10.cpp", "namcos10.c"],
-            ArcadeBoard::NamcoSystem11 => &["namco/namcos11.cpp", "namcos11.c"],
-            ArcadeBoard::NamcoSystem12 => &["namco/namcos12.cpp", "namcos12.c"],
-            ArcadeBoard::NamcoSystem22 => &["namco/namcos22.cpp", "namcos22.c"],
+            ArcadeBoard::NamcoSystem10 => {
+                &["namco/namcos10.cpp", "pst90s/namcos10.cpp", "namcos10.c"]
+            }
+            ArcadeBoard::NamcoSystem11 => {
+                &["namco/namcos11.cpp", "pst90s/namcos11.cpp", "namcos11.c"]
+            }
+            ArcadeBoard::NamcoSystem12 => {
+                &["namco/namcos12.cpp", "pst90s/namcos12.cpp", "namcos12.c"]
+            }
+            ArcadeBoard::NamcoSystem22 => {
+                &["namco/namcos22.cpp", "pst90s/namcos22.cpp", "namcos22.c"]
+            }
             ArcadeBoard::NamcoSystem23 => &["namco/namcos23.cpp"],
             ArcadeBoard::KonamiGx => &["konami/konamigx.cpp", "konamigx.c"],
             ArcadeBoard::KonamiMysticWarriors => &["konami/mystwarr.cpp", "mystwarr.c"],
@@ -572,6 +580,7 @@ mod tests {
         // Otherwise build-catalog can never set this variant on an arcade_game row.
         let curated_paths: &[(&str, ArcadeBoard)] = &[
             ("capcom/cps2.cpp", ArcadeBoard::Cps2),
+            ("capcom/cps2_custom.cpp", ArcadeBoard::Cps2),
             ("neogeo/neogeo.cpp", ArcadeBoard::NeoGeoMvs),
             ("snk/neogeo.cpp", ArcadeBoard::NeoGeoMvs),
             ("taito/taitof3.cpp", ArcadeBoard::TaitoF3),
@@ -589,6 +598,10 @@ mod tests {
             ("midway/vegas.cpp", ArcadeBoard::MidwayVegas),
             ("williams/vegas.cpp", ArcadeBoard::MidwayVegas),
             ("namco/namcos10.cpp", ArcadeBoard::NamcoSystem10),
+            ("pst90s/namcos10.cpp", ArcadeBoard::NamcoSystem10),
+            ("pst90s/namcos11.cpp", ArcadeBoard::NamcoSystem11),
+            ("pst90s/namcos12.cpp", ArcadeBoard::NamcoSystem12),
+            ("pst90s/namcos22.cpp", ArcadeBoard::NamcoSystem22),
             ("gaelco/gaelco3d.cpp", ArcadeBoard::Gaelco3d),
             ("dataeast/decocass.cpp", ArcadeBoard::DataEastDecoCassette),
             ("dataeast/captaven.cpp", ArcadeBoard::DataEastDeco32),

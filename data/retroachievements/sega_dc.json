@@ -574,6 +574,7 @@
  },
  {
   "hashes": [
+   "3879cb0b30e12ea53c9660f878904954",
    "ccc1fbf342cd154dfb1b988f022a6620",
    "d898bb2973932d35a7f8636dc40452c3"
   ],
@@ -588,6 +589,14 @@
   "num_achievements": 30,
   "ra_id": "32005",
   "title": "NFL 2K"
+ },
+ {
+  "hashes": [
+   "593b31c72f0288ff3c248e70346a8361"
+  ],
+  "num_achievements": 42,
+  "ra_id": "285",
+  "title": "Outtrigger"
  },
  {
   "hashes": [
@@ -914,7 +923,6 @@
  },
  {
   "hashes": [
-   "c09140970e7b797dcac7e8a79319eb54",
    "cb73faf2595353269a7846a034517420"
   ],
   "num_achievements": 100,
@@ -1188,6 +1196,14 @@
  },
  {
   "hashes": [
+   "efc1e1340d4b1baf4699af5bbf29e940"
+  ],
+  "num_achievements": 97,
+  "ra_id": "18590",
+  "title": "Toy Story 2: Buzz Lightyear to the Rescue!"
+ },
+ {
+  "hashes": [
    "4ea57bba35dc41c226d0aeaa7458cee4"
   ],
   "num_achievements": 35,
@@ -1225,6 +1241,14 @@
   "num_achievements": 45,
   "ra_id": "19155",
   "title": "V-Rally 2: Expert Edition"
+ },
+ {
+  "hashes": [
+   "4549d45fcc1ff22af783b46086cc8ad4"
+  ],
+  "num_achievements": 22,
+  "ra_id": "42870",
+  "title": "V-Rally 2: Expert Edition [Subset - Custom Tracks]"
  },
  {
   "hashes": [

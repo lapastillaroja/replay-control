@@ -542,6 +542,7 @@
  },
  {
   "hashes": [
+   "3cb982975554151bf0f760fdfbd912c5",
    "55260663f8326f0188ee891e831b6784",
    "ca8b0bdfaae31b50c59fa4b51a1447e1",
    "de0ac9892cfde89c9cff96ed27eed808",
@@ -633,6 +634,20 @@
   "num_achievements": 40,
   "ra_id": "22598",
   "title": "Astérix at the Olympic Games"
+ },
+ {
+  "hashes": [
+   "5e53ff21f390693b02b85f6248bfaa78"
+  ],
+  "num_achievements": 109,
+  "ra_id": "19228",
+  "title": "Atelier Iris 2: The Azoth of Destiny"
+ },
+ {
+  "hashes": [],
+  "num_achievements": 147,
+  "ra_id": "40158",
+  "title": "Atelier Iris 2: The Azoth of Destiny [Subset - Monster Loot Collection]"
  },
  {
   "hashes": [
@@ -874,11 +889,11 @@
  {
   "hashes": [
    "165fcc31cea1856a6d58146103b4a144",
-   "218d88ee6aec322eb5a9c8957a66f817",
    "31463563074dc4e8bb9368b41fdd5e67",
-   "8fcf82e594833f62cefc7d2d095e284b"
+   "8fcf82e594833f62cefc7d2d095e284b",
+   "c04f94c273c2f608bcb259b44175edaa"
   ],
-  "num_achievements": 202,
+  "num_achievements": 203,
   "ra_id": "25247",
   "title": "Bomberman Land 3"
  },
@@ -1110,6 +1125,24 @@
   "num_achievements": 56,
   "ra_id": "21672",
   "title": "Cel Damage Overdrive"
+ },
+ {
+  "hashes": [
+   "39860df0cf02eb415aa444c7a664c725",
+   "ecbc065fb19a2672d1aed0be9effff75"
+  ],
+  "num_achievements": 61,
+  "ra_id": "27503",
+  "title": "ChainDive"
+ },
+ {
+  "hashes": [
+   "5ad57347bd2177496ead1a20284540e7",
+   "e0c550baa6ca9fc43671851aa4517840"
+  ],
+  "num_achievements": 19,
+  "ra_id": "50046",
+  "title": "ChainDive [Subset - S Ranks]"
  },
  {
   "hashes": [
@@ -2316,6 +2349,19 @@
  },
  {
   "hashes": [
+   "01f91048a4809d798059180dab1006f3",
+   "0e705ebe4b1ee27f6e0fdb36043c3d73",
+   "0e7398063508c5b7b975bcc702414965",
+   "119444fb991e688ee5c4c43a9a3651e1",
+   "4017462081779deb95eeb49aa41a3ce5",
+   "59a1b7ef5f9faa79f1bfb9f7c067a4d1"
+  ],
+  "num_achievements": 140,
+  "ra_id": "26290",
+  "title": "FIFA 07"
+ },
+ {
+  "hashes": [
    "0b73d75eceb9638c9c16c3b1583a2e3b",
    "698d3db226dc898f4e20cb4631bd0071",
    "ab80a11b4413f33a57c0df8eece4a67b"
@@ -3260,6 +3306,14 @@
  },
  {
   "hashes": [
+   "7892dd2e17d4a0f538d0425eac558e25"
+  ],
+  "num_achievements": 59,
+  "ra_id": "21001",
+  "title": "Hulk"
+ },
+ {
+  "hashes": [
    "483027f51667988a8ce553a124eca27e"
   ],
   "num_achievements": 45,
@@ -3632,7 +3686,7 @@
    "8daf4c6857c7078f54a7908fa5e6f91d",
    "b7491a8f23023ac780bcf4d7616b9b99"
   ],
-  "num_achievements": 110,
+  "num_achievements": 122,
   "ra_id": "2780",
   "title": "Kingdom Hearts: Final Mix"
  },
@@ -3646,7 +3700,9 @@
  },
  {
   "hashes": [
-   "7c1cc2b248d9f7d809bb6d0759b22379"
+   "70eba461002549ae5285e5e95b88ebb0",
+   "7c1cc2b248d9f7d809bb6d0759b22379",
+   "e7cbce15727a1c7385929f4e7e8cbaf7"
   ],
   "num_achievements": 70,
   "ra_id": "20736",
@@ -4825,6 +4881,17 @@
   "num_achievements": 34,
   "ra_id": "28919",
   "title": "Party Girls"
+ },
+ {
+  "hashes": [
+   "516cc0957f43c4a8f22973acfaae707e",
+   "8f50d85eb0ecb8b7086e1107b9047fe0",
+   "9b8eec0f5ed737dc9771873f8817e741",
+   "cf7608efa497e29112f7d6412bd653f2"
+  ],
+  "num_achievements": 107,
+  "ra_id": "24986",
+  "title": "PES 2014: Pro Evolution Soccer"
  },
  {
   "hashes": [
@@ -6062,6 +6129,14 @@
  },
  {
   "hashes": [
+   "b0703f0436f3de8515a2aee2f7b55426"
+  ],
+  "num_achievements": 99,
+  "ra_id": "21114",
+  "title": "Smuggler's Run 2: Hostile Territory"
+ },
+ {
+  "hashes": [
    "a5a7cb107f2019b09173294fc605ae52"
   ],
   "num_achievements": 90,
@@ -6523,6 +6598,15 @@
  },
  {
   "hashes": [
+   "39f026768d619f2e1af084130fc40204",
+   "9ba37b39940f2c1e8503be0d7746f185"
+  ],
+  "num_achievements": 114,
+  "ra_id": "21141",
+  "title": "Super Monkey Ball Adventure"
+ },
+ {
+  "hashes": [
    "1597fba2e86a17ce9460a7d31bf08cc8",
    "ed55fcd1354f728a0393a0c2043c806a"
   ],
@@ -6575,6 +6659,15 @@
  },
  {
   "hashes": [
+   "d5276422c058860161b946e4c89b8caa",
+   "d65f67b3d87d0b1d24bf5917c4e36c89"
+  ],
+  "num_achievements": 163,
+  "ra_id": "19387",
+  "title": "Taiko no Tatsujin: Appare Sandaime"
+ },
+ {
+  "hashes": [
    "a32e3c16a52841fe505f7ce1f63d2832",
    "d95badfd28afd9db4e517701d63f900f"
   ],
@@ -6613,6 +6706,15 @@
   "num_achievements": 43,
   "ra_id": "20710",
   "title": "Tak and the Guardians of Gross"
+ },
+ {
+  "hashes": [
+   "d04236f229b3db1302301448510d9663",
+   "d0a9dc7e127f3de54faeadafbf119658"
+  ],
+  "num_achievements": 65,
+  "ra_id": "19205",
+  "title": "Tak and the Power of Juju"
  },
  {
   "hashes": [
@@ -6796,6 +6898,14 @@
   "num_achievements": 69,
   "ra_id": "20667",
   "title": "The Adventures of Cookie & Cream"
+ },
+ {
+  "hashes": [
+   "5f3bd8b84409960c32e79a82f883422e"
+  ],
+  "num_achievements": 64,
+  "ra_id": "20709",
+  "title": "The Adventures of Jimmy Neutron: Boy Genius - Jet Fusion"
  },
  {
   "hashes": [
@@ -7055,6 +7165,14 @@
  },
  {
   "hashes": [
+   "b5a1b32cbc7da81521741bbfed0d817f"
+  ],
+  "num_achievements": 50,
+  "ra_id": "20823",
+  "title": "The Matrix: Path of Neo"
+ },
+ {
+  "hashes": [
    "60a29232ebdb73e43cce05ad370d5b74"
   ],
   "num_achievements": 33,
@@ -7094,6 +7212,16 @@
   "num_achievements": 133,
   "ra_id": "28925",
   "title": "The OneeChanpon"
+ },
+ {
+  "hashes": [
+   "580ca17896813f2a8ff1fa777f5d885c",
+   "c473a63d8c94423b4b998acb9e5fb44d",
+   "dd9113553c358eba1b7c321e79743c2e"
+  ],
+  "num_achievements": 94,
+  "ra_id": "19132",
+  "title": "The Operative: No One Lives Forever"
  },
  {
   "hashes": [
@@ -7205,6 +7333,7 @@
   "hashes": [
    "15ec84744ea1bb9bf2c6e88a421383f6",
    "24d6404b8f44ce5df68ea93ae0fb5901",
+   "2c5072382d3c3c71f1343882ab69f306",
    "9d29f34a46e52ec1ff397eae4463cd3f"
   ],
   "num_achievements": 21,
@@ -7535,6 +7664,15 @@
  },
  {
   "hashes": [
+   "d9ff83688aa82e28d318f8ef01c7f7b8",
+   "edd572b763ec46cfbe0f3322ba277c7b"
+  ],
+  "num_achievements": 230,
+  "ra_id": "24612",
+  "title": "Tourist Trophy"
+ },
+ {
+  "hashes": [
    "79ab10baa5cdd617b1d842bb46ced51f",
    "7de39db7e7e498b7361ca7926fa2b37a"
   ],
@@ -7693,6 +7831,7 @@
  },
  {
   "hashes": [
+   "883fffb88048cc94cedd6a24f1cfcefd",
    "d2d5be92e9009530db18ed11fadbaa11"
   ],
   "num_achievements": 159,
@@ -7947,6 +8086,14 @@
   "num_achievements": 76,
   "ra_id": "21184",
   "title": "Worms 3D"
+ },
+ {
+  "hashes": [
+   "d476cb861d1d4127b3940695061dc1b8"
+  ],
+  "num_achievements": 80,
+  "ra_id": "20526",
+  "title": "Worms 4: Mayhem"
  },
  {
   "hashes": [

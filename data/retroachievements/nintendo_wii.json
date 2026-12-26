@@ -858,6 +858,12 @@
   "title": "Guilty Gear XX Accent Core Plus"
  },
  {
+  "hashes": [],
+  "num_achievements": 26,
+  "ra_id": "42864",
+  "title": "Guilty Gear XX Accent Core Plus [Subset - Guilty Survivalist]"
+ },
+ {
   "hashes": [
    "312810f2b249957787abedf27f3d4af6"
   ],
@@ -1221,6 +1227,14 @@
  },
  {
   "hashes": [
+   "4a083541e3afb886567e06ca8d1b3271"
+  ],
+  "num_achievements": 160,
+  "ra_id": "37",
+  "title": "Little King's Story"
+ },
+ {
+  "hashes": [
    "83afb3f324a5960dff775ea3671c6734",
    "99c2579a1db6e97cdf7016545723e1d3",
    "a3400153acf3386b4cc906b7cd11f940"
@@ -1276,6 +1290,15 @@
   "num_achievements": 89,
   "ra_id": "35126",
   "title": "Mario & Sonic at the Olympic Games"
+ },
+ {
+  "hashes": [
+   "67e58aa36abe18acaf00cafa171da4f6",
+   "717e552d333e86e0495c2a1f10d9cb7f"
+  ],
+  "num_achievements": 167,
+  "ra_id": "35127",
+  "title": "Mario & Sonic at the Olympic Winter Games"
  },
  {
   "hashes": [
@@ -1714,6 +1737,22 @@
   "num_achievements": 14,
   "ra_id": "38162",
   "title": "Pinocchio's Puzzle"
+ },
+ {
+  "hashes": [
+   "92f97169c34f79d1923463fb2a4f02a2"
+  ],
+  "num_achievements": 67,
+  "ra_id": "34641",
+  "title": "Pokémon Battle Revolution"
+ },
+ {
+  "hashes": [
+   "2f458106986c407326d6f987b4f6509c"
+  ],
+  "num_achievements": 42,
+  "ra_id": "50049",
+  "title": "Pokémon Battle Revolution [Subset - Shiny Pokémon and Outfits]"
  },
  {
   "hashes": [
@@ -2511,6 +2550,15 @@
   "num_achievements": 41,
   "ra_id": "34879",
   "title": "Wii Play"
+ },
+ {
+  "hashes": [
+   "107f9bc96a9d84fab7e5111ab9b4129d",
+   "d51d306a65da0a7b2529bcf494440374"
+  ],
+  "num_achievements": 45,
+  "ra_id": "35965",
+  "title": "Wii Play: Motion"
  },
  {
   "hashes": [
