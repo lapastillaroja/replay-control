@@ -51,6 +51,15 @@ On Windows, use the SSH steps above from PowerShell or Windows Terminal.
 
 Use **Settings > Updates > Update Now** in Replay Control, or run the installation command again. Replay Control updates independently of RePlayOS. Your settings and game library are preserved.
 
+On Debian and RePlayOS, the online installer also sets up signed APT updates. To update just Replay Control as root, run:
+
+```sh
+apt update
+apt install --only-upgrade replay-control
+```
+
+APT follows the channel you installed. Changing the channel in Settings only affects **Update Now**. Run the installer again with `--version latest` or `--version beta` to change the APT channel.
+
 ## Remove
 
 To remove Replay Control while keeping its settings and library data, connect to the Pi:
@@ -109,3 +118,50 @@ flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 Launch **Replay Control** from your application menu. It opens **https://localhost:18443** and asks you to choose a folder containing `roms/` with your desktop's folder picker. Approve the local certificate warning on first use. You can choose a different folder later in Settings. To update, choose **Download Flatpak** in Settings → Updates, close Replay Control and install the downloaded bundle. Standalone Flatpak use is work in progress and unsupported.
 
 To remove the Flatpak, run `flatpak uninstall --user io.github.lapastillaroja.ReplayControl`.
+
+### Docker Compose
+
+The experimental standalone image runs on **AMD64 and ARM64**. It browses your games without installing RePlayOS. It cannot launch games on a TV or change Pi settings.
+
+**Standalone mode has no sign-in.** The example only accepts connections from the Docker host. On a remote server, use an SSH tunnel such as `ssh -N -L 8443:127.0.0.1:8443 user@server`. Keep the port off the public internet.
+
+Once the beta image is published, save the [Compose example](https://github.com/lapastillaroja/replay-control/blob/main/packaging/docker/compose.yaml) as `compose.yaml` in a new directory. In that directory, set the absolute path to your **roms folder itself**. Its immediate subfolders should be systems such as `sega_smd`. The container runs as user 1000 and needs read access to the games.
+
+```sh
+echo 'ROM_DIR=/mnt/retrogaming/roms' > .env
+docker compose up -d
+```
+
+Open **https://localhost:8443** and review the self-signed certificate warning. If port 8443 is busy, add `HTTPS_PORT=9443` to `.env`, run `docker compose up -d` again and open **https://localhost:9443**. Adjust both ports in the SSH tunnel if you use one. The optional legacy HTTP port is disabled in the example. Uncomment its mapping and set `HTTP_PORT` to customize it. Its guidance page always links to HTTPS on port 8443.
+
+The ROM folder is mounted read-only. Existing files there stay untouched. Replay Control keeps its own favourites, playlists, settings, metadata and library index in the `replay-data` volume. Use a separate Compose project and volume for each library. For network shares, rescan after changing games on another computer.
+
+To update, run these commands in the same directory:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The example tracks `beta`. Use a version tag such as `2.0.0-beta.1` to stay on one release. The `latest` tag will track stable releases. The channel in Settings only affects update notices.
+
+Run `docker compose down` to stop and remove the container while keeping your data. **Adding `-v` deletes the data volume**, including your favourites and playlists.
+
+### Rootless Podman
+
+Run this as your normal user. Replace the example path with your `roms` directory. The user mapping lets the container read games that only your account can access.
+
+```sh
+podman run -d --name replay-control \
+  --userns=keep-id:uid=1000,gid=1000 \
+  --read-only --cap-drop=all --security-opt=no-new-privileges \
+  --tmpfs /tmp --tmpfs /var/tmp \
+  -p 127.0.0.1:8443:8443 \
+  -v replay-data:/data \
+  -v /mnt/retrogaming/roms:/data/storage/roms:ro \
+  ghcr.io/lapastillaroja/replay-control:beta
+```
+
+To change the host port, replace the mapping with `-p 127.0.0.1:9443:8443`. On SELinux systems, make sure the directory permits container access. For a dedicated local ROM folder, `:ro,Z` gives the container a private label. This relabels the host files and can disrupt other applications that share the folder.
+
+To update, run `podman pull ghcr.io/lapastillaroja/replay-control:beta`, then `podman rm -f replay-control` and repeat the run command with the same data volume.

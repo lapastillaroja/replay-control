@@ -1,0 +1,25 @@
+services:
+  replay-control:
+    image: ghcr.io/lapastillaroja/replay-control:beta
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HTTPS_PORT:-8443}:8443"
+      # Optional legacy HTTP guidance page (links to port 8443):
+      # - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+    volumes:
+      - replay-data:/data
+      - type: bind
+        source: ${ROM_DIR:?Set ROM_DIR to the absolute path of your roms directory}
+        target: /data/storage/roms
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  replay-data:

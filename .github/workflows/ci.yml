@@ -240,6 +240,14 @@ jobs:
         if: matrix.format == 'deb'
         run: ./scripts/package-deb.sh "$PACKAGE_VERSION" amd64
 
+      - name: Test standalone Docker image
+        if: matrix.format == 'deb'
+        run: |
+          scripts/container-context.sh image "replay-control_${PACKAGE_VERSION}_amd64.deb"
+          docker build --build-arg TARGETARCH=amd64 -t replay-control:ci image
+          python3 tests/package/container_smoke.py replay-control:ci
+          python3 tests/package/compose_smoke.py replay-control:ci
+
       - name: Build Fedora package
         if: matrix.format == 'rpm'
         run: ./scripts/package-rpm.sh "$PACKAGE_VERSION"
@@ -257,6 +265,37 @@ jobs:
           CONTAINER_ENGINE: docker
           RUN_BROWSER_E2E: "1"
         run: tests/package/run-fedora.sh x86_64 "replay-control-${PACKAGE_VERSION}-1.x86_64.rpm"
+
+  container-arm64:
+    name: Standalone container (ARM64)
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: container-arm64
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - name: Cross-compile release server and test ARM64 image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mold gcc-aarch64-linux-gnu libc6-dev-arm64-cross dpkg-dev
+          sudo ln -sf /usr/bin/mold /usr/bin/aarch64-linux-gnu-ld.mold
+          ./build.sh aarch64 --server-only
+          ./scripts/package-deb.sh arm64
+          scripts/container-context.sh image replay-control_*_arm64.deb
+          docker buildx build --load --platform linux/arm64 -t replay-control:arm64 image
+          python3 tests/package/container_smoke.py replay-control:arm64
 
   flatpak-e2e:
     name: Flatpak E2E

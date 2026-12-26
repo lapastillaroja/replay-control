@@ -126,6 +126,8 @@ If `replay.local` does not resolve, find the Pi's IP address in RePlayOS or your
 
 For setup help and what to do next, see the [Getting Started guide](https://lapastillaroja.github.io/replay-control/docs/features/getting-started/).
 
+For a standalone server, see the experimental [Docker Compose setup](docs/features/install.md#docker-compose) for AMD64 and ARM64.
+
 ## Install, Update, and Uninstall
 
 The Quick Start command installs the latest stable release. Run the same command again on the Pi to update Replay Control.

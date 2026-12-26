@@ -202,6 +202,24 @@ impl StorageLocation {
         self.root.join(MANUALS_DIR)
     }
 
+    /// Keep markers on the writable volume when only the ROM directory is mounted.
+    pub fn with_mounted_roms(self) -> Result<Self> {
+        let roms = self.roms_dir();
+        if !is_mount_point(&roms) {
+            return Err(Error::Other(format!(
+                "Mount your ROM directory at {}",
+                roms.display()
+            )));
+        }
+        std::fs::read_dir(&roms).map_err(|err| Error::io(&roms, err))?;
+        for name in ["favorites", "recent"] {
+            let dir = self.root.join("library").join(name);
+            std::fs::create_dir_all(&dir).map_err(|err| Error::io(&dir, err))?;
+        }
+        let data = self.clone();
+        self.resolve_library(&data)
+    }
+
     pub fn resolve_library(mut self, data: &Self) -> Result<Self> {
         let root = data.root.join("library");
         self.library = if marker_directory(&root)? {
@@ -663,30 +681,23 @@ pub struct DiskUsage {
 }
 
 async fn disk_usage_for(path: &Path) -> Result<DiskUsage> {
-    // Use statvfs via nix or fall back to parsing df output
-    let output = tokio::process::Command::new("df")
-        .arg("-B1")
-        .arg(path)
-        .output()
+    let owned_path = path.to_owned();
+    let stats = tokio::task::spawn_blocking(move || rustix::fs::statvfs(owned_path))
         .await
-        .map_err(|e| Error::io(path, e))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let line = stdout.lines().nth(1).ok_or(Error::StorageNotFound)?;
-
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    if fields.len() < 4 {
-        return Err(Error::StorageNotFound);
-    }
-
-    let total_bytes: u64 = fields[1].parse().unwrap_or(0);
-    let used_bytes: u64 = fields[2].parse().unwrap_or(0);
-    let available_bytes: u64 = fields[3].parse().unwrap_or(0);
-
+        .map_err(|error| Error::Other(format!("Disk usage task failed: {error}")))?
+        .map_err(|error| Error::io(path, error.into()))?;
+    let unit = if stats.f_frsize == 0 {
+        stats.f_bsize
+    } else {
+        stats.f_frsize
+    };
     Ok(DiskUsage {
-        total_bytes,
-        available_bytes,
-        used_bytes,
+        total_bytes: stats.f_blocks.saturating_mul(unit),
+        available_bytes: stats.f_bavail.saturating_mul(unit),
+        used_bytes: stats
+            .f_blocks
+            .saturating_sub(stats.f_bfree)
+            .saturating_mul(unit),
     })
 }
 
@@ -703,6 +714,26 @@ fn find_usb_storage_at(path: PathBuf) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn disk_usage_resolves_paths_with_spaces_and_reports_missing_mounts() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("ROM storage");
+        assert!(disk_usage_for(&path).await.is_err());
+        std::fs::create_dir(&path).unwrap();
+        let usage = disk_usage_for(&path).await.unwrap();
+        assert!(usage.total_bytes > 0);
+        assert!(usage.used_bytes + usage.available_bytes <= usage.total_bytes);
+    }
+
+    #[test]
+    fn container_rejects_an_unmounted_rom_directory_before_creating_markers() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = StorageLocation::from_path(root.path().to_owned(), StorageKind::Folder);
+        std::fs::create_dir(storage.roms_dir()).unwrap();
+        assert!(storage.with_mounted_roms().is_err());
+        assert!(!root.path().join("library").exists());
+    }
 
     #[test]
     fn stacked_mounts_resolve_to_the_visible_newer_mount() {

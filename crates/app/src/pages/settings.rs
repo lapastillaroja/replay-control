@@ -469,7 +469,10 @@ pub(crate) fn UpdatesSection() -> impl IntoView {
 #[component]
 fn UpdateAction(version: String) -> impl IntoView {
     let i18n = use_i18n();
-    if crate::is_flatpak() {
+    if crate::is_container() {
+        view! { <p class="form-hint">{move || t(i18n.locale.get(), Key::ContainerUpdate)}</p> }
+            .into_any()
+    } else if crate::is_flatpak() {
         let href = format!(
             "https://github.com/lapastillaroja/replay-control/releases/download/v{version}/replay-control-{version}-x86_64.flatpak"
         );

@@ -562,14 +562,11 @@ impl AppState {
             let config_file = replay_config_path(Some(storage_root.as_path()));
             let config: Option<ReplayConfig> = ReplayConfig::from_file(&config_file).ok();
 
-            (
-                Some(StorageLocation::from_path(
-                    storage_root.clone(),
-                    StorageKind::Folder,
-                )),
-                config,
-                StorageStatus::Ready,
-            )
+            let mut storage = StorageLocation::from_path(storage_root.clone(), StorageKind::Folder);
+            if crate::is_container() {
+                storage = storage.with_mounted_roms()?;
+            }
+            (Some(storage), config, StorageStatus::Ready)
         } else {
             // On the device: RePlayOS owns replay.cfg. A missing or unreadable
             // file is an error — we never fabricate an empty config and never

@@ -37,6 +37,8 @@ When a new version is available, the banner shows the version number, a **What's
 - **Update Now** -- starts the download and install process
 - **Skip this version** -- dismisses this specific version; it won't appear again unless a newer version is released
 
+In Docker, the banner shows [container update instructions](install.md#docker-compose). The image tag controls which version you install.
+
 On Flatpak, choose **Download Flatpak** to get the selected version. Close Replay Control and open the downloaded bundle with your desktop installer.
 
 ### What's new

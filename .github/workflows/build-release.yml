@@ -395,3 +395,58 @@ jobs:
               --prerelease=false \
               --latest="$latest"
           fi
+
+  container:
+    needs: publish
+    if: needs.publish.outputs.publish_container == 'true'
+    runs-on: ubuntu-24.04
+    environment: packages
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    concurrency:
+      group: replay-control-container-publication
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-packages
+          path: signed
+      - name: Verify signed packages and stage runtime files
+        env:
+          PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+        run: |
+          python3 -m pip install 'boto3>=1.36,<2'
+          python3 scripts/publish_packages.py "$TAG" signed/repository
+          scripts/container-context.sh image signed/assets/*.deb
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Publish and sign the multi-architecture image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          version=${TAG#v}
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.version=$version" \
+            -t "$IMAGE:$version" --metadata-file metadata.json image
+          digest=$(jq -er '."containerimage.digest"' metadata.json)
+          cosign sign --yes "$IMAGE@$digest"
+          channel=latest
+          if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
+            --json tagName,isPrerelease | jq -r --arg channel "$channel" \
+            '.[] | select(.isPrerelease == ($channel == "beta")) | .tagName' | sort -V | tail -1)
+          if [[ "$TAG" == "$newest" ]]; then
+            docker buildx imagetools create --tag "$IMAGE:$channel" "$IMAGE@$digest"
+          fi

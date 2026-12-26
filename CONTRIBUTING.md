@@ -72,6 +72,19 @@ flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 The Flatpak needs the `org.freedesktop.Platform//25.08` runtime and a desktop file chooser portal. Its app data stays in the user's Flatpak data directory, and the selected storage folder must contain `roms/`.
 Run `RUN_BROWSER_E2E=1 python3 tests/package/flatpak_smoke.py` with Playwright installed from a disposable account after installation to exercise HTTPS, storage switching, restart, and the home page. Normal CI runs this test; test the native folder chooser separately in a desktop session.
 
+### Build the standalone container
+
+From a matching local Debian package, stage the runtime files in a new directory and build the image. The build context contains no source checkout or credentials.
+
+```sh
+context=$(mktemp -d)
+scripts/container-context.sh "$context/image" replay-control_VERSION_amd64.deb
+docker build --build-arg TARGETARCH=amd64 -t replay-control:local "$context/image"
+python3 tests/package/container_smoke.py replay-control:local
+```
+
+Substitute the package filename. For a fast native test package run `./dev.sh --build-only` then `scripts/package-deb.sh --dev "${CARGO_TARGET_DIR:-target}/dev-fast/replay-control-app" .`. For Podman, build with `podman build --format docker` and set `CONTAINER_ENGINE=podman` for the test. For a local Compose run, replace the example image with your local tag and use `docker compose up -d --pull never`.
+
 ### Development build
 
 ```bash
@@ -183,6 +196,8 @@ work is no-oped.
 
 If no IP is specified, defaults to `replay.local`.
 This command builds the latest code and deploys it over an archive or Debian package installation. On a clean Pi it builds an arm64 development package and calls `install.sh` once to set up the service. Development artifacts live outside package-owned paths; `./dev.sh --pi --reset` returns to the installed build. To install a prebuilt package instead, use `bash install.sh --package ./replay-control_VERSION_arm64.deb --ip [IP]`.
+
+For profiling, use `./dev.sh --pi [IP] --release`. This runs the release build with the existing catalog and deploys the optimized assets through the same reversible override. Set `PI_KNOWN_HOSTS` to a verified SSH known-hosts file to pin the Pi key.
 
 ### Release deploy
 

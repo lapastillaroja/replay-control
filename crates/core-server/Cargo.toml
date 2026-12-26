@@ -11,6 +11,7 @@ default = []
 library = ["dep:image","dep:uuid","dep:quick-xml", "dep:chd", "dep:zip", "dep:nod", "dep:flate2", "dep:lz4_flex"]
 
 [dependencies]
+rustix = { version = "1.1", features = ["fs", "system"] }
 replay-control-core = { path = "../core" }
 serde = { workspace = true }
 serde_json = { workspace = true }

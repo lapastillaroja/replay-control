@@ -5,6 +5,15 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Git commit hash, embedded at build time.
 pub const GIT_HASH: &str = env!("GIT_HASH");
 
+pub fn is_container() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return document()
+        .document_element()
+        .is_some_and(|root| root.has_attribute("data-container"));
+    #[cfg(not(target_arch = "wasm32"))]
+    std::env::var_os("REPLAY_CONTROL_CONTAINER").is_some()
+}
+
 pub fn is_flatpak() -> bool {
     #[cfg(target_arch = "wasm32")]
     return document()
@@ -133,7 +142,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
         initial_now_playing_bootstrap_script(&state.now_playing()).unwrap_or_default();
     view! {
         <!DOCTYPE html>
-        <html lang=initial_lang class=html_class data-flatpak=is_flatpak().then_some("true") data-interface=initial.choice.name() data-insiders=serde_json::to_string(&initial.access).unwrap_or_default()>
+        <html lang=initial_lang class=html_class data-container=is_container().then_some("true") data-flatpak=is_flatpak().then_some("true") data-interface=initial.choice.name() data-insiders=serde_json::to_string(&initial.access).unwrap_or_default()>
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />

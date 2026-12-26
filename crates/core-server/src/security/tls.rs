@@ -532,11 +532,7 @@ fn ip_addresses() -> BTreeSet<IpAddr> {
 }
 
 fn current_hostname() -> Option<String> {
-    let output = Command::new("hostname").output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    normalize_hostname_output(&output.stdout)
+    normalize_hostname_output(rustix::system::uname().nodename().to_bytes())
 }
 
 fn normalize_hostname_output(output: &[u8]) -> Option<String> {

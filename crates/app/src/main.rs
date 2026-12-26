@@ -17,11 +17,12 @@ mod ssr {
     use axum::response::Response;
     use axum::response::{Html, IntoResponse};
     use axum::routing::MethodRouter;
+    use axum_server::Handle;
     use axum_server::accept::NoDelayAcceptor;
     use axum_server::tls_rustls::RustlsConfig;
     use clap::Parser;
     use leptos::config::LeptosOptions;
-    use replay_control_app::is_flatpak;
+    use replay_control_app::{is_container, is_flatpak};
     use replay_control_core::runtime_env::HostKind;
     use replay_control_core::skins;
     use replay_control_core_server::replay_service::{detect_host, packaged_standalone};
@@ -30,8 +31,12 @@ mod ssr {
         ensure_self_signed_certificate, install_default_crypto_provider,
         regenerate_self_signed_certificate,
     };
+    use reqwest::{Certificate, Client, redirect::Policy};
     use serde::Serialize;
     use std::net::SocketAddr;
+    use std::path::PathBuf;
+    use std::time::Duration;
+    use tokio::signal::unix::{SignalKind, signal};
     use tower_http::compression::CompressionLayer;
     use tower_http::services::ServeDir;
     use tower_http::set_header::SetResponseHeaderLayer;
@@ -60,6 +65,10 @@ mod ssr {
         about = "Replay Control — companion app for RePlayOS"
     )]
     struct Cli {
+        /// Probe the local HTTPS server with this PEM certificate and exit.
+        #[arg(long, value_name = "CERTIFICATE")]
+        healthcheck: Option<PathBuf>,
+
         /// HTTP port. With HTTPS enabled, this serves the HTTPS guidance page.
         #[arg(short, long, default_value = "8080")]
         port: u16,
@@ -1090,8 +1099,38 @@ mod ssr {
         );
     }
 
+    async fn healthcheck(
+        port: u16,
+        certificate: PathBuf,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let cert = Certificate::from_pem(&std::fs::read(certificate)?)?;
+        let response = Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .tls_certs_only([cert])
+            .timeout(Duration::from_secs(3))
+            .build()?
+            .get(format!("https://127.0.0.1:{port}/api/version"))
+            .send()
+            .await?
+            .error_for_status()?;
+        let info = response.json::<serde_json::Value>().await?;
+        if info["version"] != replay_control_app::VERSION {
+            return Err("Unexpected Replay Control version".into());
+        }
+        Ok(())
+    }
+
     pub async fn run() {
         install_default_crypto_provider();
+        let mut cli = Cli::parse();
+        if let Some(cert) = cli.healthcheck.take() {
+            if let Err(error) = healthcheck(cli.https_port, cert).await {
+                eprintln!("HTTPS health check failed: {error}");
+                std::process::exit(1);
+            }
+            return;
+        }
 
         use std::io::IsTerminal;
         tracing_subscriber::fmt()
@@ -1109,7 +1148,6 @@ mod ssr {
         // Without this, Resource async tasks won't run during SSR.
         let _ = any_spawner::Executor::init_tokio();
 
-        let mut cli = Cli::parse();
         tracing::info!(
             "Replay Control version: v{} ({})",
             replay_control_app::VERSION,
@@ -1690,12 +1728,23 @@ mod ssr {
                 tracing::error!("failed to make HTTPS listener nonblocking: {error}");
                 std::process::exit(1);
             });
+        let handle = Handle::new();
+        if is_container() {
+            let mut terminate = signal(SignalKind::terminate()).expect("register SIGTERM");
+            let shutdown = handle.clone();
+            tokio::spawn(async move {
+                terminate.recv().await;
+                // Bound the drain time for open event streams before Docker sends SIGKILL.
+                shutdown.graceful_shutdown(Some(Duration::from_secs(5)));
+            });
+        }
         let https_server = axum_server::from_tcp_rustls(https_listener, tls_config)
             .unwrap_or_else(|error| {
                 tracing::error!("failed to initialize HTTPS listener on {https_addr}: {error}");
                 std::process::exit(1);
             })
             .map(|tls| tls.acceptor(NoDelayAcceptor::new()))
+            .handle(handle)
             .serve(app.into_make_service_with_connect_info::<SocketAddr>());
 
         standalone_storage::finish_portable_restart();

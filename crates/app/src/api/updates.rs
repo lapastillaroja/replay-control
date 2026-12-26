@@ -198,6 +198,9 @@ pub async fn start_update(
     state: &super::AppState,
     tag: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if crate::is_container() {
+        return Err("Pull the new Replay Control image and recreate the container.".into());
+    }
     if crate::is_flatpak() {
         return Err(
             "Download and install the newer Replay Control Flatpak bundle from its GitHub release."

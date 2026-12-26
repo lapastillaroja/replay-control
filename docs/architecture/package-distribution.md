@@ -70,3 +70,13 @@ The service reads `/etc/default/replay-control` at startup:
 | `RUST_LOG` | `replay_control_app=info,replay_control_core=info` | Log filter read at service startup. |
 
 `REPLAY_EXTRA_ARGS` is read only while migrating a v1 archive installation, to locate its old data and settings. New service units do not pass it to the app. `REPLAY_CONFIG_PATH` is not an active setting.
+
+## Standalone container
+
+The final image starts from `scratch`. A Debian 13 build stage supplies the dynamic loader, glibc, libm, libgcc, name resolution configuration and trusted CA bundle for each architecture. The release job verifies the signed artifact again and extracts each architecture’s binary, catalog, site and license with `scripts/container-context.sh`. The resulting image runs the server directly as UID/GID 1000. `REPLAY_CONTROL_CONTAINER` selects container update instructions and requires a mount at `/data/storage/roms`. The web storage selector stays disabled. Compose mounts the ROMs read-only and keeps the root filesystem read-only with temporary storage at `/tmp` and `/var/tmp`.
+
+The image has no shell or command-line utilities. LaunchBox streams through the shared Rust HTTP client. Storage statistics use `statvfs`. The native health check validates the local HTTPS certificate and checks the version returned by `/api/version`. Container ports stay fixed at 8443 for HTTPS and 8080 for legacy HTTP. Compose publishes only HTTPS by default and accepts `HTTPS_PORT` for its host port.
+
+Use one persistent `/data` volume per library. It holds settings in `config`, host databases and TLS state in `db`, media and user data in `storage/.replay-control`, and writable favourite and recent markers in `storage/library`. Replacing the ROM mount alone reuses the existing library identity. Mount the NAS share on the host before starting the container.
+
+CI runs the AMD64 and emulated ARM64 smoke tests on isolated networks with a separate Python test container. The runtime files must fit within 6 MiB before adding the app, catalog and site. The HTTPS server drains requests for up to five seconds on SIGTERM. Publication to `ghcr.io/lapastillaroja/replay-control` requires both `PACKAGE_PUBLISH_ENABLED=true` and `CONTAINER_PUBLISH_ENABLED=true` in the protected packages environment. After package publication, Buildx produces a versioned AMD64/ARM64 image and Cosign signs its index digest using GitHub Actions OIDC. The newest prerelease also gets `beta`, the newest stable release gets `latest`. Verify package visibility and anonymous pulls before announcing availability.

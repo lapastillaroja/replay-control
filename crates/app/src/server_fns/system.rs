@@ -57,8 +57,7 @@ const RUST_LOG_DEBUG: &str =
 
 /// Shared OS-level stats gather used by both `get_info` and `get_live_stats`.
 ///
-/// Runs disk usage and network IP probes concurrently (both spawn subprocesses
-/// and are independent). Skips library DB queries — callers layer those on top.
+/// Gather disk and network statistics concurrently, without querying the library.
 #[cfg(feature = "ssr")]
 async fn gather_live_stats(state: &crate::api::AppState) -> SystemLiveStats {
     let storage = state.storage();

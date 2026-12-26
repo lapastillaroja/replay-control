@@ -25,3 +25,7 @@ For a local rerun against an already built frontend image, set `PACKAGE_TEST_REP
 
 `validate-pi.sh` stages the final package on the Pi, installs a temporary lower metadata version containing the same binary and assets, then upgrades through the real transient systemd helper. It checks the service PID, HTTP and HTTPS version endpoints, package integrity, preserved settings and databases, and an unchanged `replay-system` version. The final `.deb` remains in `/root/replay-control-validation.deb` for recovery if the helper fails.
 Run `install.sh --package PACKAGE --ip replay.local` first when the Pi still has the archive service unit; `validate-pi.sh` refuses to upgrade through that unit because its executable is not package-owned.
+
+## Standalone container
+
+Follow the [container build instructions](../../CONTRIBUTING.md#build-the-standalone-container). The scratch image contains no shell. A separate `python:3.12-slim` container seeds two disposable volumes and checks HTTPS over an isolated loopback network. It checks a missing ROM mount, the native HTTPS health check, non-root operation, read-only ROMs, scanning, adding a favourite, the in-app update guard and persistence after recreation. It removes its containers and volumes on exit. CI checks clean shutdown on both AMD64 and emulated ARM64. On AMD64 it also runs `python3 tests/package/compose_smoke.py IMAGE` against the shipped Compose definition to verify a custom loopback port, scanning and persistent data after recreation.

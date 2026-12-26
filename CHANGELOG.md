@@ -10,6 +10,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ### Added
 
+- **Docker** joins the experimental standalone options for AMD64 and ARM64. Browse a read-only ROM library and keep favourites, playlists, settings and metadata in a persistent volume.
 - **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
 - **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).

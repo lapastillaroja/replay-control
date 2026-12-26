@@ -1084,6 +1084,9 @@ pub fn translate(key: Key) -> &'static str {
             "新しいバージョンが公開されるまで、バージョン {0} について再通知されません。"
         }
         Key::UpdateSkip => "このバージョンをスキップ",
+        Key::ContainerUpdate => {
+            "Replay Control を更新するには、新しいイメージを取得し、コンテナを再作成してください。"
+        }
         Key::DownloadFlatpak => "Flatpak をダウンロード",
         Key::UpdateNow => "今すぐアップデート",
         Key::UpdateCheckButton => "アップデートを確認",
