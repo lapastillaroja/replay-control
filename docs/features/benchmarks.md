@@ -1,17 +1,58 @@
 # Performance Benchmarks
 
-Last updated: 2026-07-14
-Primary benchmark build: `main` at commit `f7af461`. Measured over HTTPS (on by default) with an authenticated session, so server times include the TLS handshake and the session check — a few ms above the earlier plain-HTTP figures. USB figures (page loads, CPU, stress) were re-measured on this build, including the stress tables (the load harness now authenticates). NFS figures are carried from the 1.0.0/0.9.0 rounds and marked where used.
+Last updated 2026-12-26
 
-Replay Control is designed to run quietly on a Raspberry Pi while still handling large game libraries. The practical result from the 1.0.0 measurements is:
+## Replay Control 2.0.0-beta.1
 
-- Normal browsing is fast. Home renders in about 9 ms of server time over HTTPS (TLS + session check included), system and game pages in 5-6 ms, and common searches in about 35 ms (USB) on a Pi 5.
-- Idle CPU is negligible: effectively 0% of one core with no requests, and under 1% (USB) while one person browses.
-- Idle memory settles to about 99 MB resident (41 MB heap) within ~3 minutes of startup. It is modestly higher than earlier releases, mostly because the on-device game catalog is memory-mapped for fast lookups — shared, file-backed cache the kernel reclaims under pressure, not heap. See [Regressions and Analysis](#regressions-and-analysis).
-- Heavy artificial load peaks variably (around 0.7-1.1 GB across runs, as large result sets are built in memory) and the service stays responsive; it settles back to roughly 190-250 MB, though the allocator retains the grown heap rather than returning fully to idle.
-- Search cost scales with the number of games, not with where they are stored. The larger (NFS-sourced) test library makes broad search heavier purely because it has more rows. The library database that search reads is on the Pi's local disk regardless of storage mode; the user database (favorites, recents, custom box art) does live on the ROM storage, but search does not read it.
+We tested the Modern interface on a 2 GB Raspberry Pi 5 with a USB library of **24,366 games across 28 systems**, 69 favourites, two manual playlists and one smart playlist. The server used cores 1–3. The measurements below use the optimized release build with the full catalog.
 
-Two libraries were measured on the same Pi 5: a **USB** library with **26,777** games and a larger **NFS** development library with **103,896** games. Page rendering and memory are nearly identical between the two because the catalog and library databases live on the Pi's local disk; storage mode mostly affects scanning and search-result volume.
+### How fast do pages open?
+
+Home became interactive in **326 ms** on the first visit and **153 ms** with the browser cache warm. The browser measurements use desktop Chromium over the local network. They end when the loading overlay disappears, even if some artwork is still loading.
+
+| Page | First byte | Complete HTML | Interactive |
+|---|---:|---:|---:|
+| Home | 8.3 ms | 14.4 ms | 153 ms |
+| NES | 6.4 ms | 8.5 ms | — |
+| Arcade | 7.6 ms | 13.7 ms | — |
+| Favourites | 5.4 ms | 22.6 ms | 158 ms |
+| Playlists | 5.6 ms | 8.7 ms | 98 ms |
+| Manual playlist (4 games) | 5.5 ms | 7.3 ms | 109 ms |
+| Smart playlist (9 games) | 5.4 ms | 9.2 ms | 112 ms |
+| Search “mario” | 31.3 ms | 33.7 ms | 145 ms |
+| Search “street fighter” | 20.0 ms | 34.0 ms | — |
+| Search “an” | 55.4 ms | 153.6 ms | 235 ms |
+| Sonic the Hedgehog 2 | 75.0 ms | 77.3 ms | 198 ms |
+
+The first two columns show medians of 11 signed-in requests after one warm-up, each over a new HTTPS connection with compression. The server can send the start of a page while it prepares results. The last column shows separate medians of five repeat visits. A dash means we skipped the browser measurement. The browser downloads 1.67 MiB of application code with Brotli compression or 2.53 MiB with gzip.
+
+In an earlier comparison on this Pi, sending small HTTPS responses immediately reduced the time to receive the complete Playlists page from **47.3 to 8.8 ms**. The request for playlist data on Home fell from 46.2 to 8.0 ms. The complete Home page stayed around 15 ms.
+
+### Several people browsing at once
+
+We sent 50 uncompressed HTTPS requests per page at each concurrency level. All 700 requests succeeded. These figures show the 95th percentile for complete HTML responses.
+
+| Page | One request at a time | Five at a time |
+|---|---:|---:|
+| Home | 13 ms | 40 ms |
+| Favourites | 22 ms | 64 ms |
+| Playlists | 7 ms | 14 ms |
+| Manual playlist | 6 ms | 12 ms |
+| Smart playlist | 8 ms | 15 ms |
+| Search “mario” | 34 ms | 143 ms |
+| Search “an” | 151 ms | 603 ms |
+
+The query “an” matched 10,406 games. Before the two-character minimum, the same query took 143.8 ms for the complete page and 585 ms at the 95th percentile with five concurrent requests. The change saves work while typing. It doesn’t speed up ranking once a query is long enough.
+
+Previously, “a” alone took 273.3 ms for the complete page and 1,213 ms at the 95th percentile with five concurrent requests. The browser now waits for a second non-space character. A direct search request for “a” returned no matches in 5.8 ms, down from 268.8 ms.
+
+### CPU and memory
+
+In the earlier release-profile run on this library, Replay Control averaged **0.03% of one core** while idle and **1.53%** when opening a page about every two seconds. Each sample lasted one minute. Resident memory peaked at 447 MiB between startup and the end of the load test, then fell to 158 MiB about three minutes later.
+
+## Earlier releases
+
+The remaining historical tables use different libraries. The USB library had 26,777 games and the NFS library had 103,896. USB page and CPU results came from the July 2026 build. NFS results came from the 1.0.0 and 0.9.0 rounds. Compare them cautiously with the beta figures above.
 
 ## Tested Hardware
 
@@ -20,7 +61,7 @@ Two libraries were measured on the same Pi 5: a **USB** library with **26,777** 
 | Raspberry Pi 5, 2 GB RAM | Measured |
 | Raspberry Pi 4 | Measurements pending |
 
-## Everyday Use
+## Everyday Use in 1.x
 
 ### CPU Use
 
@@ -51,7 +92,7 @@ Idle settles to about 99 MB resident (41 MB heap) within ~3 minutes; the 1-minut
 
 A warm restart on an unchanged library settles in a few seconds (the per-system stats stay fresh, so only verification runs). A cold storage switch triggers a rescan: switching to the 26,777-game USB library and reaching "all systems fresh" took under a minute this round. First scans and full rebuilds of large libraries do much more work and are covered in [Library Maintenance on NFS](#library-maintenance-on-nfs).
 
-## Page Load Times
+## Earlier Page Load Times
 
 Warm, single-user requests on Pi 5. "Server time" is time-to-first-byte (SSR processing); "Total" includes transfer.
 
@@ -67,7 +108,7 @@ Warm, single-user requests on Pi 5. "Server time" is time-to-first-byte (SSR pro
 
 NFS page/search figures are from the 1.0.0 round (2026-06-28).
 
-## Download Sizes
+## Earlier Download Sizes
 
 The web app's static files. WASM is served gzip-compressed by the server.
 
@@ -78,8 +119,6 @@ The web app's static files. WASM is served gzip-compressed by the server.
 | Home HTML | 63 KB | - | - |
 
 The WASM bundle includes the `wasm-opt -Oz` pass. Browsers that accept `br` download **948 KB — about 498 KB (34%) smaller than gzip**; gzip remains the fallback for clients or builds without brotli.
-
-A newer web-framework release (leptos 0.8) was evaluated in 2026-07 but not adopted: it grew the compressed WASM bundle by about a third and intermittently hung page responses under concurrent request load, so the framework stays on 0.7 until a release without those issues.
 
 ## Stress Tests
 
@@ -233,17 +272,18 @@ Two metrics moved the wrong way versus 0.4.0. Both are understood; neither is a 
 
 **Cause.** Text search matches a substring anywhere in each game's searchable text, then loads *every* match into memory and ranks it before paginating — there is no early cap. Measured on the device, the database scan itself is cheap (~46 ms even for a query that matches 99,943 of 103,896 rows); the expense is **materializing and ranking ~100k full rows in Rust**, amplified by how much metadata each result now carries (which has grown since 0.4.0). The ~4× small-vs-large gap (26,777 vs 103,896 games) confirms row count is the dominant factor, not an algorithmic regression.
 
-**Options.**
-- Require a minimum query length — ignore free-text queries shorter than 2 characters after trimming whitespace. This removes the single-character worst case outright and matches common search-box behavior. Keep the threshold at **two, not three**: two-character board shorthands like "f3" (Taito F3) and "cps" must keep working. Those already resolve through the separate arcade-board recognizer (a board-tag lookup, independent of free-text search), so they return results regardless of this guard or the text index. Cheapest guard, but it only eliminates 1-character queries; 2+ character broad free-text queries still scan and materialize.
+**Update for 2.0.0-beta.1.** Global text searches now require two non-whitespace characters. Short board names like “F3” still work.
+
+**Remaining options.**
 - Cap the candidate set with a generous in-database limit before ranking, so even a broad query never loads the entire library into memory. This also lowers the broad-search load-test memory peak (observed ~0.7-1.1 GB), which comes from the same unbounded materialization.
 - Add a full-text index for the searchable text. A leading-wildcard substring match cannot use a normal index, so today every text search is a full scan. Measured on the device, an FTS5 index over the search column costs about 6-9 s to build at library-build time and ~20 MB on disk (trigram, which supports substring matching), and turns the per-query lookup from ~46-67 ms into well under 1 ms while returning only matching rows to rank. Trigram matches need ≥3 characters, so two-character free-text queries would keep a `LIKE` fallback (rare and cheap — few rows match), and board shorthands stay on the recognizer path. It pairs naturally with the minimum-length guard above. This is the deeper fix.
 
-## Test Methodology
+## Earlier Test Methodology
 
 - **CPU**: `tools/pi-cpu.sh` reads `/proc/<pid>/stat` and reports CPU relative to one core. `--browse` simulates one user clicking through home, system pages, search, game detail, and manuals every ~2 s.
 - **Memory**: `tools/pi-memory.sh` reads `/proc/<PID>/status`: VmRSS (memory in use), VmHWM (peak since process start), and RssAnon (heap).
 - **Page and asset benchmarks**: `tools/bench.sh`, with Lighthouse skipped for the recorded release runs.
 - **Stress tests**: `tools/load-test.sh`, which uses Apache Bench (`ab`) with 50 requests per endpoint.
 - **Storage switching**: the USB and NFS rounds were measured on the same Pi by switching the active storage and rebooting, then waiting for the rescan to settle (all systems reporting fresh stats) before measuring.
-- All measurements were taken on a Pi 5 (4 cores, 2 GB), no game running, default allocator configuration. USB figures: `main` at commit `f7af461` (2026-07-15). NFS figures: the 1.0.0 (`433e899`) and 0.9.0 (`ac518f9`) rounds.
+- These historical measurements were taken on a Pi 5 (4 cores, 2 GB), no game running, default allocator configuration. USB figures: `main` at commit `f7af461` (2026-07-15). NFS figures: the 1.0.0 (`433e899`) and 0.9.0 (`ac518f9`) rounds.
 - Raw results are stored in `tools/bench-results/`.

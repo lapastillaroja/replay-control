@@ -17,6 +17,7 @@ mod ssr {
     use axum::response::Response;
     use axum::response::{Html, IntoResponse};
     use axum::routing::MethodRouter;
+    use axum_server::accept::NoDelayAcceptor;
     use axum_server::tls_rustls::RustlsConfig;
     use clap::Parser;
     use leptos::config::LeptosOptions;
@@ -1694,6 +1695,7 @@ mod ssr {
                 tracing::error!("failed to initialize HTTPS listener on {https_addr}: {error}");
                 std::process::exit(1);
             })
+            .map(|tls| tls.acceptor(NoDelayAcceptor::new()))
             .serve(app.into_make_service_with_connect_info::<SocketAddr>());
 
         standalone_storage::finish_portable_restart();

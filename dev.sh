@@ -12,8 +12,14 @@ PI_USER=root
 PI_PASSWORD=${PI_PASS:-replayos}
 DEV_ROOT=/var/lib/replay-control/dev
 DROPIN=/etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf
-SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+SSH_OPTS=(-o LogLevel=ERROR -o ConnectTimeout=10)
+if [[ -n ${PI_KNOWN_HOSTS:-} ]]; then
+    SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PI_KNOWN_HOSTS")
+else
+    SSH_OPTS+=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+fi
 BUILD_ONLY=false
+RELEASE=false
 RESET=false
 CLEAN=false
 SSH_SOCKET_DIR=
@@ -27,13 +33,14 @@ fi
 
 usage() {
     cat <<'USAGE'
-Usage: ./dev.sh [--pi [HOST]] [--clean]
+Usage: ./dev.sh [--pi [HOST]] [--clean] [--release]
        ./dev.sh --build-only [--clean]
        ./dev.sh --pi [HOST] --reset
 
 Build the latest code with fast profiles and deploy it to the Pi. --build-only
 builds native test artifacts without deploying. --reset removes the Pi's
-development override and returns to the installed service.
+development override and returns to the installed service. --release uses
+the optimized server and browser bundle with the same development overlay.
 USAGE
 }
 
@@ -44,6 +51,7 @@ parse_args() {
                 shift
                 if (($#)) && [[ $1 != --* ]]; then PI_HOST=$1; shift; fi ;;
             --build-only) BUILD_ONLY=true; shift ;;
+            --release) RELEASE=true; shift ;;
             --reset) RESET=true; shift ;;
             --clean) CLEAN=true; shift ;;
             --package) echo 'Use install.sh --package FILE for a prebuilt package.' >&2; exit 2 ;;
@@ -51,6 +59,10 @@ parse_args() {
             *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
         esac
     done
+    if $RELEASE && { $BUILD_ONLY || $RESET; }; then
+        echo '--release requires a Pi deployment' >&2
+        exit 2
+    fi
     if $BUILD_ONLY && $RESET; then
         echo '--build-only and --reset cannot be combined' >&2
         exit 2
@@ -91,8 +103,7 @@ build_wasm() {
     local wasm_dir
     wasm_dir=$(profile_dir "$WASM_PROFILE")
     mkdir -p "$SITE_DIR/pkg"
-    rm -f "$SITE_DIR/pkg/replay_control_app."*.wasm \
-        "$SITE_DIR/pkg/replay_control_app."*.wasm.gz \
+    rm -f "$SITE_DIR/pkg/replay_control_app."*.wasm{,.gz,.br} \
         "$SITE_DIR/pkg/replay_control_app."*.js
     wasm-bindgen "$TARGET_DIR/wasm32-unknown-unknown/$wasm_dir/replay_control_app.wasm" \
         --out-dir "$SITE_DIR/pkg" --out-name replay_control_app \
@@ -175,7 +186,7 @@ remote() {
 }
 
 sync_remote() {
-    rsync -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 -o ControlMaster=auto -o ControlPath=$SSH_SOCKET_DIR/socket -o ControlPersist=300" "$@"
+    rsync -e "ssh ${SSH_OPTS[*]} -o ControlMaster=auto -o ControlPath=$SSH_SOCKET_DIR/socket -o ControlPersist=300" "$@"
 }
 
 reset_overlay() {
@@ -393,8 +404,13 @@ main() {
         return
     fi
     ensure_catalog
-    build_wasm
-    build_server
+    if $RELEASE; then
+        SERVER_PROFILE=release
+        SKIP_DATA=1 ./build.sh aarch64
+    else
+        build_wasm
+        build_server
+    fi
     if $BUILD_ONLY; then
         echo 'Fast native build complete'
         return

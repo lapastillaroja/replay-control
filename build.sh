@@ -143,6 +143,8 @@ cargo build -p "$CRATE" --lib \
 
 echo "==> Running wasm-bindgen..."
 mkdir -p "$PKG_DIR"
+# A previous dev build can leave extra bundles that would ship in every package.
+rm -f "$PKG_DIR/$CRATE_SNAKE."*.wasm{,.gz,.br} "$PKG_DIR/$CRATE_SNAKE."*.js
 wasm-bindgen \
   "$TARGET_DIR/wasm32-unknown-unknown/wasm-release/${CRATE_SNAKE}.wasm" \
   --out-dir "$PKG_DIR" \
