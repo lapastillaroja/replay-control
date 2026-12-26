@@ -951,6 +951,7 @@ pub fn translate(key: Key) -> &'static str {
 
         // Search
         Key::SearchPlaceholder => "Search all games...",
+        Key::SearchTooShort => "Enter at least two characters, excluding spaces.",
         Key::SearchNoResults => "No results found",
         Key::SearchResultsSummary => "results across",
         Key::SearchSystems => "systems",

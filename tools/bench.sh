@@ -56,7 +56,13 @@ fi
 # return the real app instead of a login redirect / 401. Wrapping `curl`
 # applies these to every request the script makes.
 CURL_EXTRA=()
-[[ "$TARGET" == https://* ]] && CURL_EXTRA+=(--insecure)
+if [[ "$TARGET" == https://* ]]; then
+    if [[ -n ${BENCH_CA_CERT:-} ]]; then
+        CURL_EXTRA+=(--cacert "$BENCH_CA_CERT")
+    else
+        CURL_EXTRA+=(--insecure)
+    fi
+fi
 [[ -n "${BENCH_COOKIE:-}" ]] && CURL_EXTRA+=(--cookie "$BENCH_COOKIE")
 curl() { command curl "${CURL_EXTRA[@]}" "$@"; }
 
@@ -77,7 +83,6 @@ curl_measure() {
 
     local args=(
         -s -o /dev/null
-        -w '%{time_starttransfer} %{time_total} %{size_download}'
         --compressed
         --max-time 180
     )
@@ -90,7 +95,12 @@ curl_measure() {
     fi
 
     local result
-    result=$(curl "${args[@]}" "$url" 2>/dev/null || echo "0 0 0")
+    result=$(curl "${args[@]}" -S -w '%{http_code} %{time_starttransfer} %{time_total} %{size_download}' "$url") || return 1
+    if [[ $result != "200 "* ]]; then
+        echo "Benchmark request failed for $url (HTTP ${result%% *})" >&2
+        return 1
+    fi
+    result=${result#* }
     local ttfb total size
     read -r ttfb total size <<< "$result"
 
@@ -109,6 +119,7 @@ bench_endpoint() {
     local method="${3:-GET}"
     local data="${4:-}"
 
+    curl_measure "$url" "$method" "$data" >/dev/null
     local ttfbs=() totals=() sizes=()
 
     for ((i=1; i<=RUNS; i++)); do
@@ -144,15 +155,6 @@ if ! curl -s -o /dev/null --max-time 5 "$TARGET/manifest.json" 2>/dev/null; then
     exit 1
 fi
 
-# ─── Warmup pass ───────────────────────────────────────────────────
-# Hit each page once so caches are warm; we measure steady-state.
-
-echo "Warming up caches..."
-curl -s -o /dev/null --max-time 180 "$TARGET/" 2>/dev/null || true
-curl -s -o /dev/null --max-time 180 "$TARGET/games/nintendo_nes" 2>/dev/null || true
-curl -s -o /dev/null --max-time 180 "$TARGET/games/arcade_mame" 2>/dev/null || true
-echo ""
-
 # ─── Part 1: Server-side endpoint benchmarks ──────────────────────
 
 declare -a ENDPOINT_RESULTS=()
@@ -166,14 +168,23 @@ bench_endpoint "Home /" \
     "${TARGET}/"
 
 bench_endpoint "Games NES" \
-    "${TARGET}/games/nintendo_nes"
+    "${TARGET}/search?system=nintendo_nes"
 
 bench_endpoint "Games Arcade" \
-    "${TARGET}/games/arcade_mame"
+    "${TARGET}/search?system=${BENCH_ARCADE_SYSTEM:-arcade_mame}"
 
-# NOTE: Direct server fn calls via curl don't work reliably because Leptos 0.7
-# uses a custom codec. The SSR page benchmarks above are the real user-facing
-# metrics since server fns run inline during SSR.
+bench_endpoint "Favourites" "$TARGET/favorites"
+bench_endpoint "Playlists" "$TARGET/playlists"
+bench_endpoint "Search mario" "$TARGET/search?q=mario"
+bench_endpoint "Search street fighter" "$TARGET/search?q=street%20fighter"
+bench_endpoint "Search an" "$TARGET/search?q=an"
+for key in GAME PLAYLIST SMART_PLAYLIST; do
+    var="BENCH_${key}_PATH"
+    if [[ -n ${!var:-} ]]; then
+        [[ ${!var} == /* ]] || { echo "Expected a relative path for $var" >&2; exit 1; }
+        bench_endpoint "${key//_/ } detail" "$TARGET${!var}"
+    fi
+done
 
 echo ""
 
@@ -202,7 +213,13 @@ measure_asset() {
     if [[ -f "$path" ]]; then
         local raw_kb gz_kb
         raw_kb=$(echo "scale=1; $(stat -c%s "$path") / 1024" | bc -l)
-        gz_kb=$(echo "scale=1; $(gzip -c "$path" | wc -c) / 1024" | bc -l)
+        local gzip_size
+        if [[ -f $path.gz ]]; then
+            gzip_size=$(stat -c%s "$path.gz")
+        else
+            gzip_size=$(gzip -c "$path" | wc -c)
+        fi
+        gz_kb=$(echo "scale=1; $gzip_size / 1024" | bc -l)
         printf "  %-30s  %8.1f KB raw  %8.1f KB gzip\n" "$label" "$raw_kb" "$gz_kb"
         ASSET_RESULTS+=("$(printf '{"name":"%s","raw_kb":%.1f,"gzip_kb":%.1f}' "$label" "$raw_kb" "$gz_kb")")
     else
@@ -229,7 +246,7 @@ measure_asset "CSS" "$CSS_FILE"
 
 # HTML sizes via curl (uncompressed to measure actual content size).
 home_size=$(echo -n "$HOME_HTML" | wc -c)
-games_size=$(curl -s --max-time 60 "${TARGET}/games/nintendo_nes" 2>/dev/null | wc -c)
+games_size=$(curl -s --max-time 60 "${TARGET}/search?system=nintendo_nes" 2>/dev/null | wc -c)
 home_kb=$(echo "scale=1; $home_size / 1024" | bc -l)
 games_kb=$(echo "scale=1; $games_size / 1024" | bc -l)
 printf "  %-30s  %8.1f KB\n" "Home HTML" "$home_kb"
@@ -261,8 +278,8 @@ fi
 
 # If no Chrome on PATH, try the Playwright-bundled one (handy on dev boxes
 # that have run e2e tests but never installed Chrome system-wide).
-if [[ -z "${CHROME_PATH:-}" ]] && ! command -v chromium &>/dev/null && ! command -v google-chrome &>/dev/null; then
-    PW_CHROME=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | sort -V | tail -1)
+if [[ $SKIP_LIGHTHOUSE == false && -z "${CHROME_PATH:-}" ]] && ! command -v chromium &>/dev/null && ! command -v google-chrome &>/dev/null; then
+    PW_CHROME=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | sort -V | tail -1 || true)
     if [[ -n "$PW_CHROME" && -x "$PW_CHROME" ]]; then
         export CHROME_PATH="$PW_CHROME"
     fi
@@ -306,7 +323,7 @@ if [[ "$SKIP_LIGHTHOUSE" == "false" ]] && [[ -n "$LIGHTHOUSE_CMD" ]]; then
     }
 
     run_lighthouse "Home /" "${TARGET}/"
-    run_lighthouse "Games NES" "${TARGET}/games/nintendo_nes"
+    run_lighthouse "Games NES" "${TARGET}/search?system=nintendo_nes"
     echo ""
 elif [[ "$SKIP_LIGHTHOUSE" == "false" ]]; then
     echo "(Skipping Lighthouse — not installed)"
@@ -325,7 +342,13 @@ if [[ "$SKIP_AB" == "false" ]] && command -v ab &>/dev/null; then
         local label="$1"
         local url="$2"
         local ab_out
-        ab_out=$(ab -n 50 -c 10 "$url" 2>/dev/null || true)
+        local auth=()
+        [[ -z ${BENCH_COOKIE:-} ]] || auth=(-C "$BENCH_COOKIE")
+        ab_out=$(ab -l -n 50 -c 10 "${auth[@]}" "$url")
+        if grep -q 'Non-2xx responses:' <<< "$ab_out"; then
+            echo "Unexpected response while testing $label" >&2
+            return 1
+        fi
 
         local rps mean_ms p95_ms
         rps=$(echo "$ab_out" | grep "Requests per second" | awk '{print $4}')
@@ -342,7 +365,7 @@ if [[ "$SKIP_AB" == "false" ]] && command -v ab &>/dev/null; then
     }
 
     run_ab "Home /" "${TARGET}/"
-    run_ab "Games NES" "${TARGET}/games/nintendo_nes"
+    run_ab "Games NES" "${TARGET}/search?system=nintendo_nes"
     echo ""
 elif [[ "$SKIP_AB" == "false" ]]; then
     echo "(Skipping load test — ab not installed)"

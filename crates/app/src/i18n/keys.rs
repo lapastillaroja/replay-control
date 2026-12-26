@@ -806,6 +806,7 @@ pub enum Key {
 
     // Search
     SearchPlaceholder,
+    SearchTooShort,
     SearchNoResults,
     SearchResultsSummary,
     SearchSystems,

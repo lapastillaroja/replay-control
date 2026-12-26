@@ -4,6 +4,7 @@ use leptos_router::components::{A, Redirect};
 #[cfg(feature = "hydrate")]
 use leptos_router::hooks::use_navigate;
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
+use replay_control_core::search_scoring::SearchText;
 use replay_control_core::systems::system_display_name;
 use replay_control_core::{collection::Collection, insiders::Interface, systems::is_arcade_system};
 use server_fn::ServerFnError;
@@ -37,6 +38,9 @@ async fn search(
     offset: usize,
     modern: bool,
 ) -> Result<GlobalSearchResults, ServerFnError> {
+    if !p.searchable() {
+        return Ok(GlobalSearchResults::default());
+    }
     server_fns::global_search(
         p.query,
         p.hide_hacks,
@@ -166,7 +170,7 @@ fn SearchForm(modern: bool) -> impl IntoView {
         Effect::watch(
             move || debounced_query.get(),
             move |val, _, _| {
-                if !val.trim().is_empty() {
+                if SearchText::classify(val) == SearchText::Ready {
                     save_recent_search(val);
                     recent_searches.set(load_recent_searches());
                 }
@@ -179,14 +183,22 @@ fn SearchForm(modern: bool) -> impl IntoView {
         move || submitted.get(),
         move |params| search(params, 0, modern),
     );
-    let developer_results = Resource::new(
-        move || debounced_query.get(),
-        |q| server_fns::search_by_developer(q, 3),
-    );
-    let board_results = Resource::new(
-        move || debounced_query.get(),
-        |q| server_fns::search_by_board(q, 3),
-    );
+    let match_query = move || {
+        let query = debounced_query.read();
+        (SearchText::classify(&query) == SearchText::Ready).then(|| query.clone())
+    };
+    let developer_results = Resource::new(match_query, |query| async move {
+        match query {
+            Some(q) => server_fns::search_by_developer(q, 3).await,
+            None => Ok(None),
+        }
+    });
+    let board_results = Resource::new(match_query, |query| async move {
+        match query {
+            Some(q) => server_fns::search_by_board(q, 3).await,
+            None => Ok(None),
+        }
+    });
     let apply = Callback::new(move |filter: SearchMatch| {
         scope.update(|s| match filter {
             SearchMatch::Developer(name) => s.developer = name,
@@ -205,7 +217,7 @@ fn SearchForm(modern: bool) -> impl IntoView {
                     .is_none_or(|data| data.total_results == 0)
             })
     });
-    let show_empty_panel = move || !current.read().searchable();
+    let show_empty_panel = move || !current.read().has_criteria();
     let on_recent_click = move |query: String| {
         search_input.set(query.clone());
         debounced_query.set(query);
@@ -482,6 +494,10 @@ fn SearchResults(
     scope: RwSignal<Scope>,
     modern: bool,
 ) -> impl IntoView {
+    if SearchText::classify(&params.query) == SearchText::TooShort {
+        return view! { <p class="empty-state" role="status">{t(locale, Key::SearchTooShort)}</p> }
+            .into_any();
+    }
     if !params.searchable() {
         return ().into_any();
     }

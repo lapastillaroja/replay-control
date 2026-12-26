@@ -78,7 +78,7 @@ fn db_error(error: impl std::fmt::Display) -> ServerFnError {
 #[cfg(feature = "ssr")]
 fn definition(query: &str) -> Result<SearchParams, ServerFnError> {
     let search: SearchParams = serde_json::from_str(query).map_err(db_error)?;
-    if !search.searchable()
+    if !search.has_criteria()
         || search.scope.systems.len() > 256
         || query.len() > 8192
         || (!search.scope.board.is_empty() && ArcadeBoard::from_tag(&search.scope.board).is_none())
@@ -317,7 +317,9 @@ pub async fn change_playlist(
             ..
         }
         | Edit::Search { query, .. } => {
-            definition(query)?;
+            if !definition(query)?.searchable() {
+                return Err(ServerFnError::new("Invalid search"));
+            }
         }
         Edit::Create {
             game: Some(key), ..
@@ -375,6 +377,9 @@ pub async fn change_playlist(
 pub async fn random_search_match(params: SearchParams) -> Result<(String, String), ServerFnError> {
     use rand::seq::IteratorRandom;
     let state = super::app_state()?;
+    if !params.searchable() {
+        return Err(ServerFnError::new("Invalid search"));
+    }
     let item = matching_items(&state, params)
         .await?
         .into_iter()

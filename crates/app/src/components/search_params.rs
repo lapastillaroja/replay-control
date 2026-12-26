@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 
 use leptos_router::params::ParamsMap;
-use replay_control_core::collection::Collection;
+use replay_control_core::{collection::Collection, search_scoring::SearchText};
 
 use replay_control_core::{arcade_board::ArcadeBoard, systems::system_display_name};
 use serde::{Deserialize, Serialize};
@@ -131,6 +131,10 @@ impl SearchParams {
     }
 
     pub fn searchable(&self) -> bool {
+        SearchText::classify(&self.query) != SearchText::TooShort && self.has_criteria()
+    }
+
+    pub fn has_criteria(&self) -> bool {
         self.scope.active()
             || !self.query.trim().is_empty()
             || !self.genre.is_empty()

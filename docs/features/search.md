@@ -10,10 +10,10 @@ Cross-system search accessible from the bottom nav Search tab, the home page sea
 
 ### How It Works
 
-- Type a query (results appear after a short debounce)
+- Type at least two characters. Spaces don’t count. Results appear after a short pause.
+- Leave the search box empty to browse by filters alone. Within a playlist, you can still search by a single character.
 - Search matches against both ROM filenames and display names using word-level fuzzy matching
 - Results are ranked with region preference bonuses and hack/translation penalties
-- Near-instant results across 23K+ games
 
 ### Filters
 

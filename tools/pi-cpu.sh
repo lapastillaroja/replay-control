@@ -23,7 +23,7 @@
 #   PI_PORT     HTTP port (default: 8080)
 #
 # The --browse load mimics one casual user: ~1 request every 2 seconds across
-# home, a system page, a game detail, the manuals deep link, and search. It
+# home, system filters, search, a game or favourites, and playlists. It
 # is intentionally light — under heavy load use load-test.sh instead.
 
 set -euo pipefail
@@ -33,7 +33,12 @@ PI_PASSWORD="${PI_PASS:-replayos}"
 PI_IP="${PI_IP:-replay.local}"
 PI_PORT="${PI_PORT:-8080}"
 SERVICE="replay-control"
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"
+SSH_OPTS=(-o LogLevel=ERROR -o ConnectTimeout=10)
+if [[ -n ${PI_KNOWN_HOSTS:-} ]]; then
+    SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PI_KNOWN_HOSTS")
+else
+    SSH_OPTS+=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+fi
 
 DURATION=10
 BROWSE=false
@@ -58,7 +63,7 @@ chmod +x "$ASKPASS"
 
 run_ssh() {
     SSH_ASKPASS="$ASKPASS" SSH_ASKPASS_REQUIRE=force DISPLAY= \
-        ssh $SSH_OPTS "${PI_USER}@${PI_IP}" "$@"
+        ssh "${SSH_OPTS[@]}" "${PI_USER}@${PI_IP}" "$@"
 }
 
 # HTTPS / auth: set PI_SCHEME=https (+ PI_PORT=8443) for https-by-default builds,
@@ -66,7 +71,13 @@ run_ssh() {
 # instead of a login redirect / "Use HTTPS" page. Wrapping curl applies both.
 PI_SCHEME="${PI_SCHEME:-http}"
 CURL_EXTRA=()
-[[ "$PI_SCHEME" == https ]] && CURL_EXTRA+=(--insecure)
+if [[ "$PI_SCHEME" == https ]]; then
+    if [[ -n ${BENCH_CA_CERT:-} ]]; then
+        CURL_EXTRA+=(--cacert "$BENCH_CA_CERT")
+    else
+        CURL_EXTRA+=(--insecure)
+    fi
+fi
 [[ -n "${PI_COOKIE:-}" ]] && CURL_EXTRA+=(--cookie "$PI_COOKIE")
 curl() { command curl "${CURL_EXTRA[@]}" "$@"; }
 
@@ -80,17 +91,21 @@ fi
 if $BROWSE; then
     BROWSE_PATHS=(
         "/"
-        "/games/nintendo_nes"
-        "/games/sega_genesis"
+        "/search?system=nintendo_nes"
+        "/search?system=sega_smd"
         "/search?q=mario"
-        "/games/snes/Super%20Mario%20World%20%28USA%29.sfc"
-        "/games/snes/Super%20Mario%20World%20%28USA%29.sfc#manuals"
+        "${BENCH_GAME_PATH:-/favorites}"
+        "/playlists"
     )
     BASE="${PI_SCHEME}://${PI_IP}:${PI_PORT}"
+    for path in "${BROWSE_PATHS[@]}"; do
+        status=$(curl -sS -o /dev/null --compressed --max-time 30 -w '%{http_code}' "$BASE$path")
+        [[ $status == 200 ]] || { echo "Browse check failed for $path (HTTP $status)" >&2; exit 1; }
+    done
     (
         while true; do
             for p in "${BROWSE_PATHS[@]}"; do
-                curl -s -o /dev/null --compressed --max-time 30 "${BASE}${p}" || true
+                curl -fsS -o /dev/null --compressed --max-time 30 "${BASE}${p}" || exit 1
                 sleep 2
             done
         done
@@ -131,6 +146,11 @@ output=$(run_ssh "\
     echo \"HOST_PCT=\$host_pct\"; \
     echo \"LOADAVG=\$LOAD\"; \
 ")
+
+if $BROWSE && ! kill -0 "$BROWSE_PID" 2>/dev/null; then
+    echo "Browse workload stopped before sampling finished" >&2
+    exit 1
+fi
 
 if $JSON; then
     pid=$(awk -F= '/^PID=/{print $2}' <<<"$output")

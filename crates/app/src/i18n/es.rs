@@ -971,6 +971,7 @@ pub fn translate(key: Key) -> &'static str {
 
         // Search
         Key::SearchPlaceholder => "Buscar todos los juegos...",
+        Key::SearchTooShort => "Escribe al menos dos caracteres sin contar los espacios.",
         Key::SearchNoResults => "No se encontraron resultados",
         Key::SearchResultsSummary => "resultados en",
         Key::SearchSystems => "sistemas",

@@ -8,7 +8,9 @@
 
 use super::*;
 #[cfg(feature = "ssr")]
-use replay_control_core::{arcade_board::ArcadeBoard, title_utils::filename_stem};
+use replay_control_core::{
+    arcade_board::ArcadeBoard, search_scoring::SearchText, title_utils::filename_stem,
+};
 #[cfg(feature = "ssr")]
 use replay_control_core_server::{
     library::search_recognizer,
@@ -158,6 +160,9 @@ pub async fn global_search(
     use replay_control_core::systems::{self as sys_db};
     use replay_control_core_server::library_db::{GameEntry, LibraryDb};
 
+    if SearchText::classify(&query) == SearchText::TooShort {
+        return Ok(GlobalSearchResults::default());
+    }
     let state = super::app_state()?;
     let region_pref = state.region_preference();
     let region_secondary = state.region_preference_secondary();
@@ -348,10 +353,10 @@ pub async fn search_by_developer(
     query: String,
     limit: usize,
 ) -> Result<Option<DeveloperSearchResult>, ServerFnError> {
-    let q = query.trim().to_lowercase();
-    if q.len() < 2 {
+    if SearchText::classify(&query) != SearchText::Ready {
         return Ok(None);
     }
+    let q = query.trim().to_lowercase();
 
     let state = super::app_state()?;
     let (region_str, region_secondary_str) = super::region_strings(&state);
@@ -424,7 +429,7 @@ pub async fn search_by_board(
     use replay_control_core_server::library::search_recognizer::find_board_matches;
 
     let q = query.trim();
-    if q.len() < 2 {
+    if SearchText::classify(q) != SearchText::Ready {
         return Ok(None);
     }
 

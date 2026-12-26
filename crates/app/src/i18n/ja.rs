@@ -953,6 +953,7 @@ pub fn translate(key: Key) -> &'static str {
 
         // Search
         Key::SearchPlaceholder => "すべてのゲームを検索...",
+        Key::SearchTooShort => "空白を除いて2文字以上入力してください。",
         Key::SearchNoResults => "結果が見つかりません",
         Key::SearchResultsSummary => "件、",
         Key::SearchSystems => "システムで見つかりました",

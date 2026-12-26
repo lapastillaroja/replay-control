@@ -6,6 +6,23 @@
 
 use crate::rom_tags::{self, RegionPreference, RomTier};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchText {
+    Empty,
+    TooShort,
+    Ready,
+}
+
+impl SearchText {
+    pub fn classify(query: &str) -> Self {
+        match query.chars().filter(|c| !c.is_whitespace()).take(2).count() {
+            0 => Self::Empty,
+            1 => Self::TooShort,
+            _ => Self::Ready,
+        }
+    }
+}
+
 /// Split a string into words on whitespace and hyphens, stripping trailing punctuation.
 pub fn split_into_words(s: &str) -> Vec<&str> {
     s.split(|c: char| c.is_whitespace() || c == '-')
@@ -251,6 +268,19 @@ mod tests {
     const PREF: RegionPreference = RegionPreference::Usa;
     /// No secondary preference for most tests.
     const SEC: Option<RegionPreference> = None;
+
+    #[test]
+    fn global_search_counts_non_whitespace_characters() {
+        for query in ["", "  \t　"] {
+            assert_eq!(SearchText::classify(query), SearchText::Empty);
+        }
+        for query in ["a", " a  ", "日", "　日　", "é"] {
+            assert_eq!(SearchText::classify(query), SearchText::TooShort);
+        }
+        for query in ["an", "a b", "日本", " 日　a ", "f3"] {
+            assert_eq!(SearchText::classify(query), SearchText::Ready);
+        }
+    }
 
     // --- Exact match (10_000 base) ---
 

@@ -18,7 +18,7 @@
 #   scroller_deep     POST get_roms_page offset=N/2  — actually renders the
 #                     grid; deep vs shallow exposes OFFSET-pagination cost.
 #   searcher_common   POST global_search query=mario — a typical search.
-#   searcher_broad    POST global_search query=a     — broad worst-case search
+#   searcher_broad    POST global_search query=an    — broad two-character search
 #                     at a deliberately low rate.
 #   detail_reader     POST get_related_games for a real game — the game-detail
 #                     data path.
@@ -288,7 +288,7 @@ log "Browser URL pool: $(wc -l < "$URLS_FILE") page URLs"
 # name | connections | rate (req/s) | kind (get|post) | target | body
 # Aggregate steady rate ~8.5 req/s == a handful of humans actively clicking.
 SEARCH_COMMON_BODY="query=mario&hide_hacks=false&hide_translations=false&hide_betas=false&hide_clones=false&genre=&per_system_limit=10"
-SEARCH_BROAD_BODY="query=a&hide_hacks=false&hide_translations=false&hide_betas=false&hide_clones=false&genre=&per_system_limit=10"
+SEARCH_BROAD_BODY="query=an&hide_hacks=false&hide_translations=false&hide_betas=false&hide_clones=false&genre=&per_system_limit=10"
 PERSONAS=(
     "browser|3|3|get|$URLS_FILE|"
     "scroller_shallow|2|2|post|$ROMS_URL|system=$GRID_SYSTEM&offset=0&limit=100&search="

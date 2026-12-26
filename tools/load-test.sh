@@ -36,7 +36,7 @@ declare -a EP_LABELS=(
     "Search: mario (common)"
     "Search: sonic (common)"
     "Search: street fighter (multi-word)"
-    "Search: a (broad)"
+    "Search: an (broad)"
     "SNES games (light)"
     "Megadrive games (light)"
     "Game detail (light)"
@@ -46,10 +46,10 @@ declare -a EP_PATHS=(
     "/search?q=mario"
     "/search?q=sonic"
     "/search?q=street+fighter"
-    "/search?q=a"
-    "/games/snes"
-    "/games/megadrive"
-    "/games/snes/Super%20Mario%20World%20(USA).sfc"
+    "/search?q=an"
+    "/search?system=nintendo_snes"
+    "/search?system=sega_smd"
+    "${BENCH_GAME_PATH:-/games/nintendo_snes/Super%20Mario%20World%20(USA).sfc}"
 )
 
 # Concurrency levels to test
@@ -130,7 +130,8 @@ fi
 # Warmup
 echo "Warming up..."
 for path in "${EP_PATHS[@]}"; do
-    curl -s -o /dev/null --max-time 60 "${CURL_TLS_ARGS[@]}" "${TARGET}${path}" 2>/dev/null || true
+    status=$(curl -sS -o /dev/null --max-time 60 -w '%{http_code}' "${CURL_TLS_ARGS[@]}" "${TARGET}${path}")
+    [[ $status == 200 ]] || { echo "Warmup failed for $path (HTTP $status)" >&2; exit 1; }
 done
 echo ""
 
