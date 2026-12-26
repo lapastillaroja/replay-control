@@ -784,6 +784,7 @@ const GAME_LIBRARY_SYSTEM_STATS_COLUMNS: &[&str] = &[
     "driver_status_json",
     "refresh_state",
     "updated_at",
+    "ra_id_count",
 ];
 
 const GAME_DETAIL_METADATA_STAGE_COLUMNS: &[&str] = &[
@@ -1287,6 +1288,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let conn = LibraryDb::open(dir.path()).unwrap();
         (conn, dir)
+    }
+
+    #[test]
+    fn reopening_preserves_current_system_stats() {
+        let (conn, dir) = open_temp_db();
+        conn.execute(
+            "INSERT INTO game_library_system_stats (system, ra_id_count) VALUES ('nintendo_nes', 7)",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+
+        let reopened = LibraryDb::open(dir.path()).unwrap();
+        let count: i64 = reopened
+            .query_row(
+                "SELECT ra_id_count FROM game_library_system_stats WHERE system = 'nintendo_nes'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 7);
     }
 
     pub(crate) fn make_game_entry(system: &str, filename: &str, is_m3u: bool) -> GameEntry {
