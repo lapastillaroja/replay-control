@@ -291,7 +291,10 @@ impl ReplayFeature {
         match system {
             "native_games" => {
                 let ext = filename.rsplit_once('.').map_or("", |(_, ext)| ext);
-                if ext.eq_ignore_ascii_case("zdkn") || ext.eq_ignore_ascii_case("zcoi") {
+                if ["zdkn", "zcoi", "zaitd"]
+                    .iter()
+                    .any(|port| ext.eq_ignore_ascii_case(port))
+                {
                     Some(Self::NativePort)
                 } else {
                     Some(Self::NativeGames)
@@ -317,6 +320,7 @@ impl ReplayFeature {
         match self {
             Self::GameCube | Self::Wii | Self::Triforce => Some("gamecube"),
             Self::PlayStation2 => Some("playstation2"),
+            Self::NativePort => Some("native_ports"),
             _ => None,
         }
     }
@@ -378,11 +382,6 @@ impl DeviceCapabilities {
         ) && !self.native_games_available
         {
             return Some(FeatureRestriction::NativeGamesUnavailable);
-        }
-        // The two 2.2 ports require membership even on builds that omit
-        // them from the documented insider_features list.
-        if feature == ReplayFeature::NativePort && self.insider.insider_enabled != Some(true) {
-            return Some(FeatureRestriction::InsiderRequired);
         }
         if feature
             .insider_key()
@@ -1352,27 +1351,29 @@ mod tests {
         for file in ["game.zgm", "game.exe", "game.svm", "game.zsvm"] {
             assert_eq!(caps.restriction(feature(file)), None);
         }
-        for file in ["A/game.ZDKN", "game.zcoi"] {
+        let ports = ["A/game.ZDKN", "game.zcoi", "Ports/game.ZAITD"];
+        for file in ports {
             assert_eq!(
                 caps.restriction(feature(file)),
                 Some(FeatureRestriction::InsiderRequired)
             );
         }
         caps.insider.insider_enabled = Some(true);
-        assert_eq!(caps.restriction(feature("game.zdkn")), None);
-        caps.insider = InsiderCapabilities::default();
-        assert_eq!(
-            caps.restriction(feature("game.zdkn")),
-            Some(FeatureRestriction::InsiderRequired)
-        );
-        assert_eq!(caps.restriction(feature("game.zgm")), None);
-        caps.insider.insider_enabled = Some(true);
-        assert_eq!(caps.restriction(feature("game.zcoi")), None);
+        for file in ports {
+            assert_eq!(caps.restriction(feature(file)), None);
+        }
+        caps.insider.insider_enabled = Some(false);
+        caps.insider.insider_features.clear();
+        for file in ports {
+            assert_eq!(caps.restriction(feature(file)), None);
+        }
         caps.native_games_available = false;
-        assert_eq!(
-            caps.restriction(feature("game.zgm")),
-            Some(FeatureRestriction::NativeGamesUnavailable)
-        );
+        for file in ["game.zgm", "game.zaitd"] {
+            assert_eq!(
+                caps.restriction(feature(file)),
+                Some(FeatureRestriction::NativeGamesUnavailable)
+            );
+        }
         let archive = ReplayFeature::for_game("scummvm", "game.ZSVM").unwrap();
         assert_eq!(caps.restriction(archive), None);
         caps.version = "v2.1.0".into();

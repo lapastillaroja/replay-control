@@ -1802,7 +1802,7 @@ mod tests {
         let storage = StorageLocation::from_path(temp.path().to_path_buf(), StorageKind::Sd);
         let dir = storage.system_roms_dir("native_games").join("Ports");
         fs::create_dir_all(&dir).unwrap();
-        let formats = "scummvm svm zsvm win droid unx ios port apk yyp yyz gmd gmk gm6 gm81 exe anygm zgm zdkn zcoi";
+        let formats = "scummvm svm zsvm win droid unx ios port apk yyp yyz gmd gmk gm6 gm81 exe anygm zgm zdkn zcoi zaitd";
         for ext in formats.split_whitespace() {
             fs::write(
                 dir.join(format!("test-{ext}.{}", ext.to_uppercase())),
@@ -1815,7 +1815,7 @@ mod tests {
         let games = list_roms(&storage, "native_games", RegionPreference::default(), None)
             .await
             .unwrap();
-        assert_eq!(games.len(), 20);
+        assert_eq!(games.len(), formats.split_whitespace().count());
         for ext in formats.split_whitespace() {
             assert!(
                 games.iter().any(

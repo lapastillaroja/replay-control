@@ -21,6 +21,7 @@ def native_library():
         seed_rom("native_games/Ports", "Game Maker.zgm")
         seed_rom("native_games/Ports", "Test Duke.ZDKN")
         seed_rom("native_games", "scumm_monkey.zsvm")
+        seed_rom("native_games", "Alone in the Dark - Derceto Redux.zaitd")
         seed_rom("native_games", "hidden.zip")
         seed_rom("scummvm", "another.zsvm")
         restart_app_and_scan(expect_systems=("scummvm", "native_games"))
@@ -31,8 +32,9 @@ def native_library():
 
 
 def test_native_formats_and_archive_detail(page, native_library):
-    goto_hydrated(page, "/games/native_games")
-    expect(page.locator('a[href*="/games/native_games/"]')).to_have_count(3)
+    goto_hydrated(page, "/search?system=native_games")
+    expect(page.locator('a[href*="/games/native_games/"]')).to_have_count(4)
+    expect(page.locator('a[href$="Redux.zaitd"]')).to_have_count(1)
     expect(page.locator('a[href$="Duke.ZDKN"]')).to_have_count(1)
     icon = page.locator('img[src$="/native_games.png"]').first
     expect(icon).to_have_js_property("complete", True)
@@ -46,5 +48,5 @@ def test_native_formats_and_archive_detail(page, native_library):
     page.locator('a[href$="Maker.zgm"]').click()
     expect(page.get_by_text("/roms/native_games/Ports/Game Maker.zgm")).to_be_visible()
 
-    goto_hydrated(page, "/games/scummvm")
+    goto_hydrated(page, "/search?system=scummvm")
     expect(page.locator('a[href$="another.zsvm"]')).to_have_count(1)

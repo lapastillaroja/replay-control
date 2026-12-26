@@ -1179,20 +1179,27 @@ mod tests {
     async fn native_packages_use_a_per_game_launch_guard() {
         let api = api_for(mock_replay_api(
             "200 OK",
-            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2","replays","update_channel"],"config":{"video_engine":"opengles"}}"#,
+            r#"{"version":"RePlayOS v2.2.19","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2","native_ports"],"config":{"video_engine":"opengles"}}"#,
         ));
         for path in ["Folder/Game.zgm", "monkey.svm", "Other/Game.exe"] {
             ensure_game_launch_allowed(&api, "native_games", path, Locale::En)
                 .await
                 .unwrap();
         }
-        for path in ["Folder/Game.zdkn", "Game.ZCOI"] {
+        for path in ["Folder/Game.zdkn", "Game.ZCOI", "Game.zaitd"] {
             assert!(
                 ensure_game_launch_allowed(&api, "native_games", path, Locale::En)
                     .await
                     .is_err()
             );
         }
+        let public_api = api_for(mock_replay_api(
+            "200 OK",
+            r#"{"version":"RePlayOS v2.5.2","model":"Raspberry Pi 5","insider_enabled":false,"insider_features":["playstation2"],"config":{}}"#,
+        ));
+        ensure_game_launch_allowed(&public_api, "native_games", "Game.zaitd", Locale::En)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

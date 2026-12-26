@@ -979,7 +979,7 @@ pub static SYSTEMS: &[System] = &[
         placeholder_color: "#2a4858",
         extensions: &[
             "scummvm", "svm", "zsvm", "win", "droid", "unx", "ios", "port", "apk", "yyp", "yyz",
-            "gmd", "gmk", "gm6", "gm81", "exe", "anygm", "zgm", "zdkn", "zcoi",
+            "gmd", "gmk", "gm6", "gm81", "exe", "anygm", "zgm", "zdkn", "zcoi", "zaitd",
         ],
         launchbox_platforms: &["ScummVM"],
         hidden: false,
