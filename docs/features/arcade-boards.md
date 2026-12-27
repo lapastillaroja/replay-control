@@ -12,6 +12,10 @@ Arcade games show their board in the info card, labelled with the manufacturer �
 
 The detail page also gains a **More on this board** row — a horizontal scroll of other games on the same board, with a "See all" link to the full board page.
 
+## On Game Lists
+
+Arcade games show their board as a badge next to the other game details in system lists, search results, developer pages, and favorites — for example **CPS-2 (Capcom)**. You can spot the board type while browsing without opening each game's detail page. Board pages already name the board in their title, so their rows leave the badge off. Console games and arcade games without a mapped board show no board badge.
+
 ## Board Pages
 
 Each board has its own page (`/board/:tag`) that works just like the developer pages:

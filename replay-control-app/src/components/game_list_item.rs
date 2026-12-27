@@ -1,6 +1,7 @@
 use leptos::either::Either;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use replay_control_core::arcade_board::ArcadeBoard;
 
 use crate::components::boxart_placeholder::BoxArtPlaceholder;
 use crate::components::confirm_dialog::use_confirm_dialog;
@@ -26,6 +27,14 @@ pub fn GameListItem(
     #[prop(default = None)] genre: Option<String>,
     #[prop(default = None)] rating: Option<f32>,
     #[prop(default = None)] driver_status: Option<String>,
+    /// Curated arcade hardware board, shown as a badge so the board is visible
+    /// without opening the game detail page.
+    #[prop(default = None)]
+    board: Option<ArcadeBoard>,
+    /// Board-scoped pages (e.g. `/board/:tag`) pass `false` because the board
+    /// is already named in the page title.
+    #[prop(default = true)]
+    show_board: bool,
     /// Pre-resolved system display name. When provided, avoids a server-side lookup.
     #[prop(default = None)]
     system_display: Option<String>,
@@ -38,6 +47,7 @@ pub fn GameListItem(
     let placeholder_name = StoredValue::new(display_name.clone());
     let placeholder_system = StoredValue::new(system.get_value());
     let row_label = StoredValue::new(display_name.clone());
+    let board = if show_board { board } else { None };
 
     let game_href = StoredValue::new(format!(
         "/games/{}/{}",
@@ -176,6 +186,14 @@ pub fn GameListItem(
                     <Show when=move || show_system>
                         <span class="game-list-system">{system_label.get_value()}</span>
                     </Show>
+                    {board.map(|b| view! {
+                        <span
+                            class="search-badge search-badge-board"
+                            title=move || format!("{}: {}", t(i18n.locale.get(), Key::GameDetailBoard), b.display_label())
+                        >
+                            {b.display_label()}
+                        </span>
+                    })}
                     <Show when=move || has_genre>
                         <span class="search-badge search-badge-genre">{genre.get_value()}</span>
                     </Show>

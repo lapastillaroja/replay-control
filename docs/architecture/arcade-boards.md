@@ -62,6 +62,7 @@ Because the board column is written during scan, **changing the attribution or t
 All board queries live on `LibraryDb` (no SQL in the app crate) and exclude clones / translations / hacks / specials so counts match the original release set.
 
 - **Board page** (`/board/:tag`, `pages/board.rs`) mirrors the developer page. Server fns `get_board_games` / `get_board_genres` drive it via `LibraryDb::board_systems`, `board_genre_groups`, and `search_game_library` with `SearchFilter::board` set.
+- **Game list rows** — `RomListEntry.board` (`server_fns/mod.rs`) carries the `ArcadeBoard` resolved in `GameEntry.board` to the shared `GameListItem`, which renders it as a `.search-badge-board` badge beside the system/genre/rating badges. `FavoriteWithArt.board` does the same for favorites rows (`FavItem`), enriched from `lookup_game_entries`. `/board/:tag` passes `show_board = false` because the board is already the page title.
 - **Search** uses `replay-control-core-server::library::search_recognizer` two ways: `recognize()` strips a leading/trailing board phrase into `SearchFilter::board` (the per-system ROM-list pill), and `find_board_matches()` token-scores every board against the query for the `/search` discovery block (`search_by_board` → top match + others, reusing `games_by_board` and `board_game_counts`).
 - **Recommendations** (`server_fns/recommendations.rs`) add `LibraryDb::top_boards` as a Discover-pill candidate and as spotlight rotation type 6, both linking to `/board/:tag` and reusing the shared pill / `GameSection` rendering.
 

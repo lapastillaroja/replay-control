@@ -193,7 +193,12 @@ async fn board_facet_scopes_to_the_named_board() {
     let data = post_form::<GetBoardGames>(app, format!("board_tag={tag}&offset=0&limit=10")).await;
 
     assert_eq!(data["total"], 2, "only the two CPS-2 games should count");
-    assert_eq!(data["roms"].as_array().unwrap().len(), 2);
+    let roms = data["roms"].as_array().unwrap();
+    assert_eq!(roms.len(), 2);
+    assert!(
+        roms.iter().all(|r| r["board"] == "Cps2"),
+        "facet rows should keep their board metadata: {roms:?}"
+    );
     assert_eq!(data["board_tag"], tag);
 }
 

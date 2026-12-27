@@ -39,6 +39,7 @@ Each system page is built for scanning a large ROM set quickly:
 Game cards use the same basic layout across library lists, search results, developer pages, series pages, recommendations, and favorites. That keeps the important actions predictable:
 
 - Tap the card to open the [Game Detail](game-detail.md) page
+- Arcade games show their hardware board as a badge on list rows and favorites when it is known (see [Arcade Boards](arcade-boards.md))
 - Use the star to add or remove a [Favorite](favorites.md)
 - Launch the game from the detail page or supported quick-action surfaces
 - Rename or delete ROM files from the game detail page when you are signed in as an admin

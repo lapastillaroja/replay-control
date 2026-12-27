@@ -7,14 +7,19 @@ use axum::http::{Request, StatusCode, header};
 use axum::routing::{get, post, put};
 use http_body_util::BodyExt;
 use replay_control_app::server_fns;
+use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::auth::AuthRole;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core_server::auth::AuthStore;
+use replay_control_core_server::favorites;
+use replay_control_core_server::library_db::GameEntry;
 use replay_control_core_server::settings::{write_first_setup_done, write_replay_api_token};
 use server_fn::ServerFn;
 use tower::ServiceExt;
 
-use common::{TestEnv, init_executor, register_server_fns, test_guarded_router, test_router};
+use common::{
+    TestEnv, init_executor, register_server_fns, seed_system, test_guarded_router, test_router,
+};
 use replay_control_app::api::{StorageStatus, with_auth_guard};
 
 /// SSR tests require the Leptos executor and server function registration.
@@ -96,6 +101,143 @@ async fn game_detail_page_renders_info_table_rows() {
     assert!(html.contains("game-info-table"));
     assert!(html.contains("game-info-row"));
     assert!(html.contains("TestGame.nes"));
+}
+
+fn arcade_entry(
+    filename: &str,
+    title: &str,
+    developer: &str,
+    board: Option<ArcadeBoard>,
+) -> GameEntry {
+    GameEntry {
+        system: "arcade_fbneo".to_string(),
+        rom_filename: filename.to_string(),
+        rom_path: format!("roms/arcade_fbneo/{filename}"),
+        display_name: Some(title.to_string()),
+        base_title: title.to_string(),
+        genre: Some("Fighting".to_string()),
+        genre_group: "Fighting".to_string(),
+        developer: developer.to_string(),
+        board,
+        ..Default::default()
+    }
+}
+
+async fn seed_board_library(env: &TestEnv) {
+    seed_system(
+        &env.state,
+        "arcade_fbneo",
+        vec![
+            arcade_entry(
+                "sf2.zip",
+                "Street Fighter II",
+                "Capcom",
+                Some(ArcadeBoard::Cps2),
+            ),
+            arcade_entry("unmapped.zip", "Unmapped Arcade", "SNK", None),
+        ],
+    )
+    .await;
+}
+
+async fn get_html(app: &axum::Router, uri: &str) -> String {
+    let resp = app
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "GET {uri}");
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn game_list_shows_board_badge_only_when_board_is_known() {
+    setup();
+    let env = TestEnv::new().await;
+    seed_board_library(&env).await;
+    let app = test_router(env.state.clone());
+
+    let html = get_html(&app, "/games/arcade_fbneo").await;
+
+    assert!(html.contains("Street Fighter II"));
+    assert!(html.contains("Unmapped Arcade"));
+    assert!(html.contains("CPS-2 (Capcom)"));
+    assert_eq!(
+        html.matches("search-badge-board").count(),
+        1,
+        "only the game with a mapped board renders a board badge"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_and_developer_results_show_board_badge() {
+    setup();
+    let env = TestEnv::new().await;
+    seed_board_library(&env).await;
+    let app = test_router(env.state.clone());
+
+    let search_html = get_html(&app, "/search?q=Street").await;
+    assert!(search_html.contains("Street Fighter II"));
+    assert_eq!(
+        search_html.matches("search-badge-board").count(),
+        1,
+        "search result should carry the board badge"
+    );
+    assert!(search_html.contains("CPS-2 (Capcom)"));
+
+    let developer_html = get_html(&app, "/developer/Capcom").await;
+    assert!(developer_html.contains("Street Fighter II"));
+    assert_eq!(
+        developer_html.matches("search-badge-board").count(),
+        1,
+        "developer page row should carry the board badge"
+    );
+    assert!(developer_html.contains("CPS-2 (Capcom)"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn board_page_suppresses_redundant_board_badge() {
+    setup();
+    let env = TestEnv::new().await;
+    seed_board_library(&env).await;
+    let app = test_router(env.state.clone());
+
+    let html = get_html(&app, "/board/cps2").await;
+    assert!(html.contains("Street Fighter II"));
+    assert!(
+        html.contains("CPS-2 (Capcom)"),
+        "page title names the board"
+    );
+    assert!(
+        !html.contains("search-badge-board"),
+        "board-scoped rows should omit the redundant board badge"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn favorites_row_shows_board_badge() {
+    setup();
+    let env = TestEnv::new().await;
+    seed_board_library(&env).await;
+    favorites::add_favorite(
+        &env.state.storage(),
+        "arcade_fbneo",
+        "roms/arcade_fbneo/sf2.zip",
+        false,
+    )
+    .await
+    .expect("seed favorite marker");
+    let app = test_router(env.state.clone());
+
+    let html = get_html(&app, "/favorites").await;
+    assert!(html.contains("sf2.zip"));
+    assert!(html.contains("CPS-2 (Capcom)"));
+    assert_eq!(
+        html.matches("search-badge-board").count(),
+        1,
+        "favorite row should carry the board badge"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

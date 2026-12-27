@@ -8,6 +8,10 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 > Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
 
+### Added
+
+- Arcade board badges on game list rows and favorites show the hardware board (for example **CPS-2 (Capcom)**) without opening the game detail page. (#161)
+
 ### Changed
 
 - **Update Now** stays on the 1.x release line. Both Stable and Beta find compatible updates and show their release notes even when newer major versions are available.

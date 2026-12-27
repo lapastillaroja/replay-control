@@ -278,6 +278,8 @@ pub fn BoardPage() -> impl IntoView {
                                                 genre=genre
                                                 rating=rom.rating
                                                 driver_status=rom.driver_status.clone()
+                                                board=rom.board
+                                                show_board=false
                                                 system_display=sys_display
                                             /> }
                                         }).collect::<Vec<_>>()}
@@ -297,6 +299,8 @@ pub fn BoardPage() -> impl IntoView {
                                                     genre=genre
                                                     rating=rom.rating
                                                     driver_status=rom.driver_status.clone()
+                                                    board=rom.board
+                                                    show_board=false
                                                     system_display=sys_display
                                                 /> }
                                             }).collect::<Vec<_>>()

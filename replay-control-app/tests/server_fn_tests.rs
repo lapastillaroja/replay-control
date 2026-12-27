@@ -5,6 +5,9 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use replay_control_core::arcade_board::ArcadeBoard;
+use replay_control_core_server::favorites;
+use replay_control_core_server::library_db::GameEntry;
 use replay_control_core_server::user_data_db::{ManualOrigin, UserDataDb};
 use server_fn::ServerFn;
 use tower::ServiceExt;
@@ -25,6 +28,27 @@ fn form_body(params: &[(&str, &str)]) -> String {
         .map(|(key, value)| format!("{key}={}", urlencoding::encode(value)))
         .collect::<Vec<_>>()
         .join("&")
+}
+
+fn arcade_entry(
+    system: &str,
+    filename: &str,
+    title: &str,
+    developer: &str,
+    board: Option<ArcadeBoard>,
+) -> GameEntry {
+    GameEntry {
+        system: system.to_string(),
+        rom_filename: filename.to_string(),
+        rom_path: format!("roms/{system}/{filename}"),
+        display_name: Some(title.to_string()),
+        base_title: title.to_string(),
+        genre: Some("Fighting".to_string()),
+        genre_group: "Fighting".to_string(),
+        developer: developer.to_string(),
+        board,
+        ..Default::default()
+    }
 }
 
 fn manual_upload_body(boundary: &str, filename: &str, content_type: &str, content: &str) -> String {
@@ -156,6 +180,115 @@ async fn sfn_get_roms_page_returns_roms() {
 
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     assert!(!body.is_empty(), "response body should not be empty");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sfn_get_roms_page_carries_arcade_board_and_omits_it_when_unknown() {
+    setup();
+    let env = TestEnv::new().await;
+    common::seed_system(
+        &env.state,
+        "arcade_fbneo",
+        vec![
+            arcade_entry(
+                "arcade_fbneo",
+                "sf2.zip",
+                "Street Fighter II",
+                "Capcom",
+                Some(ArcadeBoard::Cps2),
+            ),
+            arcade_entry(
+                "arcade_fbneo",
+                "mslug.zip",
+                "Metal Slug",
+                "SNK",
+                Some(ArcadeBoard::NeoGeoMvs),
+            ),
+            arcade_entry(
+                "arcade_fbneo",
+                "unmapped.zip",
+                "Unmapped Arcade",
+                "Unknown",
+                None,
+            ),
+        ],
+    )
+    .await;
+    let app = test_router(env.state.clone());
+
+    let page = post_json::<server_fns::GetRomsPage>(
+        app.clone(),
+        form_body(&[
+            ("system", "arcade_fbneo"),
+            ("offset", "0"),
+            ("limit", "50"),
+            ("search", ""),
+        ]),
+    )
+    .await;
+
+    let roms = page["roms"].as_array().expect("roms array");
+    let find = |filename: &str| {
+        roms.iter()
+            .find(|r| r["rom_filename"] == filename)
+            .unwrap_or_else(|| panic!("missing row for {filename}"))
+    };
+    assert_eq!(find("sf2.zip")["board"], "Cps2");
+    assert_eq!(find("mslug.zip")["board"], "NeoGeoMvs");
+    assert!(
+        find("unmapped.zip").get("board").is_none(),
+        "a game without a mapped board omits the board field"
+    );
+
+    // Console rows never carry an arcade board.
+    let nes = post_json::<server_fns::GetRomsPage>(
+        app,
+        form_body(&[
+            ("system", "nintendo_nes"),
+            ("offset", "0"),
+            ("limit", "50"),
+            ("search", ""),
+        ]),
+    )
+    .await;
+    let nes_roms = nes["roms"].as_array().expect("NES roms array");
+    assert!(!nes_roms.is_empty());
+    assert!(
+        nes_roms.iter().all(|r| r.get("board").is_none()),
+        "console rows should not expose a board: {nes_roms:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sfn_get_favorites_carries_arcade_board() {
+    setup();
+    let env = TestEnv::new().await;
+    common::seed_system(
+        &env.state,
+        "arcade_fbneo",
+        vec![arcade_entry(
+            "arcade_fbneo",
+            "sf2.zip",
+            "Street Fighter II",
+            "Capcom",
+            Some(ArcadeBoard::Cps2),
+        )],
+    )
+    .await;
+    favorites::add_favorite(
+        &env.state.storage(),
+        "arcade_fbneo",
+        "roms/arcade_fbneo/sf2.zip",
+        false,
+    )
+    .await
+    .expect("seed favorite marker");
+    let app = test_router(env.state.clone());
+
+    let favorites = post_json::<server_fns::GetFavorites>(app, String::new()).await;
+    let list = favorites.as_array().expect("favorites array");
+    assert_eq!(list.len(), 1, "one favorite expected: {favorites}");
+    assert_eq!(list[0]["board"], "Cps2");
 }
 
 /// POST a server function (form-encoded) and parse its JSON response.

@@ -404,6 +404,7 @@ pub fn RomList(system: String) -> impl IntoView {
                                             genre
                                             rating=rom.rating
                                             driver_status=rom.driver_status
+                                            board=rom.board
                                             show_system=false
                                             show_favorite=true
                                         />
@@ -425,6 +426,7 @@ pub fn RomList(system: String) -> impl IntoView {
                                                 genre
                                                 rating=rom.rating
                                                 driver_status=rom.driver_status
+                                                board=rom.board
                                                 show_system=false
                                                 show_favorite=true
                                             />

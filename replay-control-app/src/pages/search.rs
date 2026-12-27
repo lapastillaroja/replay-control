@@ -556,6 +556,7 @@ fn SearchResultItem(result: RomListEntry) -> impl IntoView {
             genre=genre
             rating=result.rating
             driver_status=result.driver_status.clone()
+            board=result.board
         />
     }
 }

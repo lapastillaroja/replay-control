@@ -2,6 +2,7 @@ use crate::components::status_message::StatusMessage;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
+use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::systems::system_abbreviation;
 use server_fn::ServerFnError;
 
@@ -362,7 +363,7 @@ where
                 key=|f| f.fav.marker_filename.clone()
                 let:f
             >
-                <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre show_system=true remove_fav=remove_fav.clone() />
+                <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre board=f.board show_system=true remove_fav=remove_fav.clone() />
             </For>
         </div>
     }
@@ -406,7 +407,7 @@ where
                             </h3>
                             {favs.into_iter().map(|f| {
                                 let remove_fav = remove_fav.clone();
-                                view! { <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre show_system=false remove_fav /> }
+                                view! { <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre board=f.board show_system=false remove_fav /> }
                             }).collect::<Vec<_>>()}
                         </div>
                     }
@@ -421,6 +422,7 @@ fn FavItem<F>(
     fav: crate::server_fns::Favorite,
     box_art_url: Option<String>,
     #[prop(default = None)] genre: Option<String>,
+    #[prop(default = None)] board: Option<ArcadeBoard>,
     show_system: bool,
     remove_fav: F,
 ) -> impl IntoView
@@ -519,6 +521,14 @@ where
                 <span class="fav-name">{rom_name}</span>
                 <div class="fav-badges">
                     {system_display.map(|s| view! { <span class="fav-system">{s}</span> })}
+                    {board.map(|b| view! {
+                        <span
+                            class="search-badge search-badge-board"
+                            title=move || format!("{}: {}", t(i18n.locale.get(), Key::GameDetailBoard), b.display_label())
+                        >
+                            {b.display_label()}
+                        </span>
+                    })}
                     <Show when=move || has_genre>
                         <span class="search-badge search-badge-genre">{genre.get_value()}</span>
                     </Show>
@@ -1085,7 +1095,7 @@ fn SystemFavoritesContent(favs: Vec<FavoriteWithArt>) -> impl IntoView {
                     key=|f| f.fav.marker_filename.clone()
                     let:f
                 >
-                    <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre show_system=false remove_fav />
+                    <FavItem fav=f.fav box_art_url=f.box_art_url genre=f.genre board=f.board show_system=false remove_fav />
                 </For>
             </div>
         </Show>
