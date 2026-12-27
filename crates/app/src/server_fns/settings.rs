@@ -21,6 +21,8 @@ use replay_control_core_server::config::ReplayConfig;
 use replay_control_core_server::security::tls::{
     TlsCertificateStatus, regenerate_self_signed_certificate, tls_certificate_status,
 };
+#[cfg(feature = "ssr")]
+use replay_control_core_server::settings::{read_update_channel, repositories};
 
 #[cfg(feature = "ssr")]
 const STANDALONE_SAVE_SKIPPED: &str = "Save skipped (standalone mode)";
@@ -1097,28 +1099,21 @@ pub async fn check_for_updates() -> Result<UpdateCheck, ServerFnError> {
 #[server(prefix = "/sfn")]
 pub async fn get_update_channel() -> Result<String, ServerFnError> {
     let state = super::app_state()?;
-    Ok(
-        replay_control_core_server::settings::read_update_channel(&state.settings)
-            .as_str()
-            .to_string(),
-    )
+    Ok(read_update_channel(&state.settings).as_str().to_string())
 }
 
-/// Save the update channel and trigger an immediate re-check.
+/// The caller checks for updates once the change has been saved.
 #[server(prefix = "/sfn")]
 pub async fn save_update_channel(channel: String) -> Result<(), ServerFnError> {
+    let channel = match channel.as_str() {
+        "stable" => UpdateChannel::Stable,
+        "beta" => UpdateChannel::Beta,
+        _ => return Err(ServerFnError::new("Invalid update channel")),
+    };
     let state = super::app_state()?;
-    let channel_val = replay_control_core::update::UpdateChannel::from_str_value(&channel);
-    replay_control_core_server::settings::write_update_channel(&state.settings, channel_val)
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
-    // The re-check handles stale state unless an install owns the directory.
-    let state_clone = state.clone();
-    tokio::spawn(async move {
-        match crate::api::updates::perform_update_check(&state_clone).await {
-            Ok(_) => {}
-            Err(e) => tracing::debug!("Re-check after channel switch failed: {e}"),
-        }
-    });
+    repositories::save(&state.settings, channel)
+        .map_err(|error| ServerFnError::new(error.to_string()))?;
+    crate::api::updates::clear_available_update(&state);
     Ok(())
 }
 

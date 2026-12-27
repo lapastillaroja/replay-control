@@ -119,7 +119,7 @@ use replay_control_core_server::config::{ReplayConfig, replay_config_path};
 use replay_control_core_server::data_dir::DataDir;
 use replay_control_core_server::insiders::Insiders;
 use replay_control_core_server::roms::{StorageProbe, probe_storage_ready};
-use replay_control_core_server::settings::UserPreferences;
+use replay_control_core_server::settings::{UserPreferences, repositories};
 use replay_control_core_server::storage::{StorageKind, StorageLocation};
 use replay_control_core_server::update::read_available_update;
 use replay_control_core_server::{
@@ -791,6 +791,12 @@ impl AppState {
             && let Some(ref s) = storage
         {
             settings.migrate_from_storage(&s.root)?;
+        }
+
+        if (std::env::var_os("REPLAY_CONTROL_PACKAGED").is_some() || crate::is_container())
+            && let Err(error) = repositories::initialize(&settings)
+        {
+            tracing::warn!("Could not synchronize update channel: {error}");
         }
 
         // Load all user preferences from settings.cfg once at startup.

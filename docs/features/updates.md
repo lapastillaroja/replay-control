@@ -12,10 +12,14 @@ Updates are managed from the **Settings** page under the **Updates** section. Th
 
 Choose between two release channels:
 
-- **Stable** -- production-ready releases (default)
-- **Beta** -- pre-release builds with new features that may have rough edges
+- **Stable** offers only newer stable releases.
+- **Beta** offers the newest eligible release, including both betas and stable versions. For example, after 2.0.0-beta.1 you can receive 2.0.0-beta.2 and then 2.0.0.
 
-Switch channels from the dropdown in the Updates section. The app immediately checks for available updates when you change channels.
+The [beta installer](install.md#install-the-beta) selects Beta for you. Changing channels in Settings triggers an immediate check. Switching to Stable while running a beta keeps your current version until a newer stable release is available. You don’t need to reinstall or restart.
+
+On RePlayOS, the same choice controls system updates for Replay Control. This also works on Debian and Fedora when you use a repository managed by Replay Control. If you installed a downloaded package without adding a repository, use **Update Now**. Custom repositories stay untouched.
+
+On Flatpak and Docker, the selector controls update notices. To change automatic updates, switch your Flatpak remote or the image tag on the host. The beta remote and the `beta` image tag both follow newer stable releases too.
 
 ## Automatic Checks
 

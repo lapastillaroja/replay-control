@@ -144,7 +144,7 @@ Optional [GitHub](https://github.com/) personal access token for downloading thu
 
 ## Update Channel
 
-Choose between **Stable** (default) and **Beta** release channels. See [Auto-Updates](updates.md) for details.
+Choose **Stable** for stable releases only or **Beta** for both beta and stable releases. See [Auto-Updates](updates.md) for details.
 
 ## Analytics
 

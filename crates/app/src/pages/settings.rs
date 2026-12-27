@@ -590,7 +590,7 @@ fn UpdatesSectionContent(
 #[component]
 fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
     let i18n = use_i18n();
-    let channel_value = RwSignal::new("stable".to_string());
+    let channel_value = RwSignal::new(String::new());
     let channel = Resource::new(|| (), |_| server_fns::get_update_channel());
     Effect::new(move || {
         if let Some(Ok(val)) = channel.get() {
@@ -634,6 +634,7 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
     let on_channel_change = move |ev: leptos::ev::Event| {
         let value = leptos::prelude::event_target_value(&ev);
         let prev = channel_value.get_untracked();
+        checking.set(true);
         channel_value.set(value.clone());
         check_error.set(None);
         up_to_date.set(false);
@@ -641,6 +642,7 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
             match server_fns::save_update_channel(value).await {
                 Ok(()) => run_check(),
                 Err(e) => {
+                    checking.set(false);
                     channel_value.set(prev);
                     check_error.set(Some(server_fns::format_error(e)));
                 }
@@ -658,6 +660,7 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
         }>
             <select
                 class="form-input"
+                disabled=move || checking.get() || channel_value.read().is_empty()
                 on:change=on_channel_change
                 prop:value=move || channel_value.get()
             >
@@ -679,6 +682,9 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
             </button>
         </div>
 
+        <Show when=move || crate::is_flatpak() || crate::is_container()>
+            <p class="form-hint">{move || t(i18n.locale.get(), Key::ExternalUpdateChannel)}</p>
+        </Show>
         <Show when=move || up_to_date.get() && update_state.read().installable().is_none()>
             <div class="status-msg status-ok">{move || t(i18n.locale.get(), Key::UpdateUpToDate)}</div>
         </Show>

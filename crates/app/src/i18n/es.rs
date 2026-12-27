@@ -1115,6 +1115,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::UpdateNow => "Actualizar ahora",
         Key::UpdateCheckButton => "Buscar actualizaciones",
         Key::UpdateChecking => "Comprobando...",
+        Key::ExternalUpdateChannel => {
+            "Esto cambia los avisos de actualización. El repositorio de Flatpak o la imagen del contenedor se mantienen."
+        }
         Key::UpdateChannelStable => "Estable",
         Key::UpdateChannelBeta => "Beta",
         Key::UpdateCurrentVersion => "Versión actual: v{0} ({1})",

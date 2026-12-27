@@ -15,6 +15,9 @@ use replay_control_core::error::{Error, Result};
 use replay_control_core::locale::Locale;
 use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core::skins::SkinId;
+use replay_control_core::update::UpdateChannel;
+
+pub mod repositories;
 
 /// Resolved settings directory. Contains `settings.cfg`.
 #[derive(Debug, Clone)]
@@ -444,15 +447,12 @@ pub fn write_replay_api_token(store: &SettingsStore, token: &str) -> Result<()> 
 }
 
 /// Read the update channel from settings.
-pub fn read_update_channel(store: &SettingsStore) -> replay_control_core::update::UpdateChannel {
-    replay_control_core::update::UpdateChannel::from_str_value(store.load().update_channel())
+pub fn read_update_channel(store: &SettingsStore) -> UpdateChannel {
+    UpdateChannel::from_str_value(store.load().update_channel())
 }
 
 /// Write the update channel to settings.
-pub fn write_update_channel(
-    store: &SettingsStore,
-    channel: replay_control_core::update::UpdateChannel,
-) -> Result<()> {
+pub fn write_update_channel(store: &SettingsStore, channel: UpdateChannel) -> Result<()> {
     let mut settings = store.load();
     settings.set_update_channel(channel.as_str());
     store.save(&settings)
@@ -864,32 +864,23 @@ mod tests {
     #[test]
     fn update_channel_default_stable() {
         let store = test_store();
-        assert_eq!(
-            read_update_channel(&store),
-            replay_control_core::update::UpdateChannel::Stable
-        );
+        assert_eq!(read_update_channel(&store), UpdateChannel::Stable);
     }
 
     #[test]
     fn write_and_read_update_channel_beta() {
         let store = test_store();
-        write_update_channel(&store, replay_control_core::update::UpdateChannel::Beta).unwrap();
-        assert_eq!(
-            read_update_channel(&store),
-            replay_control_core::update::UpdateChannel::Beta
-        );
+        write_update_channel(&store, UpdateChannel::Beta).unwrap();
+        assert_eq!(read_update_channel(&store), UpdateChannel::Beta);
     }
 
     #[test]
     fn update_channel_preserves_other_keys() {
         let store = test_store();
         write_region_preference(&store, RegionPreference::Japan).unwrap();
-        write_update_channel(&store, replay_control_core::update::UpdateChannel::Beta).unwrap();
+        write_update_channel(&store, UpdateChannel::Beta).unwrap();
         assert_eq!(read_region_preference(&store), RegionPreference::Japan);
-        assert_eq!(
-            read_update_channel(&store),
-            replay_control_core::update::UpdateChannel::Beta
-        );
+        assert_eq!(read_update_channel(&store), UpdateChannel::Beta);
     }
 
     // --- Skipped version tests ---

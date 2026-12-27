@@ -463,7 +463,11 @@ impl AppSettings {
     }
 
     pub fn update_channel(&self) -> &str {
-        self.inner.get("update_channel").unwrap_or("stable")
+        self.configured_update_channel().unwrap_or("stable")
+    }
+
+    pub(crate) fn configured_update_channel(&self) -> Option<&str> {
+        self.inner.get("update_channel")
     }
 
     pub fn skipped_version(&self) -> Option<&str> {
@@ -598,7 +602,7 @@ impl AppSettings {
     }
 }
 
-fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     let parent = path.parent().ok_or_else(|| {
         Error::Other(format!(
             "cannot write config file {}: path has no parent directory",

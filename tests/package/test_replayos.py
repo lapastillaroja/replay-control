@@ -371,6 +371,12 @@ def _update_to_next_beta(container, path):
 
     call("login_admin", "password=integration-test")
     assert "beta" in call("get_update_channel")
+    source = "/etc/apt/sources.list.d/replay-control.sources"
+    call("save_update_channel", "channel=stable")
+    assert "Suites: stable" in container.read(source).splitlines()
+    assert package.app_version not in call("check_for_updates")
+    call("save_update_channel", "channel=beta")
+    assert "Suites: stable beta" in container.read(source).splitlines()
     available = call("check_for_updates")
     assert package.app_version in available, available
     previous_pid = container.read("/run/replay-control-test.pid")

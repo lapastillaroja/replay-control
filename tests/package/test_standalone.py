@@ -1,6 +1,7 @@
 """Debian and Fedora standalone package integration."""
 
 import json
+import runpy
 
 import pytest
 
@@ -15,7 +16,7 @@ from scenarios import (
     upgrade_from_signed_source,
     wait_storage,
 )
-from support import eventually, package_version
+from support import ROOT, eventually, package_version
 
 
 def test_standalone_install_update_and_recovery(package, container_factory, browser_enabled):
@@ -224,3 +225,50 @@ def test_default_debian_installer_migrates_archive_layout(package, container_fac
     assert not container.exists("/etc/systemd/system/replay-control.service")
     assert not container.exists("/usr/local/bin/replay-control-app")
     assert not container.exists("/usr/local/share/replay/site")
+
+
+def test_update_channel_switch(package, container_factory):
+    if package.arch == "arm64":
+        pytest.skip("Covered by the RePlayOS upgrade scenario")
+    container = container_factory()
+    container.exec("mkdir", "-p", "/srv/roms")
+    configure(container, storage="/srv", mock_updates=True)
+    install_package(container, package)
+    container.wait_http()
+    pid = container.read("/run/replay-control-test.pid")
+    settings = "/etc/replay-control/settings.cfg"
+    default = "beta" if "-beta." in package.app_version else "stable"
+    assert f'update_channel = "{default}"' in container.read(settings)
+    if package.kind == "rpm":
+        source = "/etc/yum.repos.d/replay-control.repo"
+        render = runpy.run_path(str(ROOT / "scripts/sign-packages.py"))["rpm_source"]
+    else:
+        source = "/etc/apt/sources.list.d/replay-control.sources"
+
+        def render(channel):
+            suites = "stable beta" if channel == "beta" else "stable"
+            return f"# Managed by Replay Control install.sh\nSuites: {suites}\nSigned-By:\n key"
+
+    route = container.output("grep", "-aoE", "/sfn/save_update_channel[0-9]+",
+                             "/usr/bin/replay-control-app").splitlines()[0]
+
+    def save(channel):
+        return container.http(route, method="POST", data=f"channel={channel}",
+                              headers=("content-type: application/x-www-form-urlencoded",
+                                       "accept: application/x-www-form-urlencoded"))
+
+    container.write(source, render(default) + "\n")
+    for channel in ("stable", "beta"):
+        status, body = save(channel)
+        assert status == 200 and "ServerError" not in body, body
+        assert container.read(source) == render(channel)
+        assert f'update_channel = "{channel}"' in container.read(settings)
+    container.write(source, "# Managed by Replay Control\ninvalid\n")
+    status, body = save("stable")
+    assert "Invalid managed repository" in body, (status, body)
+    assert 'update_channel = "beta"' in container.read(settings)
+    container.write(source, "# Custom\n")
+    assert save("stable")[0] == 200
+    assert container.read(source) == "# Custom"
+    assert 'update_channel = "stable"' in container.read(settings)
+    assert container.read("/run/replay-control-test.pid") == pid

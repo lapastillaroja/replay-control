@@ -1091,6 +1091,9 @@ pub fn translate(key: Key) -> &'static str {
         Key::UpdateNow => "今すぐアップデート",
         Key::UpdateCheckButton => "アップデートを確認",
         Key::UpdateChecking => "確認中...",
+        Key::ExternalUpdateChannel => {
+            "更新通知の対象を変更します。Flatpak のリモートやコンテナのイメージは変わりません。"
+        }
         Key::UpdateChannelStable => "安定版",
         Key::UpdateChannelBeta => "ベータ版",
         Key::UpdateCurrentVersion => "現在のバージョン: v{0} ({1})",

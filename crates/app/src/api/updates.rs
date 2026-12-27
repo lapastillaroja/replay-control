@@ -109,18 +109,23 @@ fn publish_updates(state: &AppState, updates: &UpdateCheck) {
     });
 }
 
+pub fn clear_available_update(state: &AppState) {
+    if !update_install_active(state) {
+        update_io::nuke_update_dir();
+        publish_updates(state, &UpdateCheck::default());
+    }
+}
+
 pub fn skip_update(state: &AppState, version: &str) {
-    let mut updates = state.updates.read().expect("updates lock").clone();
-    if updates
+    if state
+        .updates
+        .read()
+        .expect("updates lock")
         .installable
         .as_ref()
         .is_some_and(|update| update.version == version)
     {
-        updates.installable = None;
-        if !update_install_active(state) {
-            update_io::nuke_update_dir();
-        }
-        publish_updates(state, &updates);
+        clear_available_update(state);
     }
 }
 

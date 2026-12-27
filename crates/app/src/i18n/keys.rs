@@ -930,6 +930,7 @@ pub enum Key {
     UpdateNow,
     UpdateCheckButton,
     UpdateChecking,
+    ExternalUpdateChannel,
     UpdateChannelStable,
     UpdateChannelBeta,
     UpdateCurrentVersion,
