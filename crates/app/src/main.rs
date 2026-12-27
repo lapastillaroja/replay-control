@@ -25,12 +25,14 @@ mod ssr {
     use replay_control_app::{is_container, is_flatpak};
     use replay_control_core::runtime_env::HostKind;
     use replay_control_core::skins;
+    use replay_control_core::update::UpdateChannel;
     use replay_control_core_server::replay_service::{detect_host, packaged_standalone};
     use replay_control_core_server::save_states::{list_save_state_files, save_state_preview_path};
     use replay_control_core_server::security::tls::{
         ensure_self_signed_certificate, install_default_crypto_provider,
         regenerate_self_signed_certificate,
     };
+    use replay_control_core_server::settings::{SettingsStore, write_update_channel};
     use reqwest::{Certificate, Client, redirect::Policy};
     use serde::Serialize;
     use std::net::SocketAddr;
@@ -68,6 +70,10 @@ mod ssr {
         /// Probe the local HTTPS server with this PEM certificate and exit.
         #[arg(long, value_name = "CERTIFICATE")]
         healthcheck: Option<PathBuf>,
+
+        /// Set the installed service's update channel and exit.
+        #[arg(long, value_parser = ["stable", "beta"], conflicts_with = "healthcheck")]
+        set_update_channel: Option<String>,
 
         /// HTTP port. With HTTPS enabled, this serves the HTTPS guidance page.
         #[arg(short, long, default_value = "8080")]
@@ -1124,6 +1130,20 @@ mod ssr {
     pub async fn run() {
         install_default_crypto_provider();
         let mut cli = Cli::parse();
+        if let Some(channel) = cli.set_update_channel {
+            let store = SettingsStore::new(
+                cli.settings_path
+                    .as_deref()
+                    .unwrap_or("/etc/replay-control"),
+            );
+            if let Err(error) =
+                write_update_channel(&store, UpdateChannel::from_str_value(&channel))
+            {
+                eprintln!("Could not set update channel: {error}");
+                std::process::exit(1);
+            }
+            return;
+        }
         if let Some(cert) = cli.healthcheck.take() {
             if let Err(error) = healthcheck(cli.https_port, cert).await {
                 eprintln!("HTTPS health check failed: {error}");

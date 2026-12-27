@@ -1,13 +1,15 @@
 """Exercise release publication in memory. No Cloudflare credentials required."""
 
 import json
+import subprocess
+from pathlib import Path
 from unittest.mock import patch
 
 import boto3
 import pytest
 from moto import mock_aws
 
-from scripts.publish_packages import publish
+from scripts.publish_packages import container_tags, publish
 
 BUCKET = "replay-control-packages"
 
@@ -23,7 +25,12 @@ def client():
 def tree(tmp_path, version):
     channel = "beta" if "-" in version else "stable"
     root = tmp_path / version
+    other = "stable" if channel == "beta" else "beta"
     paths = [
+        f"apt/dists/{other}/InRelease",
+        f"rpm/{other}/x86_64/repodata/repomd.xml",
+        f"rpm/{other}/x86_64/repodata/repomd.xml.asc",
+        *(f"apt/dists/{other}/main/binary-{arch}/Packages.gz" for arch in ("arm64", "amd64")),
         "keys/replay-control.asc",
         f"apt/dists/{channel}/InRelease",
         f"rpm/{channel}/x86_64/repodata/repomd.xml",
@@ -222,3 +229,66 @@ def test_ambiguous_history_failure_does_not_revert_committed_indexes(tmp_path, c
     assert (
         get(Bucket=BUCKET, Key="apt/dists/stable/InRelease")["Body"].read() == b"2.0.1"
     )
+
+
+def test_beta_tracks_stable_without_rolling_back(tmp_path, client):
+    def content(key):
+        return client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode()
+
+    tags = []
+    for version, expected in (
+        ("2.0.0-beta.1", ["beta"]),
+        ("2.0.0", ["latest", "beta"]),
+        ("2.1.0-beta.1", ["beta"]),
+        ("2.0.1", ["latest"]),
+    ):
+        tags.append("v" + version)
+        assert list(container_tags(version, tags)) == expected
+        publish(client, BUCKET, tree(tmp_path, version), version)
+        if "beta" in expected:
+            assert content("flatpak/beta/summary") == version
+        if "latest" in expected:
+            assert content("flatpak/stable/summary") == version
+    assert content("flatpak/beta/summary") == "2.1.0-beta.1"
+    assert content("apt/dists/beta/InRelease") == "2.1.0-beta.1"
+    assert content("rpm/stable/x86_64/repodata/repomd.xml") == "2.0.1"
+    assert not list(container_tags("2.0.0", tags))
+
+
+@pytest.mark.parametrize("latest", ["v2.0.0", "v2.1.0-beta.10"])
+def test_beta_installer_selects_newest_release(latest):
+    installer = (Path(__file__).resolve().parents[2] / "install.sh").read_text()
+    script = installer.removesuffix('main "$@"\n') + """
+fixture=$1
+curl() { printf '%s' "$fixture"; }
+install_release() { echo "selected $1 $2"; }
+MODE=local
+VERSION=beta
+install_package
+"""
+    tags = ["v1.3.2", "v2.0.0-beta.2", "v2.0.0-beta.10", latest]
+    if "beta" in latest:
+        tags += ["v2.1.0-beta.2", "v2.0.0"]
+    releases = json.dumps([{"tag_name": tag} for tag in tags])
+    result = subprocess.run(["bash", "-s", "--", releases], input=script, check=True, text=True, capture_output=True)
+    assert f"selected {latest[1:]} beta" in result.stdout
+
+
+def test_retry_interrupted_flatpak_promotion(tmp_path, client):
+    beta = "2.0.0-beta.1"
+    publish(client, BUCKET, tree(tmp_path, beta), beta)
+    stable = tree(tmp_path, "2.0.0")
+    put = client.put_object
+
+    def interrupt(**kwargs):
+        if kwargs["Key"] == "flatpak/beta/summary" and not isinstance(kwargs["Body"], bytes):
+            raise ConnectionError("interrupted promotion")
+        return put(**kwargs)
+
+    with patch.object(client, "put_object", side_effect=interrupt), pytest.raises(ConnectionError):
+        publish(client, BUCKET, stable, "2.0.0")
+    for suffix in ("summary", "summary.sig"):
+        key = f"flatpak/beta/{suffix}"
+        assert client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() == beta
+    publish(client, BUCKET, stable, "2.0.0")
+    assert client.get_object(Bucket=BUCKET, Key="flatpak/beta/summary")["Body"].read() == b"2.0.0"

@@ -63,6 +63,25 @@ PACKAGE_SIGNING_SUBKEY=$(gpg --batch --export-secret-subkeys | base64 -w0)
 sign
 unset PACKAGE_SIGNING_SUBKEY
 verify
+grep -qx 'Suites: stable beta' repository/replay-control-beta.sources
+test "$(grep -cx 'enabled=1' repository/replay-control-beta.repo)" = 2
+sed -e "s|https://packages.replaycontrol.com|file://$work/repository|" \
+    -e "s|/etc/apt/keyrings|$work/assets|" repository/replay-control-beta.sources > test.sources
+chmod 711 "$work"
+mkdir -p lists/partial
+apt-get -o Dir::State::lists="$work/lists" -o Dir::Etc::sourcelist="$work/test.sources" -o Dir::Etc::sourceparts=- \
+    -o APT::Get::List-Cleanup=false --error-on=any update
+for channel in stable beta; do
+    index="repository/rpm/$channel/x86_64/repodata/repomd.xml"
+    gpg --verify "$index.asc" "$index"
+done
+if command -v dnf >/dev/null; then
+    mkdir repos
+    sed -e "s|https://packages.replaycontrol.com|file://$work/repository|" \
+        -e "s|/etc/pki/rpm-gpg|$work/assets|" repository/replay-control-beta.repo > repos/replay-control.repo
+    dnf --releasever=42 --setopt=reposdir="$work/repos" --setopt=cachedir="$work/cache" \
+        --setopt=persistdir="$work/persist" -y list --available replay-control
+fi
 flatpak --user remote-add --gpg-import=assets/replay-control.asc local-test "file://$work/repository/flatpak/beta"
 flatpak --user install --noninteractive --no-deps --no-deploy local-test "$app"
 PACKAGE_SIGNING_FINGERPRINT=0000000000000000000000000000000000000000 reject verify

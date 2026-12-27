@@ -1,16 +1,14 @@
 """Reusable package operations, without shell-based assertions."""
 
-import hashlib
 import json
 import re
 
 from support import ROOT, assert_owned, eventually, package_version
 
 
-def configure(container, *, storage=None, https_port=8443, mock_updates=False, skip_seed=True):
+def configure(container, *, storage=None, https_port=8443, mock_updates=False):
     lines = ["REPLAY_PORT=8080", f"REPLAY_HTTPS_PORT={https_port}"]
-    if skip_seed:
-        lines.append("REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=1")
+    lines.append("REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=1")
     if storage:
         lines.append(f"REPLAY_STORAGE_PATH={storage}")
     if mock_updates:
@@ -30,8 +28,8 @@ def install_package(container, package, *, update_index=True):
         )
 
 
-def install_release(container, package, *, on_pi):
-    """Run the installer against a disposable signed release and APT index."""
+def prepare_release(container, package):
+    """Stage a disposable signed release and APT index."""
     channel = "beta" if "-beta." in package.app_version else "stable"
     # Redirect only the network origins. Use the real Debian signature verifiers.
     script = (ROOT / "install.sh").read_text()
@@ -39,13 +37,24 @@ def install_release(container, package, *, on_pi):
     script = script.replace("https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc", "file:///srv/key.asc")
     script = script.replace("https://github.com/lapastillaroja/replay-control/releases/download/v$version", "file:///root")
     script = script.replace("https://api.github.com/repos/$REPO/releases/latest", "file:///root/latest")
-    container.write("/root/latest", json.dumps({"tag_name": "v" + package.app_version}))
+    script = script.replace("https://api.github.com/repos/$REPO/releases?per_page=100", "file:///root/releases.json")
+    release = {"tag_name": "v" + package.app_version, "prerelease": channel == "beta"}
+    stable = {"tag_name": "v1.3.2"} if channel == "beta" else release
+    container.write("/root/latest", json.dumps(stable))
+    container.write("/root/releases.json", json.dumps([release, {"tag_name": "v1.3.2"}]))
     container.write("/root/install-new.sh", script)
     container.copy("scripts/sign-packages.py", "/root/sign-packages.py")
     container.exec("apt-get", "update", "-qq")
     container.copy("tests/package/sign_debian_fixture.py", "/root/sign_debian_fixture.py")
     container.exec("python3", "/root/sign_debian_fixture.py", package.app_version, channel, package.arch)
+    return channel
+
+
+def install_release(container, package, *, on_pi):
+    channel = prepare_release(container, package)
     args = ["bash", "/root/install-new.sh"]
+    if channel == "beta":
+        args += ["--version", "beta"]
     if not on_pi:
         args.append("--package")
     source = "/etc/apt/sources.list.d/replay-control.sources"
@@ -65,7 +74,9 @@ def install_release(container, package, *, on_pi):
     assert not container.exists(source)
     container.exec("mv", deb + ".good", deb)
     container.exec(*args)
-    assert f"Suites: {channel}" in container.read(source)
+    assert f'update_channel = "{channel}"' in container.read("/etc/replay-control/settings.cfg")
+    suites = "stable beta" if channel == "beta" else "stable"
+    assert f"Suites: {suites}" in container.read(source).splitlines()
     assert "BEGIN PGP PUBLIC KEY BLOCK" in container.read(source)
     refresh_signed_source(container)
     assert "file:/srv/apt" in container.output("apt-cache", "policy", "replay-control")
@@ -173,17 +184,22 @@ def prepare_mock_release(container, package):
     name = package.path.name
     container.exec("mkdir", "-p", "/root/mock/repos/lapastillaroja/replay-control/releases/tags")
     container.exec("ln", "-f", f"/root/{name}", f"/root/mock/{name}")
-    checksum = hashlib.sha256(package.path.read_bytes()).hexdigest()
+    checksum = container.output("sha256sum", f"/root/mock/{name}").split()[0]
     container.write("/root/mock/checksums.sha256", f"{checksum}  {name}\n")
     assets = [name, "checksums.sha256"]
-    release = {"assets": [
-        {"name": asset, "browser_download_url": f"http://127.0.0.1:9000/{asset}"}
-        for asset in assets
-    ]}
+    release = {
+        "tag_name": "v" + package.app_version,
+        "prerelease": "-beta." in package.app_version,
+        "assets": [
+            {"name": asset, "browser_download_url": f"http://127.0.0.1:9000/{asset}"}
+            for asset in assets
+        ],
+    }
     container.write(
         f"/root/mock/repos/lapastillaroja/replay-control/releases/tags/v{package.app_version}",
         json.dumps(release),
     )
+    container.write("/root/mock/repos/lapastillaroja/replay-control/releases/index.html", json.dumps([release]))
     container.exec("python3", "-m", "http.server", "9000", "--bind", "127.0.0.1", "-d", "/root/mock", detached=True)
     eventually(lambda: container.http("/checksums.sha256", port=9000, secure=False)[0] == 200, "mock release server", timeout=30)
 

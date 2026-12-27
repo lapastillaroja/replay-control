@@ -15,6 +15,7 @@ key_file.write_text(run("gpg", "--armor", "--export", key) + "\n")
 
 version, channel, arch = sys.argv[1:]
 signing["build_apt"](Path("/root"), Path("/srv"), version, channel, key, architectures=(arch,))
+signing["empty_apt"](Path("/srv"), "stable" if channel == "beta" else "beta", key, (arch,))
 deb = Path(f"/root/replay-control_{version}_{arch}.deb")
 manifest = Path("/root/checksums.sha256")
 manifest.write_text(f"{signing['digest'](deb)}  {deb.name}\n")

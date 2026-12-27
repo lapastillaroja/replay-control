@@ -81,9 +81,24 @@ if [[ $analytics != false ]]; then
     echo 'Disable analytics in Replay Control Settings before Pi package validation.' >&2
     exit 1
 fi
-test -s /media/sd/.replay-control/user_data.db
+user_data_digest() {
+    python3 - <<'PYTHON'
+import hashlib, re, sqlite3
+from pathlib import Path
+config = dict(re.findall(r'^\s*(system_storage|system_data_location)\s*=\s*"([^"]+)"', Path('/media/sd/config/replay.cfg').read_text(), re.M))
+kind = config.get("system_storage", "sd")
+assert kind in ("usb", "sd", "nfs", "nvme")
+root = Path("/media") / kind / ".replay-control"
+suffix = (root / "storage-id").read_text().strip().split("-")[-1]
+assert re.fullmatch("[0-9a-f]{8}", suffix)
+data = Path("/media/sd/.replay-control") if config.get("system_data_location") == "local_sd" else root
+path = data / "storages" / suffix / "user_data.db"
+db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+print(hashlib.sha256("\n".join(db.iterdump()).encode()).hexdigest())
+PYTHON
+}
 settings_before=$(sha256sum "$settings_file" | cut -d' ' -f1)
-user_data_before=$(python3 -c 'import hashlib, sqlite3; db = sqlite3.connect("file:/media/sd/.replay-control/user_data.db?mode=ro", uri=True); print(hashlib.sha256("\n".join(db.iterdump()).encode()).hexdigest())')
+user_data_before=$(user_data_digest)
 mapfile -t library_dbs < <(find /var/lib/replay-control/storages -mindepth 2 -maxdepth 2 -name library.db -type f)
 (( ${#library_dbs[@]} > 0 ))
 for db in "${library_dbs[@]}"; do test -s "$db"; done
@@ -145,9 +160,8 @@ curl -fsS http://127.0.0.1:8080/api/version | grep -q "\"version\":\"$app_versio
 curl -kfsS https://127.0.0.1:8443/api/version | grep -q "\"version\":\"$app_version\""
 dpkg -V replay-control
 test -s /etc/replay-control/settings.cfg
-test -s /media/sd/.replay-control/user_data.db
 test "$(sha256sum /etc/replay-control/settings.cfg | cut -d' ' -f1)" = "$settings_before"
-test "$(python3 -c 'import hashlib, sqlite3; db = sqlite3.connect("file:/media/sd/.replay-control/user_data.db?mode=ro", uri=True); print(hashlib.sha256("\n".join(db.iterdump()).encode()).hexdigest())')" = "$user_data_before"
+test "$(user_data_digest)" = "$user_data_before"
 for db in "${library_dbs[@]}"; do test -s "$db"; done
 echo "Pi package update passed: $version; replay-system remained $replay_before"
 REMOTE

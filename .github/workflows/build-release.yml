@@ -442,11 +442,12 @@ jobs:
             -t "$IMAGE:$version" --metadata-file metadata.json image
           digest=$(jq -er '."containerimage.digest"' metadata.json)
           cosign sign --yes "$IMAGE@$digest"
-          channel=latest
-          if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
-          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
-            --json tagName,isPrerelease | jq -r --arg channel "$channel" \
-            '.[] | select(.isPrerelease == ($channel == "beta")) | .tagName' | sort -V | tail -1)
-          if [[ "$TAG" == "$newest" ]]; then
+          channels=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
+            --json tagName --jq '.[].tagName' | python3 -c '
+          import sys
+          from scripts.publish_packages import container_tags
+          print(*container_tags(sys.argv[1], sys.stdin.read().split()))
+          ' "$version")
+          for channel in $channels; do
             docker buildx imagetools create --tag "$IMAGE:$channel" "$IMAGE@$digest"
-          fi
+          done

@@ -103,6 +103,20 @@ def build_apt(assets, repo, version, channel, key, *, architectures=("arm64", "a
         content = (packages + "\n\n").encode()
         (index / "Packages").write_bytes(content)
         (index / "Packages.gz").write_bytes(gzip.compress(content, mtime=0))
+    sign_suite(suite, channel, key, architectures)
+
+
+def empty_apt(repo, channel, key, architectures=("arm64", "amd64")):
+    suite = repo / "apt/dists" / channel
+    for arch in architectures:
+        index = suite / "main" / f"binary-{arch}"
+        index.mkdir(parents=True)
+        (index / "Packages").touch()
+        (index / "Packages.gz").write_bytes(gzip.compress(b"", mtime=0))
+    sign_suite(suite, channel, key, architectures)
+
+
+def sign_suite(suite, channel, key, architectures):
     release = suite / "Release"
     fields = {
         "Origin": "Replay Control",
@@ -160,6 +174,22 @@ def build_rpm(assets, repo, version, channel, key, work):
     root = repo / "rpm" / channel / "x86_64"
     root.mkdir(parents=True)
     shutil.copyfile(rpm, root / rpm.name)
+    index_rpm(root, key)
+
+
+def rpm_source(channel):
+    sections = ["# Managed by Replay Control"]
+    for name in ("stable", "beta"):
+        enabled = int(name == "stable" or channel == "beta")
+        sections.append(
+            f"[replay-control-{name}]\nname=Replay Control {name}\n"
+            f"baseurl={BASE}/rpm/{name}/$basearch/\nenabled={enabled}\n"
+            "gpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/replay-control.asc"
+        )
+    return "\n".join(sections)
+
+
+def index_rpm(root, key):
     run("createrepo_c", "--checksum", "sha256", root)
     sign(root / "repodata/repomd.xml", key)
 
@@ -250,10 +280,16 @@ def main():
         pub.write_text(run("gpg", "--armor", "--export", key) + "\n")
         build_apt(assets, repo, version, channel, key)
         build_rpm(assets, repo, version, channel, key, work)
+        other = "stable" if channel == "beta" else "beta"
+        empty_apt(repo, other, key)
+        empty = repo / "rpm" / other / "x86_64"
+        empty.mkdir(parents=True)
+        index_rpm(empty, key)
+        suites = "stable beta" if channel == "beta" else "stable"
         encoded = build_flatpak(assets, repo, version, channel, key, public, work)
         for ext, body in {
-            "sources": f"Types: deb\nURIs: {BASE}/apt\nSuites: {channel}\nComponents: main\nSigned-By: /etc/apt/keyrings/replay-control.asc",
-            "repo": f"[replay-control-{channel}]\nname=Replay Control {channel}\nbaseurl={BASE}/rpm/{channel}/$basearch/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/replay-control.asc",
+            "sources": f"# Managed by Replay Control\nTypes: deb\nURIs: {BASE}/apt\nSuites: {suites}\nComponents: main\nSigned-By: /etc/apt/keyrings/replay-control.asc",
+            "repo": rpm_source(channel),
             "flatpakrepo": f"[Flatpak Repo]\nTitle=Replay Control {channel}\nUrl={BASE}/flatpak/{channel}/\nGPGKey={encoded}",
         }.items():
             (repo / f"replay-control-{channel}.{ext}").write_text(body + "\n")

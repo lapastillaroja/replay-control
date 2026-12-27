@@ -25,15 +25,15 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
     container = container_factory()
     root = "/srv"
     container.exec("mkdir", "-p", f"{root}/roms", "/srv/other/roms", "/srv/other/bios", "/srv/fail/roms")
-    configure(container, skip_seed=package.kind == "deb")
+    configure(container)
+    container.exec("mkdir", "-p", "/var/lib/replay-control/cache")
+    container.write(
+        "/var/lib/replay-control/cache/launchbox-metadata.xml",
+        '<?xml version="1.0"?><LaunchBox><Game><Name>Package Test Game</Name>'
+        '<DatabaseID>424242</DatabaseID><Platform>Nintendo Entertainment System</Platform>'
+        '<Overview>Package integration fixture.</Overview></Game></LaunchBox>',
+    )
     if package.kind == "deb":
-        container.exec("mkdir", "-p", "/var/lib/replay-control/cache")
-        container.write(
-            "/var/lib/replay-control/cache/launchbox-metadata.xml",
-            '<?xml version="1.0"?><LaunchBox><Game><Name>Package Test Game</Name>'
-            '<DatabaseID>424242</DatabaseID><Platform>Nintendo Entertainment System</Platform>'
-            '<Overview>Package integration fixture.</Overview></Game></LaunchBox>',
-        )
         install_release(container, package, on_pi=False)
     else:
         install_package(container, package)
@@ -67,20 +67,18 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
     assert container.exists("/var/lib/replay-control/storages")
 
     assert "Storage location" in container.wait_http("/settings")
-    if package.kind == "deb":
-        eventually(
-            lambda: container.exec(
-                "python3", "-c",
-                'import sqlite3; db=sqlite3.connect("/var/lib/replay-control/external_metadata.db"); '
-                'assert db.execute("SELECT COUNT(*) FROM provider_game WHERE provider = ?", '
-                '("launchbox",)).fetchone()[0] == 1',
-                check=False,
-            ).returncode == 0,
-            "LaunchBox metadata import",
-        )
-        assert not container.exists("/srv/.replay-control-data/external_metadata.db")
-    else:
-        _check_fedora_metadata_and_route(container)
+    eventually(
+        lambda: container.exec(
+            "python3", "-c",
+            'import sqlite3; db=sqlite3.connect("/var/lib/replay-control/external_metadata.db"); '
+            'assert db.execute("SELECT COUNT(*) FROM provider_game WHERE provider = ?", '
+            '("launchbox",)).fetchone()[0] == 1',
+            check=False,
+        ).returncode == 0,
+        "LaunchBox metadata import",
+    )
+    assert not container.exists("/srv/.replay-control-data/external_metadata.db")
+    _check_server_route(container)
 
     _check_storage_switching(container)
     configure(container, storage=root, mock_updates=True)
@@ -158,11 +156,7 @@ def _wait_active_root(container, expected, description):
     eventually(matches, description)
 
 
-def _check_fedora_metadata_and_route(container):
-    eventually(
-        lambda: "Downloading LaunchBox metadata from" in container.read("/var/log/replay-control-test.log"),
-        "Fedora automatic metadata download",
-    )
+def _check_server_route(container):
     container.copy("tests/package/extract-server-function-route.py", "/root/extract-server-function-route.py")
     wasm_hash = container.read("/usr/share/replay-control/site/hash.txt").split("wasm: ")[1].splitlines()[0]
     route = container.output(

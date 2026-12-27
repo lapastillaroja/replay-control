@@ -55,6 +55,13 @@ def files(root, version, channel):
     for arch in ("arm64", "amd64"):
         required.add(f"apt/pool/{channel}/{arch}/replay-control_{version}_{arch}.deb")
         required.add(f"apt/dists/{channel}/main/binary-{arch}/Packages.gz")
+    other = "stable" if channel == "beta" else "beta"
+    required.update({
+        f"apt/dists/{other}/InRelease",
+        f"rpm/{other}/x86_64/repodata/repomd.xml",
+        f"rpm/{other}/x86_64/repodata/repomd.xml.asc",
+        *(f"apt/dists/{other}/main/binary-{arch}/Packages.gz" for arch in ("arm64", "amd64")),
+    })
     paths = {}
     for path in root.rglob("*"):
         if path.is_symlink():
@@ -64,6 +71,8 @@ def files(root, version, channel):
         name = path.relative_to(root).as_posix()
         if name not in required and not name.startswith(
             (
+                f"apt/dists/{other}/",
+                f"rpm/{other}/x86_64/repodata/",
                 f"apt/dists/{channel}/",
                 f"rpm/{channel}/x86_64/repodata/",
                 f"flatpak/{channel}/",
@@ -80,7 +89,25 @@ def release_number(version):
     match = re.fullmatch(r"2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", version)
     if not match:
         raise ValueError("Expected an RC2 release version")
-    return tuple(map(int, match.groups("0")))
+    minor, patch, beta = match.groups()
+    return int(minor), int(patch), beta is None, int(beta or 0)
+
+
+def container_tags(version, tags):
+    current = release_number(version)
+    newest = stable = current
+    for tag in tags:
+        try:
+            candidate = release_number(tag.removeprefix("v"))
+        except ValueError:
+            continue
+        newest = max(candidate, newest)
+        if "-" not in tag:
+            stable = max(candidate, stable)
+    if "-" not in version and current == stable:
+        yield "latest"
+    if current == newest:
+        yield "beta"
 
 
 def read_history(client, bucket, history):
@@ -122,13 +149,43 @@ def write_history(client, bucket, history, previous, keep):
 
 
 def publish(client, bucket, root, version):
-    number = release_number(version)
+    release_number(version)
     channel = "beta" if "-" in version else "stable"
     paths = files(root, version, channel)
+
+    # Both package managers need signed indexes even before the first stable release.
+    other = "stable" if channel == "beta" else "beta"
+    empty = {
+        name: paths.pop(name)
+        for name in list(paths)
+        if name.startswith((f"apt/dists/{other}/", f"rpm/{other}/"))
+    }
+    publish_tree(client, bucket, empty, None, other)
+
+    # A Flatpak installation follows a single remote. Mirror the newest signed tree.
+    preview = {
+        name.replace("flatpak/stable/", "flatpak/beta/"): path
+        for name, path in paths.items()
+        if name.startswith(f"flatpak/{channel}/")
+    }
+    if channel == "beta":
+        for name in preview:
+            del paths[name]
+    publish_tree(client, bucket, paths, version, channel)
+    publish_tree(client, bucket, preview, version, "flatpak-beta")
+
+
+def publish_tree(client, bucket, paths, version, channel):
     history = f"history/{channel}.json"
     previous = read_history(client, bucket, history)
-    if previous and number < release_number(previous[0]["version"]):
-        raise ValueError("Refusing to roll the channel back")
+    if previous:
+        if version is None:
+            return
+        latest = previous[0]["version"]
+        if latest and release_number(version) < release_number(latest):
+            if channel == "flatpak-beta":
+                return
+            raise ValueError("Refusing to roll the channel back")
     hashes = {}
     for name, path in paths.items():
         with path.open("rb") as source:
@@ -186,6 +243,8 @@ def publish(client, bucket, root, version):
         if errors:
             raise RuntimeError("Incomplete rollback: " + ", ".join(errors)) from failure
         raise
+    if channel == "flatpak-beta":
+        channel = "beta"
     retained = {key for entry in keep for key in entry["files"]}
     for entry in releases[RETAIN:]:
         for key in entry["files"].keys() - retained:

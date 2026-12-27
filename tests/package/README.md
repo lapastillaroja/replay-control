@@ -13,6 +13,8 @@ tests/package/run-fedora.sh x86_64 replay-control-VERSION-1.x86_64.rpm
 tests/package/validate-pi.sh replay-control_VERSION_arm64.deb [pi-host]
 ```
 
+The arm64 beta scenario installs the published 1.3.2 archive through the default menu path, then migrates with `--version beta` against a local signed repository. Set `PACKAGE_TEST_NEXT_DEB` to a newer arm64 package to continue through the authenticated **Check for Updates** and **Update Now** actions. Both packages must report their own version at runtime.
+
 If Playwright's Chromium browser is installed, set `RUN_BROWSER_E2E=1` on the amd64 or Fedora command to check that the packaged HTTPS site hydrates, its server function routes match the native binary, and the standalone checklist shows storage followed by metadata. Fedora checks that the startup pipeline enters the automatic metadata fetch path. Debian uses a small local metadata source and checks that startup imports it into the host data directory. The amd64 run also checks that the post-reconnect update page displays both success and actionable failure results.
 
 CI builds amd64 Debian and Fedora packages from its build artifacts and runs both pytest scenarios with `RUN_BROWSER_E2E=1`. It also builds, installs, and smoke-tests the Flatpak on Ubuntu 24.04. The Flatpak test checks hydration, the local storage link and a simulated release download. It uses app-owned folders and does not exercise the graphical portal chooser. The arm64 suite remains available for local validation. Container commands and HTTP assertions live in `support.py` and `scenarios.py`; only the v1 archive fixture, service shims, and Pi validator remain shell scripts.

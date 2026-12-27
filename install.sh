@@ -83,7 +83,7 @@ VERSION="${REPLAY_CONTROL_VERSION:-latest}"
 
 # Candidate storage roots that may hold the .replay-control/ data dir.
 # Mirrors crates/core-server/src/platform/storage.rs.
-REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd /media/nfs)
+REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd)
 
 # ── Cleanup ─────────────────────────────────────────────────────────────────
 
@@ -106,12 +106,12 @@ ${BOLD}FLAGS${RESET}
     --uninstall         Remove the app from a connected Pi via SSH
                         (preserves user data on storage, /var/lib/replay-control,
                         /etc/replay-control, and the env file)
-    --purge             Like --uninstall but also wipes ALL Replay Control
+    --purge             Like --uninstall but also wipes local Replay Control
                         data: /var/lib/replay-control/ (per-storage library
                         DBs + host-global external_metadata.db + cache),
                         /etc/replay-control (host settings),
-                        .replay-control/ on storage (user_data.db, downloaded
-                        media, storage-id), and the env file. ROMs, saves,
+                        .replay-control/ on local drives (user_data.db, downloaded
+                        media, storage-id), and the env file. NFS, ROMs, saves,
                         captures, and BIOS are NOT touched.
     --yes               Skip the confirmation prompt for --purge
     --ip ADDRESS        Skip Pi discovery, use this IP address
@@ -224,22 +224,13 @@ parse_args() {
 resolve_version() {
 
     if [[ "$VERSION" == "beta" ]]; then
-        info "Querying GitHub for latest beta release..."
-        local tag
-        local releases
+        info "Querying GitHub for the newest stable or beta release..."
+        local tag releases
         releases=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100")
-        if command -v python3 >/dev/null; then
-            tag=$(printf '%s' "$releases" | python3 -c 'import json,sys; print(next((r["tag_name"] for r in json.load(sys.stdin) if r.get("prerelease") and not r.get("draft")), ""))')
-        elif command -v jq >/dev/null; then
-            tag=$(printf '%s' "$releases" | jq -r '[.[] | select(.prerelease == true and .draft == false) | .tag_name][0] // ""')
-        else
-            # GitHub's pretty-printed API response has one release field per
-            # line. Use awk on minimal Pi images.
-            tag=$(printf '%s\n' "$releases" | awk -F '"' '
-                /"tag_name"[[:space:]]*:/ { tag=$4 }
-                /"prerelease"[[:space:]]*:[[:space:]]*true/ && tag ~ /^v/ { print tag; exit }
-            ')
-        fi
+        # The public endpoint excludes drafts. Sort prereleases before the final version.
+        tag=$(printf '%s\n' "$releases" |
+            grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?"' |
+            cut -d '"' -f4 | sed 's/-beta/~beta/' | sort -V | tail -1 | sed 's/~beta/-beta/' || true)
         if [[ -z "$tag" ]]; then
             fatal "No releases found. Check https://github.com/$REPO/releases"
         fi
@@ -258,9 +249,29 @@ resolve_version() {
             fatal "Could not determine the latest stable release. Retry or specify --version."
         fi
     fi
-    [[ "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] ||
+    [[ "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ || "$VERSION" == v1.3.2 ]] ||
         fatal "No signed RC2 release found for $VERSION. Try --version beta."
 }
+
+# The RePlayOS menu requests latest. Retire this bridge when 2.0 is stable.
+install_stable_v1() (
+    set -euo pipefail
+    local script digest
+    script=$(mktemp)
+    trap 'rm -f "$script"' EXIT
+    curl -fsSL -o "$script" "https://github.com/$REPO/releases/download/v1.3.2/install.sh"
+    if command -v sha256sum >/dev/null; then
+        digest=$(sha256sum "$script")
+    else
+        digest=$(shasum -a 256 "$script")
+    fi
+    [[ ${digest%% *} == fce393e66819e20583010f391936eb94daf2d5284df875448b9dacb4bedeaac1 ]] ||
+        fatal "Invalid 1.3.2 installer checksum"
+    local args=(--version v1.3.2)
+    if [[ "$MODE" == ssh ]]; then args+=(--ip "$PI_ADDR"); fi
+    if $PACKAGE_REQUESTED; then args+=(--package); fi
+    PI_PASS="$PI_PASSWORD" bash "$script" "${args[@]}"
+)
 
 install_package() {
     local destination="this machine"
@@ -274,6 +285,15 @@ install_package() {
         [[ -n "$PACKAGE_FILE" ]] || dry "Would configure signed APT updates for the release channel"
         return
     fi
+    if [[ -z "$PACKAGE_FILE" ]]; then
+        local channel=stable
+        if [[ "$VERSION" == beta || "$VERSION" == *-beta.* ]]; then channel=beta; fi
+        resolve_version
+        if [[ "$VERSION" == v1.3.2 ]]; then
+            install_stable_v1
+            return
+        fi
+    fi
     if [[ "$MODE" == ssh ]]; then
         setup_askpass
     fi
@@ -281,23 +301,25 @@ install_package() {
         install_local_file || fatal "Debian package installation failed on $destination"
         return
     fi
-    resolve_version
     if [[ "$MODE" == ssh ]]; then
-        run_ssh bash -s -- "${VERSION#v}" < <(
+        run_ssh bash -s -- "${VERSION#v}" "$channel" < <(
             declare -f install_release install_verified_package
-            printf 'install_release "$1"\n'
+            printf 'install_release "$1" "$2"\n'
         )
     else
-        install_release "${VERSION#v}"
+        install_release "${VERSION#v}" "$channel"
     fi
 }
 
 install_release() (
     set -euo pipefail
-    local version=$1 arch channel=stable
+    local version=$1 arch channel=$2
     arch=$(dpkg --print-architecture)
     [[ "$arch" == arm64 || "$arch" == amd64 ]] || exit 1
-    [[ "$version" != *-beta.* ]] || channel=beta
+    local suites=stable
+    if [[ "$channel" == beta ]]; then
+        suites="stable beta"
+    fi
     local base="https://github.com/lapastillaroja/replay-control/releases/download/v$version"
     local package="replay-control_${version}_${arch}.deb"
     local source=/etc/apt/sources.list.d/replay-control.sources
@@ -328,7 +350,7 @@ install_release() (
         echo '# Managed by Replay Control install.sh'
         echo 'Types: deb'
         echo 'URIs: https://packages.replaycontrol.com/apt'
-        echo "Suites: $channel"
+        echo "Suites: $suites"
         echo 'Components: main'
         echo "Architectures: $arch"
         echo 'Signed-By:'
@@ -337,7 +359,7 @@ install_release() (
     apt-get -o Dir::Etc::sourcelist="$work/replay-control.sources" \
         -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
         --error-on=any update
-    install_verified_package "$work/$package" "$version"
+    install_verified_package "$work/$package" "$version" "$channel"
     local pending
     pending=$(mktemp "${source}.XXXXXX")
     install -m 644 replay-control.sources "$pending"
@@ -373,6 +395,7 @@ install_local_file() {
 install_verified_package() {
     local deb="$1"
     local app_version="$2"
+    local channel="${3:-}"
     if [[ -e /etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf ]]; then
         echo 'A development build is active. Run dev.sh --pi --reset before installing a package.' >&2
         return 2
@@ -462,6 +485,13 @@ install_verified_package() {
                ! cp -a "$legacy_settings/settings.cfg" /etc/replay-control/settings.cfg; then
                 migration_ok=false
             fi
+        fi
+    fi
+    if $migration_ok && [[ -n "$channel" ]]; then
+        if ! systemctl stop replay-control.service ||
+           ! /usr/bin/replay-control-app --set-update-channel "$channel"; then
+            migration_ok=false
+            if $was_packaged; then systemctl start replay-control.service || true; fi
         fi
     fi
     if $migration_ok; then
@@ -669,14 +699,14 @@ maybe_confirm_purge() {
     $PURGE_DATA || return 0
     $DRY_RUN && return 0
     echo ""
-    warn "${BOLD}--purge${RESET}${YELLOW} will delete all Replay Control data on the Pi:${RESET}"
+    warn "${BOLD}--purge${RESET}${YELLOW} will delete local Replay Control data on the Pi:${RESET}"
     echo "  - ${ENV_FILE}"
     echo "  - /etc/replay-control/  (host settings)"
     echo "  - /var/lib/replay-control/  (central per-storage library DBs)"
     for root in "${REPLAY_STORAGE_ROOTS[@]}"; do
         echo "  - ${root}/.replay-control/  (user_data.db, downloaded media, storage-id)"
     done
-    echo "ROMs, saves, captures, and BIOS files are NOT touched."
+    echo "NFS shares, ROMs, saves, captures, and BIOS files are NOT touched."
     echo ""
     if ! confirm_destructive "Proceed with --purge?"; then
         fatal "Aborted by user"
@@ -817,7 +847,7 @@ if [[ "${PURGE_DATA:-false}" == "true" ]]; then
         echo "Removing /var/lib/replay-control/"
         rm -rf /var/lib/replay-control
     fi
-    for root in /media/usb /media/nvme /media/sd /media/nfs; do
+    for root in /media/usb /media/nvme /media/sd; do
         if [[ -d "${root}/.replay-control" ]]; then
             echo "Removing ${root}/.replay-control/"
             rm -rf "${root}/.replay-control"
