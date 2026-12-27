@@ -8,6 +8,7 @@ set -euo pipefail
 TARGET="${1:-http://replay.local:8080}"
 DESCRIPTION="${2:-}"
 REQUESTS=50
+export LC_ALL=C
 
 # When the target is HTTPS (Pi with https-by-default), accept its self-signed
 # cert; when BENCH_COOKIE is set (e.g. BENCH_COOKIE="ReplayControlSession=..."),
@@ -15,7 +16,13 @@ REQUESTS=50
 # bench.sh's HTTPS/auth handling.
 AB_COOKIE_ARGS=()
 CURL_TLS_ARGS=()
-[[ "$TARGET" == https://* ]] && CURL_TLS_ARGS+=(--insecure)
+if [[ "$TARGET" == https://* ]]; then
+    if [[ -n ${BENCH_CA_CERT:-} ]]; then
+        CURL_TLS_ARGS+=(--cacert "$BENCH_CA_CERT")
+    else
+        CURL_TLS_ARGS+=(--insecure)
+    fi
+fi
 if [[ -n "${BENCH_COOKIE:-}" ]]; then
     AB_COOKIE_ARGS=(-C "$BENCH_COOKIE")
     CURL_TLS_ARGS+=(--cookie "$BENCH_COOKIE")
@@ -37,20 +44,40 @@ declare -a EP_LABELS=(
     "Search: sonic (common)"
     "Search: street fighter (multi-word)"
     "Search: an (broad)"
-    "SNES games (light)"
-    "Megadrive games (light)"
-    "Game detail (light)"
+    "SNES"
+    "Mega Drive"
+    "Game detail"
 )
 declare -a EP_PATHS=(
     "/"
     "/search?q=mario"
     "/search?q=sonic"
-    "/search?q=street+fighter"
+    "/search?q=street%20fighter"
     "/search?q=an"
     "/search?system=nintendo_snes"
     "/search?system=sega_smd"
     "${BENCH_GAME_PATH:-/games/nintendo_snes/Super%20Mario%20World%20(USA).sfc}"
 )
+
+EP_LABELS+=("Favourites" "Playlists")
+EP_PATHS+=("/favorites" "/playlists")
+for key in PLAYLIST SMART_PLAYLIST; do
+    var="BENCH_${key}_PATH"
+    if [[ -n ${!var:-} ]]; then
+        [[ ${!var} == /* ]] || { echo "Expected a relative path for $var" >&2; exit 1; }
+        EP_LABELS+=("${key//_/ } detail")
+        EP_PATHS+=("${!var}")
+    fi
+done
+
+# Limit expensive queries to the levels used in the published measurements.
+levels() {
+    if [[ ${BENCH_FULL_SWEEP:-0} == 1 || $1 == 0 ]]; then
+        echo "${CONCURRENCIES[*]}"
+    else
+        echo '1 5 10'
+    fi
+}
 
 # Concurrency levels to test
 CONCURRENCIES=(1 5 10 20 30)
@@ -69,7 +96,21 @@ run_ab() {
     local url="$1"
     local concurrency="$2"
     local requests="$3"
-    ab -n "$requests" -c "$concurrency" "${AB_COOKIE_ARGS[@]}" "$url" 2>&1
+    local output
+    output=$(ab -l -n "$requests" -c "$concurrency" "${AB_COOKIE_ARGS[@]}" "$url" 2>&1) || {
+        echo "Apache Bench failed for $url" >&2
+        return 1
+    }
+    if ! awk -v n="$requests" '
+        /^Complete requests:/ { complete=$3 }
+        /^Failed requests:/ { failed=$3 }
+        /^Non-2xx responses:/ { bad=$3 }
+        END { exit !(complete == n && failed == 0 && bad == 0) }
+    ' <<< "$output"; then
+        echo "Incomplete or unsuccessful responses for $url at c=$concurrency" >&2
+        return 1
+    fi
+    printf '%s\n' "$output"
 }
 
 extract_rps() {
@@ -109,7 +150,7 @@ log "Target: $TARGET"
 log "Git: ${GIT_HASH} — ${GIT_SUBJECT}"
 [[ -n "$DESCRIPTION" ]] && log "Description: $DESCRIPTION"
 log "Requests per test: $REQUESTS"
-log "Concurrency levels: ${CONCURRENCIES[*]}"
+log "Concurrency levels: Home $(levels 0), other pages $(levels 1)"
 log "========================================================================"
 log ""
 
@@ -152,15 +193,12 @@ for ep_idx in "${!EP_LABELS[@]}"; do
     log "────────────────────────────────────────────────────────────────────────"
     log ""
 
-    for c in "${CONCURRENCIES[@]}"; do
+    for c in $(levels "$ep_idx"); do
         echo "  c=$c ..."
         log "--- n=$REQUESTS c=$c ---"
         log ""
 
-        # Tolerate a transient non-zero ab exit (e.g. a connection reset under
-        # load): record what we can and keep sweeping the remaining endpoints
-        # rather than aborting the whole run under `set -e`.
-        ab_out=$(run_ab "$url" "$c" "$REQUESTS") || true
+        ab_out=$(run_ab "$url" "$c" "$REQUESTS")
         log_raw "$ab_out"
         log ""
 
@@ -190,26 +228,25 @@ log ""
 
 # Use first 4 endpoints for mixed test
 declare -a MIXED_PIDS=()
-declare -a MIXED_TMPFILES=()
+mixed_dir=$(mktemp -d)
+trap 'rm -rf "$mixed_dir"' EXIT
 
 for i in 0 1 2 3; do
-    tmpfile=$(mktemp /tmp/ab-mixed-XXXXXX.txt)
-    MIXED_TMPFILES+=("$tmpfile")
     url="${TARGET}${EP_PATHS[$i]}"
-    ab -n "$MIXED_REQUESTS" -c "$MIXED_CONCURRENCY" "${AB_COOKIE_ARGS[@]}" "$url" > "$tmpfile" 2>&1 &
+    run_ab "$url" "$MIXED_CONCURRENCY" "$MIXED_REQUESTS" > "$mixed_dir/$i" &
     MIXED_PIDS+=($!)
 done
 
 # Wait for all to finish
 for pid in "${MIXED_PIDS[@]}"; do
-    wait "$pid" || true
+    wait "$pid"
 done
 
 declare -A MIXED_RESULTS
 
 for i in 0 1 2 3; do
     label="${EP_LABELS[$i]}"
-    ab_out=$(cat "${MIXED_TMPFILES[$i]}")
+    ab_out=$(<"$mixed_dir/$i")
 
     log "--- Mixed: $label (n=$MIXED_REQUESTS c=$MIXED_CONCURRENCY) ---"
     log ""
@@ -225,7 +262,6 @@ for i in 0 1 2 3; do
 
     MIXED_RESULTS["$i"]="$rps $mean $p50 $p95 $p99 $failed"
 
-    rm -f "${MIXED_TMPFILES[$i]}"
 done
 
 echo ""
@@ -255,7 +291,7 @@ print_summary() {
         out "$(printf "  %-5s  %10s  %10s  %10s  %10s  %10s  %7s" "Conc" "Req/s" "Mean(ms)" "P50(ms)" "P95(ms)" "P99(ms)" "Failed")"
         out "$(printf "  %-5s  %10s  %10s  %10s  %10s  %10s  %7s" "----" "-----" "--------" "-------" "-------" "-------" "------")"
 
-        for c in "${CONCURRENCIES[@]}"; do
+        for c in $(levels "$ep_idx"); do
             data="${RESULTS["${ep_idx},${c}"]:-N/A N/A N/A N/A N/A N/A}"
             read -r rps mean p50 p95 p99 failed <<< "$data"
             out "$(printf "  %-5s  %10s  %10s  %10s  %10s  %10s  %7s" "$c" "$rps" "$mean" "$p50" "$p95" "$p99" "$failed")"

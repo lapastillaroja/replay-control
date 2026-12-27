@@ -9,6 +9,8 @@ TARGET="http://localhost:8091"
 TAG=""
 SKIP_LIGHTHOUSE=false
 SKIP_AB=false
+BROWSER=false
+export LC_ALL=C
 RUNS=3
 RESULTS_DIR="$(cd "$(dirname "$0")" && pwd)/bench-results"
 
@@ -21,6 +23,7 @@ Options:
   --tag <name>        Tag for this benchmark run (e.g., "baseline", "after-tier1")
   --skip-lighthouse   Skip Lighthouse headless tests
   --skip-ab           Skip Apache Bench load tests
+  --browser           Measure time to hydration in Chromium with Playwright
   --runs <n>          Number of runs per endpoint (default: 3)
   -h, --help          Show this help
 EOF
@@ -33,11 +36,15 @@ while [[ $# -gt 0 ]]; do
         --tag)       TAG="$2"; shift 2 ;;
         --skip-lighthouse) SKIP_LIGHTHOUSE=true; shift ;;
         --skip-ab)   SKIP_AB=true; shift ;;
+        --browser)   BROWSER=true; shift ;;
         --runs)      RUNS="$2"; shift 2 ;;
         -h|--help)   usage ;;
         *) echo "Unknown option: $1"; usage ;;
     esac
 done
+
+[[ $RUNS =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive number of runs" >&2; exit 2; }
+TARGET=${TARGET%/}
 
 # Ensure results directory exists.
 mkdir -p "$RESULTS_DIR"
@@ -119,6 +126,7 @@ bench_endpoint() {
     local method="${3:-GET}"
     local data="${4:-}"
 
+    BROWSER_PAGES+=("$label" "$url")
     curl_measure "$url" "$method" "$data" >/dev/null
     local ttfbs=() totals=() sizes=()
 
@@ -157,7 +165,7 @@ fi
 
 # ─── Part 1: Server-side endpoint benchmarks ──────────────────────
 
-declare -a ENDPOINT_RESULTS=()
+declare -a ENDPOINT_RESULTS=() BROWSER_PAGES=()
 
 echo "=== Server-side Endpoints (median of $RUNS runs, warm cache) ==="
 echo ""
@@ -173,6 +181,9 @@ bench_endpoint "Games NES" \
 bench_endpoint "Games Arcade" \
     "${TARGET}/search?system=${BENCH_ARCADE_SYSTEM:-arcade_mame}"
 
+bench_endpoint "Games SNES" "$TARGET/search?system=nintendo_snes"
+bench_endpoint "Games Mega Drive" "$TARGET/search?system=sega_smd"
+bench_endpoint "Search sonic" "$TARGET/search?q=sonic"
 bench_endpoint "Favourites" "$TARGET/favorites"
 bench_endpoint "Playlists" "$TARGET/playlists"
 bench_endpoint "Search mario" "$TARGET/search?q=mario"
@@ -193,76 +204,46 @@ echo ""
 echo "=== Asset Sizes ==="
 echo ""
 
-# Mirror build.sh / install.sh: honour CARGO_TARGET_DIR (absolute or relative
-# to the project root), fall back to the in-tree target/.
-PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
-    if [[ "$CARGO_TARGET_DIR" = /* ]]; then
-        SITE_ROOT="$CARGO_TARGET_DIR/site"
-    else
-        SITE_ROOT="$PROJECT_ROOT/$CARGO_TARGET_DIR/site"
-    fi
-else
-    SITE_ROOT="$PROJECT_ROOT/target/site"
-fi
+# Measure the deployed build even when the local target contains another profile.
 declare -a ASSET_RESULTS=()
 
-measure_asset() {
-    local label="$1"
-    local path="$2"
-    if [[ -f "$path" ]]; then
-        local raw_kb gz_kb
-        raw_kb=$(echo "scale=1; $(stat -c%s "$path") / 1024" | bc -l)
-        local gzip_size
-        if [[ -f $path.gz ]]; then
-            gzip_size=$(stat -c%s "$path.gz")
-        else
-            gzip_size=$(gzip -c "$path" | wc -c)
-        fi
-        gz_kb=$(echo "scale=1; $gzip_size / 1024" | bc -l)
-        printf "  %-30s  %8.1f KB raw  %8.1f KB gzip\n" "$label" "$raw_kb" "$gz_kb"
-        ASSET_RESULTS+=("$(printf '{"name":"%s","raw_kb":%.1f,"gzip_kb":%.1f}' "$label" "$raw_kb" "$gz_kb")")
+asset_size() {
+    local url="$1" encoding="$2" result bytes actual
+    result=$(curl -fsS -o /dev/null --max-time 60 -H "Accept-Encoding: $encoding" \
+        -w '%{size_download} %header{content-encoding}' "$url")
+    read -r bytes actual <<< "$result"
+    if [[ ${actual:-identity} != "$encoding" ]]; then
+        echo null
     else
-        printf "  %-30s  (not found: %s)\n" "$label" "$path"
-        ASSET_RESULTS+=("$(printf '{"name":"%s","raw_kb":0,"gzip_kb":0}' "$label")")
+        awk -v size="$bytes" 'BEGIN { printf "%.1f", size/1024 }'
     fi
 }
 
-# Discover the hashed wasm URL from the home HTML so bench.sh tracks whatever
-# the server is actually serving (Leptos emits the hashed asset URL in the
-# <link rel="preload"> tag).
-HOME_HTML=$(curl -s --max-time 60 "$TARGET/" 2>/dev/null || true)
-WASM_URL_PATH=$(echo "$HOME_HTML" | grep -oE 'href="[^"]*replay_control_app\.[a-f0-9]+\.wasm"' | head -1 | sed 's/^href="//; s/"$//' || true)
-if [[ -z "$WASM_URL_PATH" ]]; then
-    echo "WARN: could not discover hashed wasm URL from $TARGET/ — falling back to legacy filename" >&2
-    WASM_URL_PATH="/static/pkg/replay_control_app_bg.wasm"
-fi
-WASM_FILENAME=$(basename "$WASM_URL_PATH")
-WASM_FILE="$SITE_ROOT/pkg/$WASM_FILENAME"
-CSS_FILE="$SITE_ROOT/style.css"
+measure_asset() {
+    local label="$1" url="$TARGET$2" raw gzip brotli
+    raw=$(asset_size "$url" identity)
+    gzip=$(asset_size "$url" gzip)
+    brotli=$(asset_size "$url" br)
+    printf "  %-30s  %8s KiB raw  %8s gzip  %8s Brotli\n" "$label" "$raw" "$gzip" "$brotli"
+    ASSET_RESULTS+=("$(printf '{"name":"%s","raw_kb":%s,"gzip_kb":%s,"brotli_kb":%s}' "$label" "$raw" "$gzip" "$brotli")")
+}
 
-measure_asset "WASM bundle" "$WASM_FILE"
-measure_asset "CSS" "$CSS_FILE"
-
-# HTML sizes via curl (uncompressed to measure actual content size).
-home_size=$(echo -n "$HOME_HTML" | wc -c)
-games_size=$(curl -s --max-time 60 "${TARGET}/search?system=nintendo_nes" 2>/dev/null | wc -c)
-home_kb=$(echo "scale=1; $home_size / 1024" | bc -l)
-games_kb=$(echo "scale=1; $games_size / 1024" | bc -l)
-printf "  %-30s  %8.1f KB\n" "Home HTML" "$home_kb"
-printf "  %-30s  %8.1f KB\n" "Games NES HTML" "$games_kb"
-ASSET_RESULTS+=("$(printf '{"name":"Home HTML","raw_kb":%.1f,"gzip_kb":0}' "$home_kb")")
-ASSET_RESULTS+=("$(printf '{"name":"Games NES HTML","raw_kb":%.1f,"gzip_kb":0}' "$games_kb")")
-
-# Check gzip on WASM response.
-wasm_encoding=$(curl -sI "${TARGET}${WASM_URL_PATH}" -H "Accept-Encoding: gzip" 2>/dev/null | grep -i "content-encoding" | tr -d '\r' || echo "")
-if [[ -n "$wasm_encoding" ]]; then
-    printf "  %-30s  %s\n" "WASM Content-Encoding" "$wasm_encoding"
-else
-    printf "  %-30s  (none — not compressed)\n" "WASM Content-Encoding"
-fi
-
+HOME_HTML=$(curl -fsS --max-time 60 "$TARGET/")
+WASM_URL_PATH=$(grep -oEm1 'href="/static/pkg/replay_control_app(\.[a-f0-9]+)?\.wasm"' <<< "$HOME_HTML" | cut -d '"' -f2 | head -1) || {
+    echo "Could not find the application bundle on Home. Check the target and session." >&2
+    exit 1
+}
+measure_asset "WASM bundle" "$WASM_URL_PATH"
+measure_asset "CSS" "/static/style.css"
+measure_asset "Home HTML" "/"
+measure_asset "Games NES HTML" "/search?system=nintendo_nes"
 echo ""
+
+BROWSER_RESULTS='[]'
+if $BROWSER; then
+    echo "=== Browser hydration (first visit and median of five repeats) ==="
+    BROWSER_RESULTS=$(python3 "$(dirname "$0")/bench-browser.py" "$TARGET" "${BROWSER_PAGES[@]}")
+fi
 
 # ─── Part 3: Lighthouse (optional) ────────────────────────────────
 
@@ -345,7 +326,7 @@ if [[ "$SKIP_AB" == "false" ]] && command -v ab &>/dev/null; then
         local auth=()
         [[ -z ${BENCH_COOKIE:-} ]] || auth=(-C "$BENCH_COOKIE")
         ab_out=$(ab -l -n 50 -c 10 "${auth[@]}" "$url")
-        if grep -q 'Non-2xx responses:' <<< "$ab_out"; then
+        if grep -Eq 'Non-2xx responses:|Failed requests: +[1-9]' <<< "$ab_out"; then
             echo "Unexpected response while testing $label" >&2
             return 1
         fi
@@ -380,6 +361,7 @@ fi
     echo "  \"target\": \"$TARGET\","
     [[ -n "$TAG" ]] && echo "  \"tag\": \"$TAG\","
     echo "  \"runs\": $RUNS,"
+    echo "  \"browser\": $BROWSER_RESULTS,"
 
     echo "  \"endpoints\": ["
     for i in "${!ENDPOINT_RESULTS[@]}"; do

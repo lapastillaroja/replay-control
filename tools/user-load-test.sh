@@ -9,7 +9,7 @@
 #
 # THE PERSONA MODEL — one concurrently-running oha process each:
 #
-#   browser           GET page shells: home, /games/<system>, real game-detail
+#   browser           GET page shells: home, /search?system=<system>, real game-detail
 #                     pages, /search?q= pages. URLs picked randomly per request
 #                     (--urls-from-file). This is the SSR/navigation cost only:
 #                     the game grid itself is NOT in the SSR — a real browser
@@ -273,7 +273,7 @@ log "Detail game: $GRID_SYSTEM / $DETAIL_GAME (deep offset: $DEEP_OFFSET of $SYS
 URLS_FILE="$RUN_DIR/browser-urls.txt"
 {
     echo "$BASE/"
-    for s in "${SYSTEMS[@]}"; do echo "$BASE/games/$s"; done
+    for s in "${SYSTEMS[@]}"; do echo "$BASE/search?system=$s"; done
     echo "$BASE/search?q=mario"
     echo "$BASE/search?q=sonic"
     echo "$BASE/search?q=street%20fighter"
