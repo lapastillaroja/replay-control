@@ -1,19 +1,36 @@
 .modern {
-    --edge: clamp(16px, 4vw, 80px);
+    --page-width: 2200px;
+    --page-edge-padding: clamp(16px, 4vw, 80px);
     --line: color-mix(in srgb, var(--text) 14%, var(--surface));
     --panel-space: clamp(16px, 1.65vw, 32px);
     --radius: 16px;
     --control-border: 1px solid var(--line);
     --section-gap-compact: clamp(24px, 2.5vw, 44px);
-    --page-edge-padding: var(--edge);
     --card-thumb-max-width-default: clamp(136px, 11vw, 176px);
     --scroll-card-thumb-height-default: calc(var(--card-thumb-max-width-default) * 12 / 11);
+}
+
+.modern:has(.page:is(.game-detail, .favorites-page, .search-page, .games-page)) { --page-width: 1820px; }
+.modern:has(.page.modern-settings) { --page-width: 1660px; }
+.modern:has(.page.settings-page:not(.modern-settings)) { --page-width: 72rem; }
+@media (min-width: 768px) {
+    .modern { --page-edge-padding: var(--space-9); }
+}
+@media (min-width: 1024px) {
+    .modern { --page-edge-padding: var(--space-11); }
+}
+
+@media (max-width: 520px) {
+    .modern .now-playing-bar { --page-edge-padding: var(--page-edge-padding-compact); }
+}
+.modern-header, .modern .now-playing-bar {
+    --shell-inset: calc(max(0px, (100% - var(--page-width)) / 2) + var(--page-edge-padding));
+    padding-inline: max(var(--shell-inset), env(safe-area-inset-left)) max(var(--shell-inset), env(safe-area-inset-right));
 }
 
 .modern-header {
     display: flex;
     align-items: center;
-    padding-inline: max(var(--edge), (100% - 2200px) / 2 + var(--edge));
     gap: clamp(20px, 5vw, 105px);
     height: 78px;
     background: var(--surface);
@@ -23,7 +40,7 @@
 .modern .app-logo { width: 184px; height: 21px; background: var(--text); }
 .modern .top-bar-icon { width: 40px; height: 40px; }
 .modern .app-title-link { gap: 12px; }
-.modern .page { max-width: 2200px; padding-block: clamp(20px, 2vw, 40px); }
+.modern .page { max-width: var(--page-width); padding: clamp(20px, 2vw, 40px) var(--page-edge-padding); }
 .modern .page-title { font-size: clamp(1.5rem, 2vw, 2.25rem); letter-spacing: -.035em; }
 .modern :is(.section-title, .game-section-title) {
     color: var(--text);
@@ -68,12 +85,10 @@
 .modern .system-card-icon { width: 58px; height: 48px; }
 .modern .settings-content { padding: var(--panel-space); }
 .modern .settings-section { margin: 0; padding: 0; }
-.modern .modern-settings { max-width: 1660px; }
 .modern :is(.game-cover-img,.game-screenshot-img,.user-capture-thumb) { object-fit: contain; }
 .modern .game-cover-img { max-height: min(58vh, 36rem); }
 .modern .game-cover { padding: 1rem; background: var(--surface); border: var(--control-border); }
 .modern .game-cover-playing { border-color: var(--accent); }
-.modern :is(.game-detail, .favorites-page, .search-page, .games-page) { max-width: 1820px; }
 .modern .game-launch-row { max-width: none; }
 .modern .game-detail :is(.game-screenshots, .user-captures-gallery) { gap: var(--panel-space); }
 .modern :is(.rom-list,.fav-list) { gap: .5rem; }
@@ -525,8 +540,6 @@
 .modern-settings .analytics-section { border-top: var(--control-border); padding-top: 1rem; }
 
 .modern .settings-page:not(.modern-settings) {
-    max-width: 72rem;
-    margin-inline: auto;
     --row-divider: var(--control-border);
 }
 .modern .settings-page:not(.modern-settings) .rom-header {

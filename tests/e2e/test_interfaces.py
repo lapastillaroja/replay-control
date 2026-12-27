@@ -53,6 +53,8 @@ def test_shared_routes(page, interface):
         filename="Fixture.nes", display_name="Fixture", started_at_unix_secs=int(time.time()),
         box_art_url=None, play_state="Playing", disc=None,
     ))
+    if interface == "modern":
+        page.set_viewport_size({"width": 3200, "height": 1200})
     for path, selector in [
         ("/", ".systems-grid"),
         ("/favorites", ".favorites-page"),
@@ -65,6 +67,15 @@ def test_shared_routes(page, interface):
         expect(page.locator(".bottom-nav")).to_have_count(1)
         expect(page.locator(".now-playing-bar")).to_contain_text("Fixture")
         assert page.evaluate("window.streams.length === 1")
+        if interface == "modern":
+            assert page.locator(".page").evaluate("""page => {
+                const rect = page.getBoundingClientRect();
+                const css = getComputedStyle(page);
+                const logo = document.querySelector('.modern-header .app-title-link').getBoundingClientRect();
+                const settings = document.querySelector('.modern-header .nav-tab:last-child').getBoundingClientRect();
+                return Math.abs(logo.left - rect.left - parseFloat(css.paddingLeft)) < 1
+                    && Math.abs(settings.right - rect.right + parseFloat(css.paddingRight)) < 1;
+            }"""), path
     if interface == "modern":
         page.set_viewport_size({"width": 320, "height": 844})
         controls = page.locator(".now-playing-controls-row button")
