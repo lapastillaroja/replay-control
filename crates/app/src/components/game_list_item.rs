@@ -38,10 +38,6 @@ pub fn GameListItem(
     let system = StoredValue::new(system);
     let rom_filename = StoredValue::new(rom_filename);
     let rom_path = StoredValue::new(rom_path);
-    let has_box_art = box_art_url.is_some();
-    let box_art_url = StoredValue::new(box_art_url);
-    let placeholder_name = StoredValue::new(display_name.clone());
-    let placeholder_system = StoredValue::new(system.get_value());
     let row_label = StoredValue::new(display_name.clone());
 
     let game_href = StoredValue::new(format!(
@@ -50,17 +46,7 @@ pub fn GameListItem(
         urlencoding::encode(&rom_filename.get_value())
     ));
 
-    // Resolve system display name for the badge.
-    // All callers that set show_system=true pass system_display, so the
-    // fallback to raw folder name only exists as a safety net.
-    let system_label = StoredValue::new(if show_system {
-        system_display.unwrap_or_else(|| system.get_value())
-    } else {
-        String::new()
-    });
-
-    let has_genre = genre.as_ref().is_some_and(|g| !g.is_empty());
-    let genre = StoredValue::new(genre.unwrap_or_default());
+    let system_label = show_system.then(|| system_display.unwrap_or_else(|| system.get_value()));
 
     let i18n = use_i18n();
     let confirm_dialog = use_confirm_dialog();
@@ -160,70 +146,84 @@ pub fn GameListItem(
                 </button>
             })}
 
-            <div class="rom-thumb-link">
-                <div class="rom-thumb-frame">
-                    {if has_box_art {
-                        Either::Left(view! {
-                            <img
-                                class="rom-thumb"
-                                src=box_art_url.get_value()
-                                loading="lazy"
-                                width="56"
-                                height="40"
-                            />
-                        })
-                    } else {
-                        Either::Right(view! {
-                            <div class="rom-thumb-placeholder">
-                                <BoxArtPlaceholder system=placeholder_system.get_value() name=placeholder_name.get_value() size="list".to_string() />
-                            </div>
-                        })
-                    }}
-                </div>
-            </div>
-
-            <div class="game-list-info">
-                <div class="rom-name-row">
-                    <span class="rom-name">
-                        {display_name}
-                    </span>
-                    {driver_status.as_ref().and_then(|status| {
-                        // Only show the dot for non-Working statuses — "Working" is the
-                        // default/expected state and showing a green dot for every working
-                        // game adds noise without value.
-                        let (class, title) = match status.as_str() {
-                            "Working" => return None,
-                            "Imperfect" => (
-                                "driver-dot driver-dot-imperfect",
-                                "Emulation: minor issues",
-                            ),
-                            "Preliminary" => (
-                                "driver-dot driver-dot-preliminary",
-                                "Emulation: not fully playable",
-                            ),
-                            _ => (
-                                "driver-dot driver-dot-unknown",
-                                "Emulation: unknown status",
-                            ),
-                        };
-                        Some(view! { <span class=class title=title></span> })
-                    })}
-                </div>
-                <div class="game-list-badges">
-                    <Show when=move || show_system>
-                        <span class="game-list-system">{system_label.get_value()}</span>
-                    </Show>
-                    <Show when=move || has_genre>
-                        <span class="search-badge search-badge-genre">{genre.get_value()}</span>
-                    </Show>
-                    {rating.filter(|&r| r > 0.0).map(|r| {
-                        let label = format!("\u{2605} {:.1}", r);
-                        view! { <span class="search-badge search-badge-rating">{label}</span> }
-                    })}
-                </div>
-            </div>
-
+            <GameListContent system=system.get_value() display_name box_art_url system_label
+                genre rating driver_status />
             {actions}
+        </div>
+    }
+}
+
+#[component]
+pub(crate) fn GameListContent(
+    system: String,
+    display_name: String,
+    system_label: Option<String>,
+    #[prop(default = None)] box_art_url: Option<String>,
+    #[prop(default = None)] genre: Option<String>,
+    #[prop(default = None)] rating: Option<f32>,
+    #[prop(default = None)] driver_status: Option<String>,
+    #[prop(default = None)] status: Option<AnyView>,
+) -> impl IntoView {
+    view! {
+        <div class="rom-thumb-link">
+            <div class="rom-thumb-frame">
+                {if let Some(url) = box_art_url {
+                    Either::Left(view! {
+                        <img
+                            class="rom-thumb"
+                            src=url
+                            loading="lazy"
+                            width="56"
+                            height="40"
+                        />
+                    })
+                } else {
+                    Either::Right(view! {
+                        <div class="rom-thumb-placeholder">
+                            <BoxArtPlaceholder system name=display_name.clone() size="list".to_string() />
+                        </div>
+                    })
+                }}
+            </div>
+        </div>
+        <div class="game-list-info">
+            <div class="rom-name-row">
+                <span class="rom-name">
+                    {display_name}
+                </span>
+                {driver_status.as_ref().and_then(|status| {
+                    // Only show the dot for non-Working statuses — "Working" is the
+                    // default/expected state and showing a green dot for every working
+                    // game adds noise without value.
+                    let (class, title) = match status.as_str() {
+                        "Working" => return None,
+                        "Imperfect" => (
+                            "driver-dot driver-dot-imperfect",
+                            "Emulation: minor issues",
+                        ),
+                        "Preliminary" => (
+                            "driver-dot driver-dot-preliminary",
+                            "Emulation: not fully playable",
+                        ),
+                        _ => (
+                            "driver-dot driver-dot-unknown",
+                            "Emulation: unknown status",
+                        ),
+                    };
+                    Some(view! { <span class=class title=title></span> })
+                })}
+            </div>
+            <div class="game-list-badges">
+                {system_label.map(|label| view! { <span class="game-list-system">{label}</span> })}
+                {status}
+                {genre.filter(|g| !g.is_empty()).map(|genre| view! {
+                    <span class="search-badge search-badge-genre">{genre}</span>
+                })}
+                {rating.filter(|&r| r > 0.0).map(|r| {
+                    let label = format!("\u{2605} {:.1}", r);
+                    view! { <span class="search-badge search-badge-rating">{label}</span> }
+                })}
+            </div>
         </div>
     }
 }

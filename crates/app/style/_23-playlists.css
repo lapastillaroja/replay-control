@@ -15,7 +15,7 @@
 .pl-add:hover, .pl-add:focus-visible { color: var(--accent); background: var(--accent-dim); }
 .game-launch-row .pl-add { background: var(--surface); border: var(--control-border); }
 .pl-page, .pl-picker { display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; }
-.pl-page { grid-template-columns: minmax(0, 1fr); max-width: 72rem; margin-inline: auto; align-content: start; }
+.pl-page { grid-template-columns: minmax(0, 1fr); align-content: start; }
 .pl-page .page-title, .pl-picker p { margin: 0; }
 .pl-back, .pl-shelf .section-link { color: var(--accent); font-weight: 600; justify-self: start; }
 .pl-panel, .pl-card {
@@ -98,8 +98,15 @@
 .pl-header .pl-art { width: clamp(6rem, 18vw, 11rem); }
 .pl-summary { flex: 1 1 12rem; min-width: 0; }
 .pl-row { container-type: inline-size; }
-.pl-unavailable, .pl-row-tools, .pl-position { display: flex; align-items: center; gap: .5rem; }
-.pl-unavailable { justify-content: space-between; }
+.pl-row-tools, .pl-position { display: flex; align-items: center; gap: .5rem; }
+.pl-unavailable .rom-fav-btn { visibility: hidden; }
+.pl-unavailable .rom-thumb-frame { filter: grayscale(1); }
+.pl-status { color: var(--feedback-warning-text); background: var(--feedback-warning-bg); }
+.pl-row-tools:not(.pl-reorder) .pl-danger {
+    width: var(--game-list-launch-visible-size);
+    height: var(--game-list-launch-visible-size);
+    min-height: 0;
+}
 .pl-row-tools { position: relative; z-index: 2; flex: none; }
 .pl-row-tools [draggable] { cursor: grab; color: var(--text-secondary); padding: .5rem; }
 .pl-position { gap: 0; }
@@ -124,8 +131,8 @@
     .pl-row-tools :is(.pl-jump, [draggable]) { display: none; }
 }
 @container (max-width: 460px) {
-    .pl-row :is(.game-list-item:has(.pl-row-tools), .pl-unavailable) { flex-wrap: wrap; }
-    .pl-row-tools { flex-basis: 100%; justify-content: space-between; margin-top: .5rem; }
+    .pl-row .game-list-item:has(.pl-reorder) { flex-wrap: wrap; }
+    .pl-reorder { flex-basis: 100%; justify-content: space-between; margin-top: .5rem; }
     .pl-row-tools [draggable] { display: block; }
 }
 .pl-backdrop { position: fixed; inset: 0; background: #0009; z-index: 2000; display: grid; place-items: center; padding: 1rem; }

@@ -60,7 +60,6 @@
 .fav-item .game-list-launch-btn {
     --button-padding: 0;
     --button-font-size: var(--font-size-regular-default);
-    --game-list-launch-visible-size: calc(var(--control-height) - 10px);
     width: var(--game-list-launch-visible-size);
     min-width: var(--game-list-launch-visible-size);
     min-height: var(--control-height);
@@ -218,6 +217,7 @@
 .game-list-item,
 .fav-item {
     --row-padding-x: 0;
+    --game-list-launch-visible-size: calc(var(--control-height) - 10px);
 }
 
 .game-list-item:hover {

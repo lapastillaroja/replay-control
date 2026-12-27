@@ -1196,13 +1196,7 @@ async fn playlist_quotas_and_rebuild_preserve_manual_entries() {
     );
     let href = format!("/playlists/{}", first.as_str().unwrap());
     let editor = format!("{href}?edit=true");
-    for (url, marker) in [
-        (editor.as_str(), "pl-edit"),
-        ("/", "pl-card"),
-        ("/search", "pl-links"),
-        ("/playlists", "pl-manager"),
-        (href.as_str(), "pl-row"),
-    ] {
+    let render = async |url: &str| {
         let response = app
             .clone()
             .oneshot(Request::get(url).body(Body::empty()).unwrap())
@@ -1210,7 +1204,16 @@ async fn playlist_quotas_and_rebuild_preserve_manual_entries() {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        let html = std::str::from_utf8(&bytes).unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    for (url, marker) in [
+        (editor.as_str(), "pl-edit"),
+        ("/", "pl-card"),
+        ("/search", "pl-links"),
+        ("/playlists", "pl-manager"),
+        (href.as_str(), "pl-row"),
+    ] {
+        let html = render(url).await;
         assert!(
             html.contains(marker) && html.contains("Trip"),
             "Missing SSR playlist on {url}"
@@ -1223,6 +1226,16 @@ async fn playlist_quotas_and_rebuild_preserve_manual_entries() {
     assert_eq!(before["rows"][0]["name"], after["rows"][0]["name"]);
     assert!(after["rows"][0]["game"].is_null());
     assert!(after["random"].is_null());
+    for url in [&href, &editor] {
+        let html = render(url).await;
+        let (_, row) = html.split_once("game-list-item pl-unavailable").unwrap();
+        let (content, _) = row.split_once("pl-danger").unwrap();
+        assert!(content.contains("rom-thumb-frame"));
+        assert!(content.contains("rom-name") && content.contains("game-list-system"));
+        assert!(content.contains("pl-status"));
+        assert!(!content.contains("game-list-row-link"));
+        assert_eq!(content.contains("pl-reorder"), url == &editor);
+    }
     assert_eq!(detail(&smart).await["total"], 0);
 }
 

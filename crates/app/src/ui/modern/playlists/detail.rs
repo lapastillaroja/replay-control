@@ -9,7 +9,7 @@ use crate::components::{
 };
 use crate::server_fns::CoverChoice;
 use crate::{
-    components::game_list_item::{FavoriteChanges, GameListItem},
+    components::game_list_item::{FavoriteChanges, GameListContent, GameListItem},
     hooks::use_debounced,
     server_fns::{PAGE_SIZE, PlaylistFilter, PlaylistRow, get_playlist},
 };
@@ -351,9 +351,15 @@ fn Row(row: PlaylistRow, controls: Controls, position: usize, total: usize) -> A
                         rating=g.rating driver_status=g.driver_status actions/>
                 }.into_any()
             } else {
+                let system = game.get_value().system;
+                let system_label = Some(system_display_name(&system));
+                let status = view! { <span class="search-badge pl-status">{label(Key::PlUnavailable)}</span> };
                 view! {
-                    <div class="pl-panel pl-unavailable">
-                        <span><strong>{row.name}</strong>" · "{system_display_name(&game.get_value().system)}" · "{label(Key::PlUnavailable)}</span>
+                    <div class="game-list-item pl-unavailable">
+                        {(!controls.editing).then(|| view! {
+                            <span class="rom-fav-btn" aria-hidden="true">"☆"</span>
+                        })}
+                        <GameListContent system display_name=row.name system_label status=Some(status.into_any())/>
                         {actions}
                     </div>
                 }.into_any()
@@ -393,7 +399,7 @@ fn RowActions(
         }
     };
     view! {
-        <div class="pl-row-tools">
+        <div class="pl-row-tools" class:pl-reorder=controls.editing>
             {controls.editing.then(|| view! {
                 <span draggable="true" aria-hidden="true"
                     on:dragstart=move |_|controls.dragging.set(Some(game.get_value()))
