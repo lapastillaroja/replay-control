@@ -918,3 +918,64 @@ html:lang(ja) figure {
   font-weight: 600;
 }
 .tabs { flex-wrap: wrap; }
+
+.beta-install {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  align-items: center;
+  gap: 2rem 7%;
+  padding-block: clamp(56px, 6vw, 100px);
+  border-bottom: 1px solid var(--line);
+}
+.beta-install .link {
+  color: var(--blue);
+  display: inline-block;
+}
+.beta-install p + .link {
+  margin-top: 1rem;
+}
+.beta-install ol {
+  margin: 0;
+  padding-left: 1.6rem;
+}
+.beta-install li::marker {
+  color: var(--blue);
+  font-weight: 700;
+}
+.command {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  background: var(--ink);
+  color: white;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  margin: 0.6rem 0 1.25rem;
+}
+.command code {
+  flex: 1 1 14rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.command button {
+  color: #ffbf41;
+  font-weight: 500;
+  font-size: 1rem;
+}
+.beta-next {
+  grid-column: 1 / -1;
+  max-width: none;
+  font-size: 1rem;
+}
+@media (max-width: 800px) {
+  .beta-install {
+    grid-template-columns: 100%;
+    max-width: 550px;
+    gap: 1.5rem;
+  }
+  .beta-install h2 {
+    text-align: left;
+  }
+}

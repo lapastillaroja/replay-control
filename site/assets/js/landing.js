@@ -70,3 +70,21 @@ for (const link of document.querySelectorAll(".languages a")) {
     link.hash = location.hash;
   });
 }
+
+for (const button of document.querySelectorAll(".command button")) {
+  const code = button.previousElementSibling;
+  const label = button.textContent;
+  let reset;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = button.dataset.copied;
+    } catch {
+      window.getSelection().selectAllChildren(code);
+      button.textContent = button.dataset.select;
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => (button.textContent = label), 2500);
+  });
+}

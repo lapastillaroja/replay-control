@@ -44,7 +44,7 @@
         <h1>{{ .Params.headline }}<br>{{ .Params.secondLine }}<em>{{ .Params.accent }}</em></h1>
         <p>{{ .Params.intro }}</p>
         <div class="actions">
-          <a class="btn fire" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.install }} <span>→</span></a>
+          <a class="btn fire" href="#install-beta">{{ .Params.install }} <span>→</span></a>
           <a class="link" href="#tour">{{ .Params.takeTour }} ↓</a>
         </div>
         <small>{{ .Params.free }}</small>
@@ -103,7 +103,7 @@
         <div class="label"><i></i> {{ .Params.wip }}</div>
         <h2>{{ .Params.previewTitle }}</h2>
         <p>{{ .Params.previewText }}</p>
-        <a class="beta-guide" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.betaGuide }} →</a>
+        <a class="beta-guide" href="#install-beta">{{ .Params.betaGuide }} →</a>
         <div class="tabs" role="group" aria-label="{{ .Params.previewLink }}">
           {{ range $i, $screen := $en.Params.previews }}
             <a aria-current="{{ eq $i 0 }}" href="{{ printf "landing/preview-%s-1440.png" . | relURL }}"
@@ -121,6 +121,28 @@
           </a>
         {{ end }}
       </div>
+    </section>
+
+    <section class="wrap beta-install" id="install-beta">
+      <div>
+        <div class="label"><i></i> {{ .Params.wip }}</div>
+        <h2>{{ .Params.betaTitle }}</h2>
+        <p>{{ .Params.betaIntro }}</p>
+        <a class="link" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.betaDocs }} →</a>
+      </div>
+      <ol>
+        {{ $command := "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version beta" }}
+        {{ range slice (dict "step" .Params.betaConnect "command" "ssh root@replay.local") (dict "step" .Params.betaRun "command" $command) }}
+          <li>{{ .step }}
+            <div class="command">
+              <code>{{ .command }}</code>
+              <button hidden data-copied="{{ $text.copied }}" data-select="{{ $text.selectcommand }}" aria-live="polite">{{ $text.copycommand }}</button>
+            </div>
+          </li>
+        {{ end }}
+        <li><a class="link" href="https://replay.local:8443/">{{ .Params.betaOpen }} ↗</a></li>
+      </ol>
+      <p class="beta-next">{{ .Params.betaNext }}</p>
     </section>
 
     <section class="wrap support" id="support">

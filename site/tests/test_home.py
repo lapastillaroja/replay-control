@@ -66,7 +66,23 @@ def test_home_language(browser, locale, language, width):
         assert page.locator("#study").evaluate("image => image.currentSrc").endswith(f"-{size}.png")
     expect(page.locator('#preview .tabs a[href*="playlists-"]')).to_have_count(1)
     install = page.locator(".btn.fire").evaluate("link => link.href")
-    assert install == base + "docs/features/installation/#install-the-beta"
+    assert install == page.url.split("#")[0] + "#install-beta"
+    section = page.locator("#install-beta")
+    expect(section).to_contain_text("2.2.19")
+    expect(section).to_contain_text("1.3.2")
+    commands = section.locator("code")
+    expect(commands.first).to_have_text("ssh root@replay.local")
+    command = "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version beta"
+    expect(commands.last).to_have_text(command)
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => { window.copied = text; }
+    }})""")
+    section.locator("button").last.click()
+    assert page.evaluate("window.copied") == command
+    page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error() } }")
+    section.locator("button").first.click()
+    assert page.evaluate("window.getSelection().toString()") == "ssh root@replay.local"
+    expect(section.locator("li a")).to_have_attribute("href", "https://replay.local:8443/")
     assert page.locator(".beta-guide").evaluate("link => link.href") == install
     systems = page.locator(".systems figure")
     expect(systems).to_have_count(8)
@@ -74,7 +90,9 @@ def test_home_language(browser, locale, language, width):
         systems.locator(f'img[src$="/{icon}.png"]').evaluate("image => image.decode()")
     guide = browser.new_page()
     guide.route("**/*", serve)
-    guide.goto(install)
+    docs = section.locator("div > a.link").evaluate("link => link.href")
+    assert docs == base + "docs/features/installation/#install-the-beta"
+    guide.goto(docs)
     expect(guide.locator("#install-the-beta")).to_be_visible()
     expect(guide.locator("pre").filter(has_text="--version beta").first).to_be_visible()
     guide.close()

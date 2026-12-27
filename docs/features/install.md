@@ -4,7 +4,9 @@ Replay Control requires RePlayOS 2.2.19 or newer on a Raspberry Pi. You can inst
 
 ## Install the beta
 
-Use the commands below to install the latest published beta. If you already use Replay Control 1.x, the installer keeps your settings and library. For the stable release, choose **Install Replay Control** in the RePlayOS menu.
+For the stable release, choose **Install Replay Control** in the RePlayOS menu. While 2.0 is in beta, that installs 1.3.2.
+
+To try 2.0, run one of the commands below. **Keep your existing installation.** The installer migrates your settings and library and selects the Beta channel for future updates. Replay Control 1.x cannot install the 2.0 beta through Update Now.
 
 ## Install on the Pi
 
@@ -58,7 +60,7 @@ apt update
 apt install --only-upgrade replay-control
 ```
 
-APT follows the channel you installed. Changing the channel in Settings only affects **Update Now**. Run the installer again with `--version latest` or `--version beta` to change the APT channel.
+Switch between **Beta** and **Stable** in [Settings → Updates](updates.md). Beta includes newer stable releases. Switching to Stable keeps your installed beta until a newer stable release arrives.
 
 ## Remove
 
@@ -85,7 +87,7 @@ curl -fsSL \
   bash -s -- --purge
 ```
 
-The installer lists the paths it will delete and asks you to confirm. For an unattended purge, add `--yes` to skip that prompt.
+Purge skips NFS shares so other devices can keep using their shared data. The installer lists the paths it will delete and asks you to confirm. For an unattended purge, add `--yes` to skip that prompt.
 
 ## Other options
 
@@ -143,7 +145,7 @@ docker compose pull
 docker compose up -d
 ```
 
-The example tracks `beta`. Use a version tag such as `2.0.0-beta.1` to stay on one release. The `latest` tag will track stable releases. The channel in Settings only affects update notices.
+The example tracks `beta`, including newer stable releases. Use a version tag such as `2.0.0-beta.1` to stay on one release. The `latest` tag will track stable releases. The channel in Settings only affects update notices.
 
 Run `docker compose down` to stop and remove the container while keeping your data. **Adding `-v` deletes the data volume**, including your favourites and playlists.
 

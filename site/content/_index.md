@@ -29,6 +29,16 @@ params:
   inside: Inside Replay Control
   tourHeading: What’s next on your TV?
   betaGuide: How to try the beta
+  betaTitle: Try Replay Control 2.0
+  betaIntro: The public beta is free for everyone on RePlayOS 2.2.19 or later. Already using 1.x? Leave it installed. The installer keeps your settings and library.
+  betaConnect: Connect to your Pi from a terminal. The default password is replayos.
+  betaRun: Run this command on the Pi to install the beta.
+  betaOpen: Open Replay Control
+  betaNext: For later betas, choose Settings → Updates → Update Now. For the current stable version (1.3.2), use the RePlayOS menu instead.
+  betaDocs: Full installation guide
+  copyCommand: Copy
+  copied: Copied
+  selectCommand: Select and copy
   wip: Public beta · Work in progress
   previewTitle: Your library, your playlists
   previewText: Build a weekend shortlist or save a search that grows with your library. The new Modern interface is open to everyone. Keep Classic on any browser during the beta.

@@ -27,6 +27,16 @@ params:
   inside: Replay Control の機能
   tourHeading: 今日は何を遊ぶ？
   betaGuide: ベータ版の試し方
+  betaTitle: Replay Control 2.0 を試す
+  betaIntro: RePlayOS 2.2.19 以降なら、どなたでも無料で公開ベータ版を試せます。1.x をお使いの場合は、アンインストールせずにそのまま進めてください。設定とライブラリは引き継がれます。
+  betaConnect: ターミナルから Pi に接続します。初期パスワードは replayos です。
+  betaRun: Pi で次のコマンドを実行してベータ版をインストールします。
+  betaOpen: Replay Control を開く
+  betaNext: 次回からは「設定 → アップデート → 今すぐアップデート」で更新できます。現行の安定版（1.3.2）を使う場合は、RePlayOS のメニューからインストールしてください。
+  betaDocs: インストールガイド（英語）
+  copyCommand: コピー
+  copied: コピー済み
+  selectCommand: 選択してコピー
   wip: 公開ベータ版 · 開発中
   previewTitle: 自分だけのプレイリスト
   previewText: 週末に遊ぶゲームを選んだり、ライブラリに合わせて更新される検索を保存したりできます。新しいモダン画面はどなたでも利用可能。ベータ期間中はブラウザーごとにクラシック画面も選べます。
