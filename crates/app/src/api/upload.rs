@@ -5,7 +5,6 @@ use axum::response::Redirect;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use replay_control_core::playlist::{Artwork, Edit};
-use replay_control_core_server::db_pool::rusqlite;
 use replay_control_core_server::roms::{MAX_ROM_UPLOAD_BYTES, RomUploadStaging};
 use replay_control_core_server::user_data::{artwork, playlists};
 use replay_control_core_server::user_data_db::{ManualEntry, ManualOrigin, UserDataDb};
@@ -125,6 +124,7 @@ async fn upload_manual(
     Path(system): Path<String>,
     mut multipart: Multipart,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    let generation = state.storage_generation();
     state
         .require_storage_ready_or_conflict("upload manuals")
         .await?;
@@ -193,7 +193,11 @@ async fn upload_manual(
     let manual_id = stable_upload_manual_id(&system, &rom_filename, &data);
     let safe_id = manual_id.replace(':', "_");
     let filename = format!("{safe_id}.{extension}");
-    let manuals_dir = state.storage().rc_dir().join("manuals").join(&system);
+    let _commit = state
+        .user_data_commit(generation)
+        .await
+        .map_err(|_| StatusCode::CONFLICT)?;
+    let manuals_dir = state.user_data_dir().join("manuals").join(&system);
     let target_path = manuals_dir.join(&filename);
     tokio::fs::create_dir_all(&manuals_dir)
         .await
@@ -314,7 +318,7 @@ async fn playlist_art(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<([(&'static str, &'static str); 2], Vec<u8>), StatusCode> {
-    let rc = state.storage().rc_dir();
+    let rc = state.user_data_dir();
     let bytes = tokio::task::spawn_blocking(move || {
         let path = artwork::location(&rc, &id).ok()?;
         if std::fs::metadata(&path).ok()?.len() > artwork::MAX_BYTES {
@@ -342,11 +346,11 @@ async fn upload_art(
     if !state.insiders.status().is_insider() {
         return Err(StatusCode::FORBIDDEN);
     }
+    let generation = state.storage_generation();
     state
         .require_storage_ready_or_conflict("upload playlist artwork")
         .await?;
     let storage = state.storage();
-    let generation = state.storage_generation();
     let bad = StatusCode::BAD_REQUEST;
     let internal = StatusCode::INTERNAL_SERVER_ERROR;
     let library = multipart.next_field().await.map_err(|_| bad)?.ok_or(bad)?;
@@ -367,32 +371,22 @@ async fn upload_art(
         return Err(bad);
     }
     let data = read_field_capped(field, artwork::MAX_BYTES).await?;
-    state
-        .ensure_storage_generation(generation)
-        .map_err(|_| StatusCode::CONFLICT)?;
     let key = id.clone();
-    tokio::task::spawn_blocking(move || artwork::replace(&storage.rc_dir(), &key, data))
+    let _commit = state
+        .user_data_commit(generation)
+        .await
+        .map_err(|_| StatusCode::CONFLICT)?;
+    let dir = state.user_data_dir();
+    tokio::task::spawn_blocking(move || artwork::replace(&dir, &key, data))
         .await
         .map_err(|_| internal)?
         .map_err(|_| bad)?;
-    state
-        .ensure_storage_generation(generation)
-        .map_err(|_| StatusCode::CONFLICT)?;
     let key = id.clone();
-    let current = state.clone();
+    let insider = state.insiders.status().is_insider();
     state
         .user_data_writer
         .transaction(move |tx| {
-            if current.ensure_storage_generation(generation).is_err() {
-                return Err(rusqlite::Error::InvalidQuery);
-            }
-            playlists::change(
-                tx,
-                &key,
-                Edit::Artwork(Artwork::Upload),
-                None,
-                current.insiders.status().is_insider(),
-            )
+            playlists::change(tx, &key, Edit::Artwork(Artwork::Upload), None, insider)
         })
         .await
         .map_err(|_| internal)?;

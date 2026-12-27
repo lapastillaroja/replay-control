@@ -244,11 +244,11 @@ pub fn resolve_thumbnail(
     arcade_display: Option<&str>,
 ) -> Option<String> {
     if arcade_display.is_some()
-        && let Some(path) = find_best_match(index, rom_filename, arcade_display, None)
+        && let Some(path) = find_best_match(index, rom_filename, arcade_display)
     {
         return Some(path);
     }
-    find_best_match(index, rom_filename, None, None)
+    find_best_match(index, rom_filename, None)
 }
 
 /// The ROM filename stem used for thumbnail matching: extension stripped, then
@@ -280,43 +280,17 @@ pub fn exact_thumbnail_key(rom_filename: &str, arcade_display: Option<&str>) -> 
 
 /// Find the best matching image for a ROM in a `DirIndex`.
 ///
-/// Matching tiers (in order):
-/// 1. DB path lookup (if `db_paths` provided and entry exists on disk)
-/// 2. Exact thumbnail_filename match
-/// 3. Colon variants for arcade games (": " → " - " and ": " → " ")
-/// 4. Case-insensitive exact match
-/// 5. Base title (strip region/version tags)
-/// 6. Tilde dual-title split — for names with ` ~ `, try each half through exact + fuzzy
-/// 7. Version-stripped base title
-/// 8. Slash/underscore dual-title split — for ` / ` or ` _ ` (raw) names, try each half
-///
-/// `rom_filename` is the ROM file name (with extension).
-/// `arcade_display` is the translated display name for arcade ROMs (None for non-arcade).
-/// `db_paths` is an optional map from rom_filename → relative image path (e.g., "boxart/Name.png").
-///   When provided, a DB path is checked first but only returned if the referenced file
-///   exists in `index.exact` (i.e., the image is actually on disk).
+/// A translated arcade name takes precedence over the ROM filename.
 pub fn find_best_match(
     index: &DirIndex,
     rom_filename: &str,
     arcade_display: Option<&str>,
-    db_paths: Option<&HashMap<String, String>>,
 ) -> Option<String> {
-    // Tier 1: DB path lookup.
-    if let Some(db_paths) = db_paths
-        && let Some(db_path) = db_paths.get(rom_filename)
-    {
-        let without_prefix = db_path.strip_prefix("boxart/").unwrap_or(db_path);
-        let stem = strip_image_ext(without_prefix).unwrap_or(without_prefix);
-        if index.exact.contains_key(stem) {
-            return Some(db_path.clone());
-        }
-    }
-
     let stem = match_stem(rom_filename);
     let source = arcade_display.unwrap_or(stem);
     let thumb_name = thumbnail_filename(source);
 
-    // Tier 2: exact
+    // exact
     if let Some(path) = index.exact.get(&thumb_name) {
         return Some(path.clone());
     }
@@ -333,18 +307,18 @@ pub fn find_best_match(
         }
     }
 
-    // Tier 3: case-insensitive exact (preserves region tags)
+    // case-insensitive exact (preserves region tags)
     if let Some(path) = index.exact_ci.get(&thumb_name.to_lowercase()) {
         return Some(path.clone());
     }
 
-    // Tier 4: base title (strip tags)
+    // base title (strip tags)
     let base = base_title(&thumb_name);
     if let Some(path) = index.fuzzy.get(&base) {
         return Some(path.clone());
     }
 
-    // Tier 5: tilde dual-title split — try each half through exact + fuzzy.
+    // tilde dual-title split — try each half through exact + fuzzy.
     // For ROMs like "Bare Knuckle ~ Streets of Rage", try "Bare Knuckle" and
     // "Streets of Rage" independently. Note: base_title() already takes the
     // right half, so this tier adds coverage for the left half and explicit
@@ -363,7 +337,7 @@ pub fn find_best_match(
         }
     }
 
-    // Tier 6: version-stripped
+    // version-stripped
     let vs = strip_version(&base);
     if vs.len() < base.len()
         && let Some(path) = index.fuzzy.get(vs).or_else(|| index.version.get(vs))
@@ -371,7 +345,7 @@ pub fn find_best_match(
         return Some(path.clone());
     }
 
-    // Tier 7: slash/underscore dual-title split — for "A / B" or "A _ B" names,
+    // slash/underscore dual-title split — for "A / B" or "A _ B" names,
     // try each half through exact + fuzzy: arcade "/" names ("Demon Front / Moyu
     // Zhanxian ..."), lock-on combos ("Sonic & Knuckles _ Sonic 3"). Split the
     // RAW source, not the '&'-mapped thumb, so "A & B" compounds ("Battletoads &
@@ -401,7 +375,7 @@ pub fn find_best_match(
         }
     }
 
-    // Tier 8: aggressive normalization (strip all punctuation, keep spaces)
+    // aggressive normalization (strip all punctuation, keep spaces)
     let agg = normalize_aggressive(&base);
     if !agg.is_empty()
         && let Some(path) = index.aggressive.get(&agg)
@@ -409,7 +383,7 @@ pub fn find_best_match(
         return Some(path.clone());
     }
 
-    // Tier 9: compact-aggressive (also strips spaces). Mirror of
+    // compact-aggressive (also strips spaces). Mirror of
     // find_in_manifest tier 9. Same guard: only fire when the source's
     // aggressive form has no internal whitespace, to avoid over-matching
     // transliterated names that have spaces on one side.
@@ -554,21 +528,21 @@ mod tests {
     #[test]
     fn exact_match() {
         let index = index_from(&[("Sonic the Hedgehog", "boxart/Sonic the Hedgehog.png")]);
-        let result = find_best_match(&index, "Sonic the Hedgehog.md", None, None);
+        let result = find_best_match(&index, "Sonic the Hedgehog.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Sonic the Hedgehog.png"));
     }
 
     #[test]
     fn case_insensitive_match() {
         let index = index_from(&[("Sonic The Hedgehog", "boxart/Sonic The Hedgehog.png")]);
-        let result = find_best_match(&index, "sonic the hedgehog.md", None, None);
+        let result = find_best_match(&index, "sonic the hedgehog.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Sonic The Hedgehog.png"));
     }
 
     #[test]
     fn fuzzy_base_title_match() {
         let index = index_from(&[("Sonic the Hedgehog", "boxart/Sonic the Hedgehog.png")]);
-        let result = find_best_match(&index, "Sonic the Hedgehog (USA).md", None, None);
+        let result = find_best_match(&index, "Sonic the Hedgehog (USA).md", None);
         assert_eq!(result.as_deref(), Some("boxart/Sonic the Hedgehog.png"));
     }
 
@@ -576,7 +550,7 @@ mod tests {
     fn tilde_left_half_exact() {
         // Image named after left half of tilde title.
         let index = index_from(&[("Bare Knuckle", "boxart/Bare Knuckle.png")]);
-        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None, None);
+        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Bare Knuckle.png"));
     }
 
@@ -584,7 +558,7 @@ mod tests {
     fn tilde_right_half_exact() {
         // Image named after right half of tilde title.
         let index = index_from(&[("Streets of Rage", "boxart/Streets of Rage.png")]);
-        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None, None);
+        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Streets of Rage.png"));
     }
 
@@ -592,41 +566,21 @@ mod tests {
     fn tilde_right_half_fuzzy() {
         // Image has tags, matching via fuzzy against right half.
         let index = index_from(&[("Streets of Rage (USA)", "boxart/Streets of Rage (USA).png")]);
-        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None, None);
+        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Streets of Rage (USA).png"));
     }
 
     #[test]
     fn tilde_no_match_returns_none() {
         let index = index_from(&[("Unrelated Game", "boxart/Unrelated Game.png")]);
-        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None, None);
+        let result = find_best_match(&index, "Bare Knuckle ~ Streets of Rage.md", None);
         assert!(result.is_none());
-    }
-
-    #[test]
-    fn db_path_used_when_file_exists() {
-        let index = index_from(&[("Custom Art", "boxart/Custom Art.png")]);
-        let mut db_paths = HashMap::new();
-        db_paths.insert("game.rom".to_string(), "boxart/Custom Art.png".to_string());
-        let result = find_best_match(&index, "game.rom", None, Some(&db_paths));
-        assert_eq!(result.as_deref(), Some("boxart/Custom Art.png"));
-    }
-
-    #[test]
-    fn db_path_skipped_when_file_missing() {
-        // DB says to use "boxart/Missing.png" but it's not on disk.
-        let index = index_from(&[("game", "boxart/game.png")]);
-        let mut db_paths = HashMap::new();
-        db_paths.insert("game.rom".to_string(), "boxart/Missing.png".to_string());
-        let result = find_best_match(&index, "game.rom", None, Some(&db_paths));
-        // Falls through to exact match on stem.
-        assert_eq!(result.as_deref(), Some("boxart/game.png"));
     }
 
     #[test]
     fn version_stripped_match() {
         let index = index_from(&[("Sonic Adventure 2", "boxart/Sonic Adventure 2.png")]);
-        let result = find_best_match(&index, "Sonic Adventure 2 v1.008.md", None, None);
+        let result = find_best_match(&index, "Sonic Adventure 2 v1.008.md", None);
         assert_eq!(result.as_deref(), Some("boxart/Sonic Adventure 2.png"));
     }
 
@@ -745,7 +699,7 @@ mod tests {
         // ROM: "Bio-Hazard Battle.smd" — the hyphen differs
         // Aggressive normalization strips punctuation so both → "bio hazard battle"
         let index = index_from(&[("Bio Hazard Battle", "boxart/Bio Hazard Battle.png")]);
-        let result = find_best_match(&index, "Bio-Hazard Battle.smd", None, None);
+        let result = find_best_match(&index, "Bio-Hazard Battle.smd", None);
         assert_eq!(result.as_deref(), Some("boxart/Bio Hazard Battle.png"));
     }
 
@@ -755,7 +709,7 @@ mod tests {
         // ROM: "Battletoads & Double Dragon (USA).md" — a different game
         // These should NOT match because the aggressive keys are different strings.
         let index = index_from(&[("Battletoads (Europe)", "boxart/Battletoads (Europe).png")]);
-        let result = find_best_match(&index, "Battletoads & Double Dragon (USA).md", None, None);
+        let result = find_best_match(&index, "Battletoads & Double Dragon (USA).md", None);
         assert!(
             result.is_none(),
             "Battletoads & Double Dragon should not match Battletoads"
@@ -812,11 +766,11 @@ mod tests {
         let png_first = index_from(&[("Zelda", "boxart/Zelda.png"), ("Zelda", "boxart/Zelda.jpg")]);
         let jpg_first = index_from(&[("Zelda", "boxart/Zelda.jpg"), ("Zelda", "boxart/Zelda.png")]);
         assert_eq!(
-            find_best_match(&png_first, "Zelda.sfc", None, None).as_deref(),
+            find_best_match(&png_first, "Zelda.sfc", None).as_deref(),
             Some("boxart/Zelda.png"),
         );
         assert_eq!(
-            find_best_match(&jpg_first, "Zelda.sfc", None, None).as_deref(),
+            find_best_match(&jpg_first, "Zelda.sfc", None).as_deref(),
             Some("boxart/Zelda.png"),
             "resolution must be independent of scan order",
         );
@@ -836,11 +790,11 @@ mod tests {
             ("Sonic", "boxart/Sonic.png"),
         ]);
         assert_eq!(
-            find_best_match(&real_first, "Sonic.sfc", None, None).as_deref(),
+            find_best_match(&real_first, "Sonic.sfc", None).as_deref(),
             Some("boxart/Sonic.png"),
         );
         assert_eq!(
-            find_best_match(&redirect_first, "Sonic.sfc", None, None).as_deref(),
+            find_best_match(&redirect_first, "Sonic.sfc", None).as_deref(),
             Some("boxart/Sonic.png"),
             "the real self-named file wins independent of insertion order",
         );
@@ -856,12 +810,12 @@ mod tests {
             ("Doom II", "boxart/Doom II.png"),
         ]);
         assert_eq!(
-            find_best_match(&index, "Doom 2.zip", None, None).as_deref(),
+            find_best_match(&index, "Doom 2.zip", None).as_deref(),
             Some("boxart/Doom II.png"),
         );
         // The plain "Doom" still matches its own art, not the sequel.
         assert_eq!(
-            find_best_match(&index, "Doom.zip", None, None).as_deref(),
+            find_best_match(&index, "Doom.zip", None).as_deref(),
             Some("boxart/Doom.png"),
         );
     }
@@ -870,6 +824,6 @@ mod tests {
     fn aggressive_tier_does_not_fold_single_letter_numerals() {
         // "Mega Man X" must NOT match a "Mega Man 10" thumbnail (X is a name).
         let index = index_from(&[("Mega Man 10", "boxart/Mega Man 10.png")]);
-        assert_eq!(find_best_match(&index, "Mega Man X.zip", None, None), None);
+        assert_eq!(find_best_match(&index, "Mega Man X.zip", None), None);
     }
 }

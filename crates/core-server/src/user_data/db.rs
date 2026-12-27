@@ -1,10 +1,10 @@
 //! User data database — persistent user customizations that survive metadata clears.
 //!
-//! Stored at `<rom_storage>/.replay-control/user_data.db`.
+//! See `location` for RePlayOS and standalone layouts.
 //! Separate from `library.db` (which is a rebuildable library index) to ensure user
 //! choices are never accidentally destroyed.
 
-use std::collections::HashMap;
+use replay_control_core::playlist::GameKey;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -243,26 +243,21 @@ impl UserDataDb {
         Ok(())
     }
 
-    /// Get all overrides for a system. Returns rom_filename -> override_path.
-    pub fn get_system_overrides(
-        conn: &Connection,
-        system: &str,
-    ) -> Result<HashMap<String, String>> {
-        let mut stmt = conn
-            .prepare("SELECT rom_filename, override_path FROM box_art_overrides WHERE system = ?1")
-            .map_err(|e| Error::Other(format!("Failed to prepare system overrides query: {e}")))?;
-
-        let rows = stmt
-            .query_map(params![system], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(|e| Error::Other(format!("Failed to query system overrides: {e}")))?;
-
-        let mut map = HashMap::new();
-        for row in rows.flatten() {
-            map.insert(row.0, row.1);
-        }
-        Ok(map)
+    pub fn cover_overrides(conn: &Connection) -> rusqlite::Result<Vec<(GameKey, String)>> {
+        let mut stmt =
+            conn.prepare("SELECT system, rom_filename, override_path FROM box_art_overrides")?;
+        stmt.query_map([], |row| {
+            let system: String = row.get(0)?;
+            let path = row.get(2)?;
+            Ok((
+                GameKey {
+                    system,
+                    filename: row.get(1)?,
+                },
+                path,
+            ))
+        })?
+        .collect()
     }
 
     // --- Game Videos ---

@@ -1510,16 +1510,14 @@ pub fn plan_system_thumbnails_from_repo_data(
     for rom_filename in &rom_filenames {
         let stem = replay_control_core::title_utils::filename_stem(rom_filename);
         let arcade_display = arcade_lookup.get(stem).map(|i| i.display_name.as_str());
-        if image_matching::find_best_match(&dir_index, rom_filename, arcade_display, None).is_some()
-        {
+        if image_matching::find_best_match(&dir_index, rom_filename, arcade_display).is_some() {
             skipped += 1;
             continue;
         }
 
         if let Some(m) = find_in_manifest(&manifest_index, rom_filename, arcade_display) {
             let manifest_filename = format!("{}.png", m.filename);
-            if image_matching::find_best_match(&dir_index, &manifest_filename, None, None).is_some()
-            {
+            if image_matching::find_best_match(&dir_index, &manifest_filename, None).is_some() {
                 skipped += 1;
                 continue;
             }

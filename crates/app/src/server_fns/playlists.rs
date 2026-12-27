@@ -15,7 +15,6 @@ use {
         arcade_board::ArcadeBoard, error::Error as CoreError, systems::system_display_name,
     },
     replay_control_core_server::{
-        db_pool::rusqlite,
         library_db::{GameEntry, LibraryDb, PlaylistItem, SearchFilter},
         storage::StorageKind,
         user_data::{artwork, playlists as db},
@@ -304,11 +303,8 @@ pub async fn change_playlist(
     edit: Edit,
 ) -> Result<Option<String>, ServerFnError> {
     let state = super::app_state()?;
-    let storage = super::library_for_mutation(&state, "edit playlists", &library_key).await?;
     let generation = state.storage_generation();
-    if storage.library_key() != state.library_key() {
-        return Err(ServerFnError::new("Library changed"));
-    }
+    super::library_for_mutation(&state, "edit playlists", &library_key).await?;
     let insider = state.insiders.status().is_insider();
     let mut game = None;
     match &edit {
@@ -352,21 +348,16 @@ pub async fn change_playlist(
         Edit::Artwork(Artwork::Upload) => return Err(ServerFnError::new("Use upload")),
         _ => {}
     }
-    let current = state.clone();
+    let _commit = state.user_data_commit(generation).await.map_err(db_error)?;
     let remove = matches!(edit, Edit::Delete);
     let result = state
         .user_data_writer
-        .transaction(move |tx| {
-            if current.ensure_storage_generation(generation).is_err() {
-                return Err(rusqlite::Error::InvalidQuery);
-            }
-            db::change(tx, &id, edit, game.as_ref(), insider)
-        })
+        .transaction(move |tx| db::change(tx, &id, edit, game.as_ref(), insider))
         .await
         .map_err(db_error)?;
     if remove
         && let Some(id) = &result
-        && let Ok(path) = artwork::location(&storage.rc_dir(), id)
+        && let Ok(path) = artwork::location(&state.user_data_dir(), id)
     {
         let _ = tokio::fs::remove_file(path).await;
     }

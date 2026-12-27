@@ -687,7 +687,7 @@ fn build_rom_file_group(
 pub async fn delete_rom(system: String, relative_path: String) -> Result<(), ServerFnError> {
     validate_path_safe(&relative_path)?;
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "delete ROMs").await?;
+    let _commit = super::user_data_mutation(&state, "delete ROMs").await?;
     let storage = state.storage();
 
     // Extract ROM filename for cleanup.
@@ -957,7 +957,7 @@ pub async fn rename_rom(
     validate_path_safe(&relative_path)?;
     validate_path_safe(&new_filename)?;
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "rename ROMs").await?;
+    let _commit = super::user_data_mutation(&state, "rename ROMs").await?;
     let storage = state.storage();
 
     let new_path =

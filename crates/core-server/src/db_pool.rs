@@ -779,6 +779,16 @@ impl DbPool {
         read_ok && write_ok
     }
 
+    pub async fn attach_corrupt(&self, path: &Path) -> bool {
+        if !self.close().await {
+            return false;
+        }
+        *self.db_path.write().expect("db_path lock poisoned") = path.to_owned();
+        self.recovered.store(false, Ordering::Release);
+        self.mark_corrupt();
+        true
+    }
+
     /// Reopen at a new DB *file* path. Drains current connections, runs
     /// WAL recovery (skipped when same path and already recovered),
     /// rebuilds both pools. Returns `false` if any step fails — pool
@@ -795,7 +805,9 @@ impl DbPool {
         }
         let path = db_path.to_path_buf();
 
-        self.close().await;
+        if !self.close().await {
+            return false;
+        }
 
         let same_path = self.db_path.read().map(|p| *p == path).unwrap_or(false);
         if !same_path || !self.recovered.load(Ordering::Acquire) {

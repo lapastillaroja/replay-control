@@ -60,7 +60,7 @@ const EXTERNAL_METADATA_READ_POOL_SIZE: usize = 2;
 const USER_DATA_READ_POOL_SIZE: usize = 1;
 ```
 
-Sized at construction time, per pool, by the host crate (each with a `REPLAY_*_READ_POOL_SIZE` env override). The library DB lives centrally on the host SD (always WAL on ext4); two readers with 2 MiB caches were the best memory/runtime tradeoff measured on the large NFS test library, covering SSR fan-out overlapping with one long enrichment / thumbnail-planning pass. The host-global external metadata DB uses 2 readers so short metadata/UI reads can proceed while one longer enrichment or manifest-planning read is active. The user_data DB stays on ROM storage (often exFAT/NFS, DELETE-mode), where the gate serialises readers vs. writers and extra reader slots don't help.
+Sized at construction time, per pool, by the host crate (each with a `REPLAY_*_READ_POOL_SIZE` env override). The library DB lives centrally on the host SD (always WAL on ext4); two readers with 2 MiB caches were the best memory/runtime tradeoff measured on the large NFS test library, covering SSR fan-out overlapping with one long enrichment / thumbnail-planning pass. The host-global external metadata DB uses 2 readers so short metadata/UI reads can proceed while one longer enrichment or manifest-planning read is active. The user_data DB follows Data Location (often exFAT/NFS, DELETE-mode), where the gate serialises readers vs. writers and extra reader slots don't help.
 
 **Files**: `crates/app/src/api/mod.rs`, `crates/core-server/src/db_pool.rs`
 
@@ -237,7 +237,7 @@ WASM bundle and icons are served from disk (`target/site/pkg/`, `target/site/ico
 - WAL is unconditional for the library pool (always ext4 SD), so concurrent reads parallelise (see decision #4).
 - Re-plugging a USB after a reboot keeps the library state — the storage id is derived deterministically from the filesystem identifier (volume UUID for block devices, `server:/share` for NFS), so the same storage maps back to the same `<storage-id>/` folder.
 - Loss of the marker file is self-healing: the FS-UUID derivation regenerates the same id.
-- `user_data.db` (overrides, videos) and `media/` (thumbnails) **stay** on the ROM storage — user data travels with the ROMs, and thumbnails stay close to the ROMs they describe (preserves I/O locality and SD lifetime).
+- `user_data.db` follows Data Location so each Pi can have its own customizations. The thumbnail cache stays on ROM storage for reuse across devices.
 
 Storage id format: `<kind>-<8 hex>` (e.g. `usb-9a3a700d`). Kind is one of `usb` / `sd` / `nvme` / `nfs`; hex is CRC32(filesystem_id). Random fallback only when no FS identifier can be obtained (tmpfs, exotic mounts).
 

@@ -550,7 +550,7 @@ def reset_library():
         "set -e; systemctl stop replay-control; "
         f"rm -rf {ROMS_DIR}/* {CAPTURES_DIR}/* {MANUALS_DIR} {MEDIA_DIR}/* "
         f"{STORAGE_ROOT}/.replay-control-data/storages /var/lib/replay-control/storages "
-        f"{RC_DIR}/user_data.db*; "
+        f"{RC_DIR}/storages {RC_DIR}/user_data.db*; "
         f"mkdir -p {ROMS_DIR} {CAPTURES_DIR} {RECENTS_DIR} {MEDIA_DIR}; "
         f"printf 'analytics = \"false\"\\nsetup_dismissed = \"true\"\\n' > {RC_DIR}/settings.cfg"
     )

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::ReplayConfig;
+use crate::storage_id::StorageId;
 use replay_control_core::error::{Error, Result};
 
 /// Represents the resolved storage location where ROMs, saves, and config live.
@@ -13,6 +14,8 @@ pub struct StorageLocation {
     /// Storage type
     pub kind: StorageKind,
     library: Option<ReplayLibrary>,
+    data_root: Option<PathBuf>,
+    id: Option<StorageId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +168,8 @@ impl StorageLocation {
             root,
             kind,
             library: None,
+            data_root: None,
+            id: None,
         }
     }
 
@@ -220,7 +225,12 @@ impl StorageLocation {
         self.resolve_library(&data)
     }
 
+    pub fn data_root(&self) -> &Path {
+        self.data_root.as_deref().unwrap_or(&self.root)
+    }
+
     pub fn resolve_library(mut self, data: &Self) -> Result<Self> {
+        self.data_root = (data.root != self.root).then(|| data.root.clone());
         let root = data.root.join("library");
         self.library = if marker_directory(&root)? {
             Some(ReplayLibrary {
@@ -242,8 +252,12 @@ impl StorageLocation {
     }
 
     pub fn library_key(&self) -> String {
-        let roms = self.kind.as_str();
+        let roms = self
+            .id
+            .as_ref()
+            .map_or(self.kind.as_str(), StorageId::as_str);
         match &self.library {
+            None if self.data_root.is_some() => format!("{roms}-sd-legacy"),
             None => format!("{roms}-legacy"),
             Some(lib) => format!(
                 "{roms}-{}-{}-{}",
@@ -255,7 +269,7 @@ impl StorageLocation {
     }
 
     pub fn same_library(&self, other: &Self) -> bool {
-        self.library == other.library
+        self.data_root() == other.data_root() && self.library == other.library
     }
 
     pub fn local_library_dir(&self) -> Option<&Path> {
@@ -300,17 +314,17 @@ impl StorageLocation {
         disk_usage_for(&self.root).await
     }
 
-    /// Read or create the persistent storage id marker for this storage.
-    pub fn ensure_storage_id(&self) -> Result<crate::storage_id::StorageId> {
-        ensure_storage_id_at(&self.rc_dir(), self.kind.as_str())
+    pub fn identify(&mut self) -> Result<StorageId> {
+        if let Some(id) = &self.id {
+            return Ok(id.clone());
+        }
+        let id = ensure_storage_id_at(&self.rc_dir(), self.kind.as_str())?;
+        self.id = Some(id.clone());
+        Ok(id)
     }
 
-    /// True when `<root>` is actually the active mount point (not just a
-    /// rootfs stub the kernel hasn't finished mounting on top of yet).
-    /// Production callers should gate `ensure_storage_id` and friends on
-    /// this — when it returns false, treat as no-storage and let the
-    /// background re-detection loop pick the mount up later. Dev / test
-    /// callers (`--storage-path`) skip the check entirely.
+    /// Check the mount before calling `identify` on RePlayOS to avoid creating
+    /// a marker in the underlying root filesystem.
     pub fn is_ready(&self) -> bool {
         is_mount_point(&self.root)
     }
@@ -401,21 +415,8 @@ pub struct MtimeProbeResult {
     pub grain_ns: Option<u128>,
 }
 
-/// Read or create the storage-id marker inside `rc_dir`. Public for callers
-/// that have the `.replay-control` directory path but not a `StorageLocation`
-/// (tests, raw storage_root code paths). Production code routes through
-/// [`StorageLocation::ensure_storage_id`] only after gating on
-/// [`StorageLocation::is_ready`] to close the rootfs-stub race.
-///
-/// Resolution order:
-/// 1. Existing marker already exists.
-/// 2. Derive a deterministic id from the filesystem UUID (or
-///    `server:/share` for NFS). Standalone folders also include their path.
-/// 3. If the FS id can't be obtained (tmpfs, tempdir, exotic mount), random
-///    fallback.
-pub fn ensure_storage_id_at(rc_dir: &Path, kind: &str) -> Result<crate::storage_id::StorageId> {
-    use crate::storage_id::StorageId;
-
+/// Prefer the stored marker, then filesystem identity, then a random ID.
+fn ensure_storage_id_at(rc_dir: &Path, kind: &str) -> Result<StorageId> {
     let marker = rc_dir.join(STORAGE_ID_FILE);
     let storage_root = rc_dir.parent().unwrap_or(rc_dir);
 
@@ -467,21 +468,20 @@ pub fn ensure_storage_id_at(rc_dir: &Path, kind: &str) -> Result<crate::storage_
 /// is obtainable (tmpfs, overlay, exotic mounts). Rotates on remount. The OS
 /// RNG lives here (native-only) rather than in the pure core crate; the id is
 /// built through `StorageId::from_crc`.
-fn generate_storage_id(kind: &str) -> crate::storage_id::StorageId {
+fn generate_storage_id(kind: &str) -> StorageId {
     let mut buf = [0u8; 4];
     // `getrandom` reads from `getrandom(2)` (Linux), which never blocks after
     // early boot. A failure means the kernel RNG itself is broken — no useful
     // local fallback, so panic loudly.
     getrandom::fill(&mut buf).expect("OS RNG must be available");
-    crate::storage_id::StorageId::from_crc(kind, u32::from_le_bytes(buf))
+    StorageId::from_crc(kind, u32::from_le_bytes(buf))
 }
 
 /// Read the marker. `Ok(Some(id))` when valid; `Ok(None)` when missing or
 /// malformed (caller falls through to derivation). Any other IO error
 /// (permission denied, IO error) propagates — silently treating those as
 /// "missing" was the bug that let mount races silently rotate the id.
-fn read_marker(marker: &Path) -> Result<Option<crate::storage_id::StorageId>> {
-    use crate::storage_id::StorageId;
+fn read_marker(marker: &Path) -> Result<Option<StorageId>> {
     match std::fs::read_to_string(marker) {
         Ok(buf) => match StorageId::parse(buf.trim()) {
             Ok(id) => Ok(Some(id)),
@@ -499,7 +499,7 @@ fn read_marker(marker: &Path) -> Result<Option<crate::storage_id::StorageId>> {
     }
 }
 
-fn write_marker(rc_dir: &Path, marker: &Path, id: &crate::storage_id::StorageId) -> Result<()> {
+fn write_marker(rc_dir: &Path, marker: &Path, id: &StorageId) -> Result<()> {
     std::fs::create_dir_all(rc_dir).map_err(|e| Error::io(rc_dir, e))?;
     // tmp + sync + rename keeps the marker crash-safe (no torn write on power
     // loss). Two replay-control processes racing here is last-writer-wins
@@ -928,6 +928,18 @@ mod tests {
     }
 
     #[test]
+    fn library_key_distinguishes_same_kind_and_reuses_active_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = StorageLocation::from_path(tmp.path().join("a"), StorageKind::Usb);
+        let mut b = StorageLocation::from_path(tmp.path().join("b"), StorageKind::Usb);
+        a.id = Some(StorageId::from_crc("usb", 1));
+        b.id = Some(StorageId::from_crc("usb", 2));
+        assert_ne!(a.library_key(), b.library_key());
+        assert_eq!(a.identify().unwrap().hex(), "00000001");
+        assert!(!a.root.exists());
+    }
+
+    #[test]
     fn ensure_storage_id_creates_marker_on_first_call() {
         let tmp = tempfile::tempdir().unwrap();
         let rc_dir = tmp.path().join(RC_DIR);
@@ -978,7 +990,7 @@ mod tests {
         let rc_dir = root.join(RC_DIR);
         std::fs::create_dir_all(&rc_dir).unwrap();
         let fs_id = filesystem_id_for(&root).unwrap();
-        let legacy_id = crate::storage_id::StorageId::from_filesystem_id("folder", &fs_id);
+        let legacy_id = StorageId::from_filesystem_id("folder", &fs_id);
         std::fs::write(rc_dir.join(STORAGE_ID_FILE), legacy_id.as_str()).unwrap();
 
         let new_id = ensure_storage_id_at(&rc_dir, "folder").unwrap();

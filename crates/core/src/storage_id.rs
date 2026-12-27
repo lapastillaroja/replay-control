@@ -75,6 +75,10 @@ impl StorageId {
         Ok(Self(s.to_string()))
     }
 
+    pub fn hex(&self) -> &str {
+        &self.0[self.0.len() - HEX_LEN..]
+    }
+
     /// View as the canonical `<kind>-<hex>` string.
     pub fn as_str(&self) -> &str {
         &self.0

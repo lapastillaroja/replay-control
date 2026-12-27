@@ -347,11 +347,11 @@ pub async fn build_system_coverage(
                 .then(|| arcade_batch.get(stem).map(|i| i.display_name.as_str()))
                 .flatten();
             let box_art =
-                find_best_match(&boxart_idx, &entry.rom_filename, arcade_display, None).is_some();
+                find_best_match(&boxart_idx, &entry.rom_filename, arcade_display).is_some();
             let screenshot =
-                find_best_match(&snap_idx, &entry.rom_filename, arcade_display, None).is_some();
+                find_best_match(&snap_idx, &entry.rom_filename, arcade_display).is_some();
             let title_image =
-                find_best_match(&title_idx, &entry.rom_filename, arcade_display, None).is_some();
+                find_best_match(&title_idx, &entry.rom_filename, arcade_display).is_some();
 
             let players_catalog = cat.players.map(|p| p.to_string()).unwrap_or_default();
             let ra_count = (!entry.ra_id.is_empty())

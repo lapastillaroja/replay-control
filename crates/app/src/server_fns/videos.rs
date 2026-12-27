@@ -103,7 +103,7 @@ pub async fn add_game_video(
     tag: Option<String>,
 ) -> Result<VideoEntry, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "add videos").await?;
+    let _commit = super::user_data_mutation(&state, "add videos").await?;
 
     let parsed =
         replay_control_core::video_url::parse_video_url(&url).map_err(ServerFnError::new)?;
@@ -148,7 +148,7 @@ pub async fn remove_game_video(
     video_id: String,
 ) -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "remove videos").await?;
+    let _commit = super::user_data_mutation(&state, "remove videos").await?;
     state
         .user_data_writer
         .try_write(move |conn| {

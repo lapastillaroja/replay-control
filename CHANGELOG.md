@@ -23,6 +23,8 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ### Changed
 
+- **Data Location** now controls where Replay Control saves playlists, custom covers, manuals and overrides. Choose **Local SD** to keep separate preferences on each Pi sharing a ROM collection. Switching locations keeps each set of changes separate.
+
 - Flatpak users can download the selected release directly from Settings → Updates.
 - On Raspberry Pi, the installer now verifies the release signature and sets up signed APT updates. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
 - RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.

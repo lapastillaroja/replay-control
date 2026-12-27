@@ -17,7 +17,6 @@ use replay_control_core_server::library_db::{
 };
 use replay_control_core_server::thumbnail_manifest;
 use replay_control_core_server::thumbnails::{ALL_THUMBNAIL_KINDS, ThumbnailKind};
-use replay_control_core_server::user_data_db::UserDataDb;
 
 use super::{LibraryService, ScanCancellation, ScanInputs};
 use crate::api::AppState;
@@ -759,54 +758,26 @@ async fn load_libretro_repo_data(
 
 // ── Image index + on-demand downloads ──────────────────────────────
 
-/// Build an image index for a system.
-///
-/// Pre-loads libretro repo manifest data from the host-global
-/// `external_metadata.db`, then delegates to the core
-/// `enrichment::build_image_index` which does the filesystem walk + library
-/// DB read + manifest fuzzy-index construction.
 async fn build_image_index(state: &crate::api::AppState, system: &str) -> ImageIndex {
-    // Load user overrides + libretro repo data in parallel — both are
-    // small, both come from independent pools.
-    let system_owned = system.to_string();
-    let user_overrides_fut = state
-        .user_data_reader
-        .read(move |conn| UserDataDb::get_system_overrides(conn, &system_owned).ok());
-    let libretro_fut = load_libretro_repo_data(
+    let libretro_repo_data = load_libretro_repo_data(
         &state.external_metadata_reader,
         system,
         ThumbnailKind::Boxart,
-    );
-    let (user_overrides, libretro_repo_data) = tokio::join!(user_overrides_fut, libretro_fut);
-    let user_overrides = user_overrides.flatten().unwrap_or_default();
+    )
+    .await;
 
     // Build the image index off any pool — it's a filesystem walk plus
     // pure data reduction over the libretro repo data already loaded above.
     let sys = system.to_string();
     let storage_root = state.storage().root.clone();
     tokio::task::spawn_blocking(move || {
-        enrichment::build_image_index(&sys, &storage_root, user_overrides, libretro_repo_data)
+        enrichment::build_image_index(&sys, &storage_root, libretro_repo_data)
     })
     .await
     .unwrap_or_else(|e| {
         tracing::warn!("build_image_index task panicked: {e}");
-        empty_image_index()
+        ImageIndex::default()
     })
-}
-
-fn empty_image_index() -> ImageIndex {
-    ImageIndex {
-        dir_index: replay_control_core_server::image_matching::DirIndex {
-            exact: Default::default(),
-            exact_ci: Default::default(),
-            fuzzy: Default::default(),
-            version: Default::default(),
-            aggressive: Default::default(),
-            aggressive_compact: Default::default(),
-        },
-        db_paths: Default::default(),
-        manifest: None,
-    }
 }
 
 async fn plan_missing_thumbnail_jobs(

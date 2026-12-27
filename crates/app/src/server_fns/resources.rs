@@ -48,7 +48,7 @@ pub async fn add_game_resource_link(
     resource_type: String,
 ) -> Result<ResourceEntry, ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "add resources").await?;
+    let _commit = super::user_data_mutation(&state, "add resources").await?;
 
     if base_title.contains("..") || base_title.contains('/') || base_title.contains('\\') {
         return Err(ServerFnError::new("Invalid title"));
@@ -111,7 +111,7 @@ pub async fn remove_game_resource_link(
     resource_id: String,
 ) -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "remove resources").await?;
+    let _commit = super::user_data_mutation(&state, "remove resources").await?;
 
     state
         .user_data_writer

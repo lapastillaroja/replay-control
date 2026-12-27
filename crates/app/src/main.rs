@@ -1417,7 +1417,7 @@ mod ssr {
                         return StatusCode::BAD_REQUEST.into_response();
                     }
 
-                    let file_path = state.storage().rc_dir().join("manuals").join(&path);
+                    let file_path = state.user_data_dir().join("manuals").join(&path);
                     match tokio::fs::read(&file_path).await {
                         Ok(data) => {
                             let content_type = if path.ends_with(".pdf") {

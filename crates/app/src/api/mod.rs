@@ -102,14 +102,14 @@ fn external_metadata_write_cache_kib() -> i64 {
     )
 }
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::timeout;
 
-use replay_control_core::error::Result as CoreResult;
+use replay_control_core::error::{Error as CoreError, Result as CoreResult};
 use replay_control_core::insiders::Access;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core::skins::{SkinId, theme_css};
@@ -119,8 +119,12 @@ use replay_control_core_server::config::{ReplayConfig, replay_config_path};
 use replay_control_core_server::data_dir::DataDir;
 use replay_control_core_server::insiders::Insiders;
 use replay_control_core_server::roms::{StorageProbe, probe_storage_ready};
+use replay_control_core_server::settings::UserPreferences;
 use replay_control_core_server::storage::{StorageKind, StorageLocation};
 use replay_control_core_server::update::read_available_update;
+use replay_control_core_server::{
+    library_db::LibraryDb, user_data::location, user_data_db::UserDataDb,
+};
 
 pub use crate::types::{RomWatcherStatus, StorageStatus, storage_kind_label};
 
@@ -186,7 +190,7 @@ pub struct AppState {
     pub insiders: Arc<Insiders>,
     /// Cached user preferences (skin, locale, region, font size).
     /// Loaded once at startup; updated in-memory on every settings change.
-    pub prefs: Arc<std::sync::RwLock<replay_control_core_server::settings::UserPreferences>>,
+    pub prefs: Arc<std::sync::RwLock<UserPreferences>>,
     /// Library DB read handle. Type-fenced — readers cannot write.
     /// See `api/db_pools.rs`.
     pub library_reader: db_pools::LibraryReadPool,
@@ -346,10 +350,8 @@ fn register_corruption_callbacks(
 /// User-data opener: drops the corruption probe flag, since `DbPool::reopen`
 /// just needs the connection. The caller running the *initial* open in
 /// `AppState::new` calls `open_at` directly so it can act on the flag.
-fn open_user_data_db(
-    db_path: &std::path::Path,
-) -> replay_control_core::error::Result<rusqlite::Connection> {
-    replay_control_core_server::user_data_db::UserDataDb::open_at(db_path).map(|(c, _)| c)
+fn open_user_data_db(db_path: &Path) -> CoreResult<rusqlite::Connection> {
+    UserDataDb::open_at(db_path).map(|(c, _)| c)
 }
 
 /// Resolved per-storage DB paths after one-time pre-attach steps.
@@ -358,43 +360,34 @@ struct ResolvedDbPaths {
     user_data: PathBuf,
 }
 
-/// Run the pre-attach pipeline shared by `AppState::new` and
-/// `redetect_storage`: wait for the FS to surface (production only),
-/// assign/read the storage id, migrate any per-storage `library.db`
-/// into the central data dir, and resolve both DB paths.
-///
-/// Centralising this is what kept §A2 from drifting again — adding a
-/// new step (migration, marker rewrite, validation) only happens here,
-/// so init and refresh stay in lockstep by construction.
+/// Called after mount readiness is confirmed, on startup and live switches.
 fn prepare_storage_dbs(
-    storage: &replay_control_core_server::storage::StorageLocation,
-    data_dir: &replay_control_core_server::data_dir::DataDir,
+    storage: &mut StorageLocation,
+    data_dir: &DataDir,
+    open_library: bool,
+    still_selected: impl Fn(&StorageLocation) -> bool,
 ) -> Result<ResolvedDbPaths, String> {
-    // Caller is responsible for the readiness gate (`StorageLocation::is_ready`)
-    // — when the FS isn't a real mount yet (rootfs-stub race on slow NFS),
-    // this function should never be called. Routing the not-ready case
-    // through the existing no-storage path lets the background re-detection
-    // loop pick the mount up later, instead of failing startup with a
-    // bounded-deadline timeout that could never be tuned right.
     let storage_id = storage
-        .ensure_storage_id()
+        .identify()
         .map_err(|e| format!("Failed to assign storage id: {e}"))?;
     tracing::info!("Storage id: {storage_id}");
 
     let library = data_dir.library_db_path(&storage_id);
-    replay_control_core_server::library_db::LibraryDb::migrate_from_storage(
-        &storage.root,
-        &library,
-    )
-    .map_err(|e| format!("Failed to migrate library DB: {e}"))?;
-    {
-        let conn = replay_control_core_server::library_db::LibraryDb::open_at(&library)
+    if open_library {
+        LibraryDb::migrate_from_storage(&storage.root, &library)
+            .map_err(|e| format!("Failed to migrate library DB: {e}"))?;
+        let conn = LibraryDb::open_at(&library)
             .map_err(|e| format!("Failed to open library DB for mtime probe metadata: {e}"))?;
         ensure_mtime_probe_metadata(&conn, storage)
             .map_err(|e| format!("Failed to record storage mtime probe: {e}"))?;
     }
-
-    let user_data = replay_control_core_server::user_data_db::UserDataDb::db_path(&storage.root);
+    let user_data = location::prepare(
+        storage,
+        &storage_id,
+        &data_dir.storage_dir(&storage_id),
+        || still_selected(storage),
+    )
+    .map_err(|e| format!("Could not prepare user data: {e}"))?;
 
     Ok(ResolvedDbPaths { library, user_data })
 }
@@ -460,22 +453,31 @@ fn ensure_mtime_probe_metadata(
     Ok(())
 }
 
-/// Reopen `pool` at `db_path`, but flag corrupt without opening when the
-/// SQLite magic header is invalid. Used by both initial open and storage
-/// swap so the corruption banner fires on either path. Library DBs don't
-/// need this — `LibraryDb::open_at` deletes-and-recreates on bad header
-/// because the file is a rebuildable library index; user_data is not rebuildable.
 async fn reopen_user_data_or_mark_corrupt(
     pool: &db_pools::UserDataWritePool,
-    db_path: &std::path::Path,
+    db_path: &Path,
 ) -> bool {
-    if replay_control_core_server::sqlite::has_invalid_sqlite_header(db_path) {
+    let path = db_path.to_owned();
+    let check =
+        tokio::task::spawn_blocking(move || location::open_checked(&path).map(|db| db.is_none()))
+            .await;
+    let corrupt = match check {
+        Ok(Ok(corrupt)) => corrupt,
+        Ok(Err(error)) => {
+            tracing::warn!("Could not open {}: {error}", db_path.display());
+            return false;
+        }
+        Err(error) => {
+            tracing::error!("User data validation task failed: {error}");
+            return false;
+        }
+    };
+    if corrupt {
         tracing::error!(
-            "user_data.db at {} has invalid SQLite header — flagging pool corrupt",
+            "user_data.db at {} failed validation — flagging pool corrupt",
             db_path.display()
         );
-        pool.mark_corrupt();
-        true
+        pool.attach_corrupt(db_path).await
     } else {
         pool.reopen(db_path).await
     }
@@ -542,7 +544,7 @@ impl AppState {
         let auth = AuthRuntime::open(&data_dir)
             .map_err(|e| format!("Failed to open auth signing key store: {e}"))?;
 
-        let (storage, config, initial_storage_status): (
+        let (mut storage, config, mut initial_storage_status): (
             Option<StorageLocation>,
             Option<ReplayConfig>,
             StorageStatus,
@@ -591,6 +593,9 @@ impl AppState {
                             return Ok(storage);
                         }
                         let data = storage.replay_data_location(&config);
+                        if data.root != storage.root && !data.is_ready() {
+                            return Err(CoreError::StorageNotFound);
+                        }
                         storage.resolve_library(&data)
                     });
                     match detected {
@@ -673,13 +678,40 @@ impl AppState {
         )?;
         tracing::info!("external_metadata DB ready at {}", em_path.display());
 
-        let (library_pool, user_data_pool) = if let Some(ref storage) = storage {
-            tracing::info!("Storage: {:?} at {}", storage.kind, storage.root.display());
-
-            let paths = prepare_storage_dbs(storage, &data_dir)?;
-
-            replay_control_core_server::library_db::LibraryDb::open_at(&paths.library)
-                .map_err(|e| format!("Failed to open library DB: {e}"))?;
+        let paths = match storage
+            .as_mut()
+            .map(|storage| {
+                let signature = storage.mount_instance_signature();
+                prepare_storage_dbs(storage, &data_dir, true, |candidate| {
+                    !host.is_replayos()
+                        || config.as_ref().is_some_and(|expected| {
+                            Self::selection_is_current(
+                                &replay_config_path(None),
+                                expected,
+                                candidate,
+                                signature.as_deref(),
+                            )
+                        })
+                })
+            })
+            .transpose()
+        {
+            Ok(paths) => paths,
+            Err(message) if host.is_replayos() => {
+                tracing::warn!("Storage preparation deferred: {message}");
+                initial_storage_status = StorageStatus::Error { message };
+                storage = None;
+                None
+            }
+            Err(message) => return Err(message.into()),
+        };
+        let (library_pool, user_data_pool) = if let Some(paths) = paths {
+            let (corrupt, covers) =
+                match location::open_checked(&paths.user_data).map_err(|e| e.to_string())? {
+                    Some(conn) => (false, UserDataDb::cover_overrides(&conn)?),
+                    None => (true, Vec::new()),
+                };
+            LibraryDb::replace_active_covers(&mut LibraryDb::open_at(&paths.library)?, &covers)?;
             tracing::info!("Library DB ready at {}", paths.library.display());
             let lib_read_pool_size = library_read_pool_size();
             let lib_read_cache_kib = library_read_cache_kib();
@@ -690,23 +722,14 @@ impl AppState {
             let library_pool = DbPool::new_with_cache(
                 paths.library.clone(),
                 "library_db",
-                replay_control_core_server::library_db::LibraryDb::open_at,
+                LibraryDb::open_at,
                 lib_read_pool_size,
                 lib_read_cache_kib,
                 lib_write_cache_kib,
             )?;
 
-            // user_data isn't rebuildable, so a clobbered header → start in
-            // corrupt state with the recovery banner instead of crashing.
-            // The probe-failed-but-loadable path is handled separately
-            // (open + mark_corrupt below).
-            let user_data_pool = if replay_control_core_server::sqlite::has_invalid_sqlite_header(
-                &paths.user_data,
-            ) {
-                tracing::error!(
-                    "User data DB at {} has invalid SQLite header — starting in corrupt state; user can recover via Restore from backup or Reset",
-                    paths.user_data.display()
-                );
+            let user_data_pool = if corrupt {
+                tracing::warn!("User data DB failed validation, awaiting recovery");
                 DbPool::new_corrupt(
                     paths.user_data,
                     "user_data_db",
@@ -714,27 +737,14 @@ impl AppState {
                     USER_DATA_READ_POOL_SIZE,
                 )
             } else {
-                let (_ud_conn, ud_corrupt) =
-                    replay_control_core_server::user_data_db::UserDataDb::open_at(&paths.user_data)
-                        .map_err(|e| format!("Failed to open user data DB: {e}"))?;
-                tracing::info!("User data DB ready at {}", paths.user_data.display());
                 let pool = DbPool::new(
                     paths.user_data.clone(),
                     "user_data_db",
                     open_user_data_db,
                     USER_DATA_READ_POOL_SIZE,
                 )?;
-                if ud_corrupt {
-                    tracing::warn!("User data DB is corrupt — marking pool, awaiting user action");
-                    pool.mark_corrupt();
-                } else {
-                    let backup_path = paths.user_data.with_extension("db.bak");
-                    match std::fs::copy(&paths.user_data, &backup_path) {
-                        Ok(_) => {
-                            tracing::info!("User data backup saved to {}", backup_path.display())
-                        }
-                        Err(e) => tracing::debug!("Could not back up user_data.db: {e}"),
-                    }
+                if let Err(e) = location::backup(&paths.user_data) {
+                    tracing::warn!("Could not back up user data: {e}");
                 }
                 pool
             };
@@ -748,7 +758,7 @@ impl AppState {
             );
             let library_pool = DbPool::new_deferred(
                 "library_db",
-                replay_control_core_server::library_db::LibraryDb::open_at,
+                LibraryDb::open_at,
                 library_read_pool_size(),
                 library_read_cache_kib(),
                 library_write_cache_kib(),
@@ -784,7 +794,7 @@ impl AppState {
         }
 
         // Load all user preferences from settings.cfg once at startup.
-        let prefs = replay_control_core_server::settings::UserPreferences::load(&settings);
+        let prefs = UserPreferences::load(&settings);
         let installable = read_available_update(&settings);
 
         // RePlayOS API integration: device-only by construction. The stored
@@ -969,7 +979,7 @@ impl AppState {
         expected: u64,
     ) -> replay_control_core::error::Result<()> {
         if self.storage_generation() != expected {
-            return Err(replay_control_core::error::Error::StorageChanged);
+            return Err(CoreError::StorageChanged);
         }
         Ok(())
     }
@@ -1039,6 +1049,39 @@ impl AppState {
             .expect("storage lock poisoned")
             .as_ref()
             .map(|storage| storage.kind.as_str().to_string())
+    }
+
+    pub(crate) async fn refresh_active_covers(&self) -> Result<(), DbError> {
+        let covers = if self.user_data_reader.is_corrupt() {
+            Vec::new()
+        } else {
+            self.user_data_reader
+                .try_read(UserDataDb::cover_overrides)
+                .await??
+        };
+        self.library_writer
+            .try_write(move |conn| LibraryDb::replace_active_covers(conn, &covers))
+            .await??;
+        self.invalidate_user_caches().await;
+        Ok(())
+    }
+
+    pub fn user_data_dir(&self) -> PathBuf {
+        self.user_data_reader
+            .db_path()
+            .parent()
+            .expect("active user database has a parent")
+            .to_owned()
+    }
+
+    /// Hold only during the file/DB commit, never during network downloads.
+    pub(crate) async fn user_data_commit(&self, generation: u64) -> CoreResult<MutexGuard<'_, ()>> {
+        let guard = self.storage_redetect_lock.lock().await;
+        self.ensure_storage_generation(generation)?;
+        if self.storage_status() != StorageStatus::Ready {
+            return Err(CoreError::StorageChanged);
+        }
+        Ok(guard)
     }
 
     /// Read-lock storage and clone the current StorageLocation.
@@ -1397,7 +1440,6 @@ impl AppState {
             });
             return Ok(false);
         }
-        let had_storage = self.has_storage();
         let previous_status = self.storage_status();
         let new_mount_signature = new_storage.mount_instance_signature();
         let activate = {
@@ -1415,12 +1457,23 @@ impl AppState {
             )
         };
 
+        let new_storage = if activate {
+            new_storage
+        } else {
+            self.storage()
+        };
         let data = new_storage.replay_data_location(&config);
-        if !activate && !data.kind.is_local() {
-            let current = self.storage();
-            if current.local_library_dir().is_none() && !current.library_pending() {
-                return Ok(false);
-            }
+        if data.root != new_storage.root && !data.is_ready() {
+            self.set_storage_status(StorageStatus::Misconfigured {
+                wanted,
+                current_kind,
+                reason: "Local SD is not mounted".into(),
+            });
+            return Ok(false);
+        }
+        let switch_data = !activate && self.storage().data_root() != data.root;
+        if !activate && !switch_data && !data.kind.is_local() && !self.storage().library_pending() {
+            return Ok(false);
         }
 
         let resolved = self.probe_library(new_storage, data, activate).await;
@@ -1437,11 +1490,11 @@ impl AppState {
             }
         };
 
-        if !activate {
+        if !activate && !switch_data {
             if self.storage().same_library(&new_storage) {
                 return Ok(false);
             }
-            // Changing Data Location does not require reopening the ROM databases.
+            // Only RePlayOS marker readiness changed.
             *self.storage.write().expect("storage lock poisoned") = Some(new_storage);
             self.library.invalidate_favorites().await;
             self.library.invalidate_recents().await;
@@ -1451,92 +1504,175 @@ impl AppState {
             return Ok(true);
         }
 
-        {
-            tracing::info!(
-                "Storage activated: {:?} at {}",
-                new_storage.kind,
-                new_storage.root.display()
+        self.activate_storage(new_storage, &config, new_mount_signature, activate)
+            .await
+    }
+
+    async fn activate_storage(
+        &self,
+        new_storage: StorageLocation,
+        config: &ReplayConfig,
+        new_mount_signature: Option<String>,
+        reopen_library: bool,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        let had_storage = self.has_storage();
+        tracing::info!(
+            "Opening {:?} user data at {}",
+            new_storage.kind,
+            new_storage.data_root().display()
+        );
+        self.bump_storage_generation();
+        self.set_storage_status(StorageStatus::Activating);
+
+        let mut storage = new_storage;
+        let state = self.clone();
+        let expected = config.clone();
+        let signature = new_mount_signature.clone();
+        let remote = storage.kind == StorageKind::Nfs
+            && (reopen_library || storage.data_root() == storage.root);
+        let prepared = self
+            .storage_task(
+                remote,
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        let paths = prepare_storage_dbs(
+                            &mut storage,
+                            &state.data_dir,
+                            reopen_library,
+                            |candidate| {
+                                Self::selection_is_current(
+                                    &state.config_file_path(),
+                                    &expected,
+                                    candidate,
+                                    signature.as_deref(),
+                                )
+                            },
+                        )?;
+                        Ok((storage, paths))
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?
+                },
+                // Stop waiting, but let the single in-flight migration finish
+                // if its mount and selection are still current. The next probe reuses it.
+                Duration::from_secs(3),
+            )
+            .await;
+        let (new_storage, paths) = match prepared {
+            Ok(paths) => paths,
+            Err(e) => {
+                let message = format!("Could not prepare storage databases: {e}");
+                tracing::warn!("{message}");
+                self.set_storage_status(StorageStatus::Error { message });
+                return Ok(false);
+            }
+        };
+
+        if !Self::selection_is_current(
+            &self.config_file_path(),
+            config,
+            &new_storage,
+            new_mount_signature.as_deref(),
+        ) {
+            self.set_storage_status(StorageStatus::Error {
+                message: "Storage selection changed while opening data".into(),
+            });
+            return Ok(false);
+        }
+        if reopen_library && !self.library_writer.reopen(&paths.library).await {
+            let message = format!(
+                "Could not open library database at {}",
+                paths.library.display()
             );
-            self.bump_storage_generation();
-            self.set_storage_status(StorageStatus::Activating);
+            tracing::warn!("{message}");
+            self.set_storage_status(StorageStatus::Error { message });
+            return Ok(false);
+        }
 
-            let paths = match prepare_storage_dbs(&new_storage, &self.data_dir) {
-                Ok(paths) => paths,
-                Err(e) => {
-                    let message = format!("Could not prepare storage databases: {e}");
-                    tracing::warn!("{message}");
-                    self.set_storage_status(StorageStatus::Error { message });
-                    return Ok(false);
-                }
-            };
+        if !reopen_user_data_or_mark_corrupt(&self.user_data_writer, &paths.user_data).await {
+            let message = format!(
+                "Could not open user data database at {}",
+                paths.user_data.display()
+            );
+            tracing::warn!("{message}");
+            self.set_storage_status(StorageStatus::Error { message });
+            return Ok(false);
+        }
 
-            if !self.library_writer.reopen(&paths.library).await {
-                let message = format!(
-                    "Could not open library database at {}",
-                    paths.library.display()
-                );
-                tracing::warn!("{message}");
-                self.set_storage_status(StorageStatus::Error { message });
-                return Ok(false);
-            }
-
-            if !reopen_user_data_or_mark_corrupt(&self.user_data_writer, &paths.user_data).await {
-                let message = format!(
-                    "Could not open user data database at {}",
-                    paths.user_data.display()
-                );
-                tracing::warn!("{message}");
-                self.set_storage_status(StorageStatus::Error { message });
-                return Ok(false);
-            }
-
+        if let Err(error) = self.refresh_active_covers().await {
+            self.set_storage_status(StorageStatus::Error {
+                message: error.to_string(),
+            });
+            return Ok(false);
+        }
+        {
+            let mut guard = self.storage.write().expect("storage lock poisoned");
+            *guard = Some(new_storage);
+        }
+        *self
+            .active_mount_signature
+            .write()
+            .expect("mount signature lock poisoned") = new_mount_signature;
+        if !self.user_data_writer.is_corrupt() {
+            let path = paths.user_data;
+            if let Err(e) = tokio::task::spawn_blocking(move || {
+                location::backup(&path).map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|result| result)
             {
-                let mut guard = self.storage.write().expect("storage lock poisoned");
-                *guard = Some(new_storage);
-            }
-            *self
-                .active_mount_signature
-                .write()
-                .expect("mount signature lock poisoned") = new_mount_signature;
-            self.set_storage_status(StorageStatus::Ready);
-
-            // Back up user_data.db after opening at the new location.
-            if !had_storage {
-                let ud_path = self.user_data_writer.db_path();
-                let backup_path = ud_path.with_extension("db.bak");
-                match std::fs::copy(&ud_path, &backup_path) {
-                    Ok(_) => tracing::info!("User data backup saved to {}", backup_path.display()),
-                    Err(e) => tracing::debug!("Could not back up user_data.db: {e}"),
-                }
-            }
-
-            // The writer now points at the newly selected storage's central
-            // library DB. Do not call the destructive `clear_library_and_invalidate_caches()` here:
-            // it clears that DB and a Some -> Some storage swap would leave
-            // the metadata page/library empty until a manual rebuild. Drop
-            // only in-memory snapshots; the pipeline below verifies or
-            // populates stored library rows using the strict reconcile rules.
-            self.library.invalidate_in_memory_views().await;
-            self.invalidate_user_caches().await;
-
-            // Reload user preferences from the settings store.
-            let new_prefs =
-                replay_control_core_server::settings::UserPreferences::load(&self.settings);
-            *self.prefs.write().expect("prefs lock poisoned") = new_prefs;
-
-            self.notify_storage_changed();
-
-            // None->Some transition: start background pipeline and ROM watcher.
-            if !had_storage {
-                tracing::info!("Storage appeared — starting background pipeline and ROM watcher");
-                background::spawn_boot_tasks(self);
-            } else {
-                tracing::info!("Storage swapped — starting background verification pipeline");
-                self.spawn_startup_pipeline();
-                background::restart_rom_watcher(self);
+                tracing::warn!("Could not back up user data: {e}");
             }
         }
+
+        // The writer now points at the newly selected storage's central
+        // library DB. Do not call the destructive `clear_library_and_invalidate_caches()` here:
+        // it clears that DB and a Some -> Some storage swap would leave
+        // the metadata page/library empty until a manual rebuild. Drop
+        // only in-memory snapshots; the pipeline below verifies or
+        // populates stored library rows using the strict reconcile rules.
+        self.library.invalidate_in_memory_views().await;
+
+        // Reload user preferences from the settings store.
+        let new_prefs = UserPreferences::load(&self.settings);
+        *self.prefs.write().expect("prefs lock poisoned") = new_prefs;
+
+        self.set_storage_status(StorageStatus::Ready);
+        self.notify_storage_changed();
+
+        // None->Some transition: start background pipeline and ROM watcher.
+        if !had_storage {
+            tracing::info!("Storage appeared — starting background pipeline and ROM watcher");
+            background::spawn_boot_tasks(self);
+        } else {
+            if reopen_library || !self.initial_populate_done() || !self.is_idle() {
+                self.spawn_startup_pipeline();
+            } else {
+                let state = self.clone();
+                let generation = self.storage_generation();
+                tokio::spawn(async move {
+                    background::reconcile_playlists(&state, generation).await;
+                });
+            }
+            background::restart_rom_watcher(self);
+        }
         Ok(true)
+    }
+
+    fn selection_is_current(
+        config_path: &Path,
+        expected: &ReplayConfig,
+        storage: &StorageLocation,
+        signature: Option<&str>,
+    ) -> bool {
+        ReplayConfig::from_file(config_path).is_ok_and(|config| {
+            config.storage_mode() == expected.storage_mode()
+                && config.data_location() == expected.data_location()
+                && config.nfs_server() == expected.nfs_server()
+                && config.nfs_share() == expected.nfs_share()
+                && storage.mount_instance_signature().as_deref() == signature
+        })
     }
 
     fn notify_storage_changed(&self) {
@@ -1575,8 +1711,18 @@ impl AppState {
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())
         };
-        if is_local {
-            return probe.await;
+        self.storage_task(!is_local, probe, Duration::from_secs(3))
+            .await
+    }
+
+    async fn storage_task<T: Send + 'static>(
+        &self,
+        remote: bool,
+        task: impl Future<Output = Result<T, String>> + Send + 'static,
+        limit: Duration,
+    ) -> Result<T, String> {
+        if !remote {
+            return task.await;
         }
         // A timeout cannot cancel a hard-mounted NFS syscall. Keep the permit
         // until the task actually finishes so retries cannot pile up.
@@ -1587,9 +1733,9 @@ impl AppState {
             .map_err(|_| "Waiting for the previous NFS probe".to_string())?;
         let task = tokio::spawn(async move {
             let _permit = permit;
-            probe.await
+            task.await
         });
-        timeout(Duration::from_secs(3), task)
+        timeout(limit, task)
             .await
             .map_err(|_| "NFS storage check timed out".to_string())?
             .map_err(|e| e.to_string())?
@@ -1748,6 +1894,93 @@ mod tests {
     use super::*;
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn changing_data_location_switches_user_pool_and_rejects_stale_work() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = build_waiting_page_test_state(tmp.path());
+        state.mark_initial_populate_done();
+        let library = state.library_reader.db_path();
+        let share = StorageLocation::from_path(tmp.path().join("share"), StorageKind::Nfs);
+        let sd = StorageLocation::from_path(tmp.path().join("sd"), StorageKind::Sd);
+        for storage in [&share, &sd] {
+            std::fs::create_dir_all(storage.root.join("roms")).unwrap();
+        }
+        let shared = share.clone().resolve_library(&share).unwrap();
+        let private = share.resolve_library(&sd).unwrap();
+        let select = |location: &str| {
+            let path = state.config_file_path();
+            std::fs::write(
+                &path,
+                format!("system_storage=\"nfs\"\nsystem_data_location=\"{location}\"\n"),
+            )
+            .unwrap();
+            ReplayConfig::from_file(&path).unwrap()
+        };
+        let config = select("storage_unit");
+        assert!(
+            state
+                .activate_storage(shared.clone(), &config, None, false)
+                .await
+                .unwrap()
+        );
+        let original = state.user_data_reader.db_path();
+        assert!(original.starts_with(&shared.root));
+        assert!(original.with_extension("db.bak").is_file());
+        let generation = state.storage_generation();
+        state
+            .user_data_writer
+            .try_write(|conn| UserDataDb::set_override(conn, "nes", "game", "chosen.png"))
+            .await
+            .unwrap()
+            .unwrap();
+        let local = select("local_sd");
+        assert!(
+            state
+                .activate_storage(private.clone(), &local, None, false)
+                .await
+                .unwrap()
+        );
+        let on_sd = state.user_data_reader.db_path();
+        assert!(on_sd.starts_with(&sd.root));
+        assert!(
+            state
+                .user_data_reader
+                .try_read(UserDataDb::cover_overrides)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(state.user_data_writer.db_path(), on_sd);
+        assert!(state.user_data_commit(generation).await.is_err());
+        select("storage_unit");
+        assert!(
+            !state
+                .activate_storage(private, &local, None, false)
+                .await
+                .unwrap()
+        );
+        assert!(
+            state
+                .activate_storage(shared, &config, None, false)
+                .await
+                .unwrap()
+        );
+        assert_eq!(state.user_data_reader.db_path(), original);
+        assert_eq!(
+            state
+                .user_data_reader
+                .try_read(UserDataDb::cover_overrides)
+                .await
+                .unwrap()
+                .unwrap()[0]
+                .1,
+            "chosen.png"
+        );
+        assert_eq!(state.library_reader.db_path(), library);
+        assert!(state.user_data_commit(generation).await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn pending_nfs_probe_never_queues_more_work_or_blocks_local_discovery() {
         let tmp = tempfile::tempdir().unwrap();
         let state = build_waiting_page_test_state(tmp.path());
@@ -1874,7 +2107,7 @@ mod tests {
         let valid_path = tmp.path().join("good.db");
         let bad_path = tmp.path().join("bad.db");
 
-        replay_control_core_server::user_data_db::UserDataDb::open_at(&valid_path).unwrap();
+        UserDataDb::open_at(&valid_path).unwrap();
 
         let raw = DbPool::new(
             valid_path,
@@ -1891,6 +2124,7 @@ mod tests {
 
         reopen_user_data_or_mark_corrupt(&pool, &bad_path).await;
 
+        assert_eq!(pool.db_path(), bad_path);
         assert!(
             pool.is_corrupt(),
             "bad-header path must flag the pool corrupt so the banner fires"
@@ -1903,8 +2137,8 @@ mod tests {
         let initial_path = tmp.path().join("a.db");
         let new_path = tmp.path().join("b.db");
 
-        replay_control_core_server::user_data_db::UserDataDb::open_at(&initial_path).unwrap();
-        replay_control_core_server::user_data_db::UserDataDb::open_at(&new_path).unwrap();
+        UserDataDb::open_at(&initial_path).unwrap();
+        UserDataDb::open_at(&new_path).unwrap();
 
         let raw = DbPool::new(
             initial_path,

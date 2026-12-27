@@ -95,6 +95,19 @@ pub(crate) async fn require_storage_mutation_allowed(
 }
 
 #[cfg(feature = "ssr")]
+async fn user_data_mutation<'a>(
+    state: &'a crate::api::AppState,
+    action: &str,
+) -> Result<tokio::sync::MutexGuard<'a, ()>, ServerFnError> {
+    let generation = state.storage_generation();
+    require_storage_mutation_allowed(state, action).await?;
+    state
+        .user_data_commit(generation)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))
+}
+
+#[cfg(feature = "ssr")]
 pub(crate) async fn library_for_mutation(
     state: &crate::api::AppState,
     action: &str,

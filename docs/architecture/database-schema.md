@@ -5,7 +5,7 @@ Four SQLite databases:
 - **catalog.sqlite** — read-only, bundled with the binary; built from upstream DATs/XMLs at compile time (No-Intro, MAME, FBNeo, Flycast, Wikidata, etc.).
 - **library.db** — rebuildable library index at `/var/lib/replay-control/storages/<storage-id>/library.db` on the host SD. Centralised + keyed by a stable per-storage id so it stays on ext4/WAL and survives storage swaps. See [Design Decision #15](design-decisions.md#15-library-db-centralised-on-the-host-sd-keyed-by-storage-id).
 - **external_metadata.db** — host-global at `/var/lib/replay-control/external_metadata.db`. Holds source-derived data that's identical across storages (provider metadata/resources, libretro thumbnail manifests, source-version stamps). Read **only by enrichment** — never at request time.
-- **user_data.db** — persistent user customizations at `<storage>/.replay-control/user_data.db`. Stays on the ROM storage so it travels with the ROMs; never auto-deleted.
+- **user_data.db** — persistent customizations for the selected collection and data location.
 
 Schema defined in `crates/build-catalog/src/main.rs` (catalog), `crates/core-server/src/library/db/mod.rs` (library), `crates/core-server/src/external_metadata.rs` (external metadata), and `crates/core-server/src/user_data/db.rs` (user data).
 
@@ -290,6 +290,10 @@ Per-system scan metadata. Used by `system_summaries` to derive UI counts and by 
 | thumbnail_state | INTEGER | Per-system thumbnail planning/download state |
 
 **PRIMARY KEY**: `system`
+
+### active_covers
+
+A disposable copy of the selected user database's cover overrides, keyed by system and ROM filename. Replay Control refreshes it on startup, data switches, recovery and cover changes. Game lists prefer this URL over the automatic match in `game_library.box_art_url`. Enrichment only updates the automatic match.
 
 ### game_library_system_stats
 
@@ -669,6 +673,8 @@ After library identity work, reconciliation looks up each game using the existin
 
 For missing or conflicting entries with a known CRC32 or hash, reconciliation groups the entries by system and scans each affected system once in `library.db`. In-memory maps match candidates by CRC32 or hash. Only a single compatible candidate can relink a game. Missing and ambiguous entries remain visible for later recovery.
 
+RePlayOS stores this database in `<data location>/.replay-control/storages/<8 hex digits>/`. The suffix comes from the ROM storage ID. The host keeps the full ID for the library index and a `user-data-migrated` receipt beside that index. On first use, the server stages a checked SQLite snapshot and owned files on the destination filesystem, then renames the directory into place. An existing destination takes priority. The original files remain intact. Standalone continues to use `<selected folder>/.replay-control/`.
+
 Back up the user database together with `uploads/playlists/` and `manuals/`. Uploaded covers are bounded WebP files named by playlist UUID. They live outside the rebuildable thumbnail cache.
 
 ### box_art_overrides
@@ -708,7 +714,7 @@ User-saved video links for games.
 
 ### game_manual_resource
 
-User-saved manual resources for a game. Downloaded manuals are stored under `<storage>/.replay-control/manuals/` and tracked here; uploaded manuals use the same table. Legacy manuals found in `<storage>/manuals` remain read-only and are not inserted.
+User-saved manual resources for a game. Downloaded manuals are stored under `manuals/` beside the user database and tracked here; uploaded manuals use the same table. Legacy manuals found in `<storage>/manuals` remain read-only and are not inserted.
 
 | Column | Type | Purpose |
 |--------|------|---------|
@@ -721,7 +727,7 @@ User-saved manual resources for a game. Downloaded manuals are stored under `<st
 | origin | TEXT | `"downloaded"` or `"upload"` |
 | provider | TEXT | Optional source/provider attribution for downloaded manuals, e.g. `"retrokit"` or `"mister_manuals"` |
 | url | TEXT | Source URL for downloaded manuals |
-| storage_path | TEXT | Relative path under `.replay-control/manuals` |
+| storage_path | TEXT | Relative path under `manuals/` |
 | original_filename | TEXT | Original upload/download filename when known |
 | languages | TEXT | Comma-separated language tags |
 | mime_type | TEXT | Validated content type (`application/pdf` or `text/plain`) |

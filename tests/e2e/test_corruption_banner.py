@@ -13,16 +13,16 @@ state it started — even on test failure.
 """
 
 import os
+import re
 import time
 from urllib.request import urlopen
 
 import pytest
 
-from conftest import PI_URL, exec_cmd, library_db_path
+from conftest import CONTAINER, PI_URL, exec_cmd, library_db_path
 
 SEL_CORRUPTION_BANNER = ".corruption-banner"
 SEL_HYDRATED_CORRUPTION_BANNER = ".corruption-banner.is-hydrated"
-USER_DATA_DB = "/media/usb/.replay-control/user_data.db"
 
 
 def _wait_for_server(timeout_s: int = 30) -> None:
@@ -76,7 +76,7 @@ def _preserve_db(db_path: str):
     if exec_cmd(f"test -f {snapshot_dir}/{db_name} && echo ok") != "ok":
         pytest.fail(f"snapshot setup failed: {db_path} not present in {snapshot_dir}")
 
-    yield
+    yield db_path
 
     exec_cmd("systemctl stop replay-control")
     exec_cmd(f"rm -f {db_path} {db_path}-wal {db_path}-shm {db_path}-journal")
@@ -91,7 +91,16 @@ def _preserve_db(db_path: str):
 
 @pytest.fixture()
 def preserve_user_data():
-    yield from _preserve_db(USER_DATA_DB)
+    if CONTAINER:
+        path = "/media/usb/.replay-control/user_data.db"
+    else:
+        config = exec_cmd("grep '^system_\\(storage\\|data_location\\)' /media/sd/config/replay.cfg")
+        assert re.search(r'^system_storage\s*=\s*"usb"', config, re.M), "Requires a disposable USB library"
+        suffix = exec_cmd("cat /media/usb/.replay-control/storage-id").split("-")[-1]
+        assert re.fullmatch("[0-9a-f]{8}", suffix)
+        data = "sd" if re.search(r'^system_data_location\s*=\s*"local_sd"', config, re.M) else "usb"
+        path = f"/media/{data}/.replay-control/storages/{suffix}/user_data.db"
+    yield from _preserve_db(path)
 
 
 @pytest.fixture()
@@ -104,7 +113,7 @@ def preserve_library_db():
 
 def test_banner_appears_after_corrupt_and_restart(page, pi_url, preserve_user_data):
     """Init-payload path: corrupt + restart → banner shows on first load."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
 
@@ -130,7 +139,7 @@ def test_restore_from_backup_clears_banner_via_sse_push(
     """Clear-direction push: clicking Restore removes the banner without a
     navigation — proves the inverse `CorruptionChanged` event is delivered
     and the SseEventsListener wires it back to the context signal."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     _wait_for_hydrated_banner(page)
@@ -146,7 +155,7 @@ def test_reset_clears_banner_via_sse_push(page, pi_url, preserve_user_data):
     """Same path as Restore but exercises `repair_corrupt_user_data`'s
     delete-and-recreate flow on the pool, which also fires the callback via
     `reopen()`."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     _wait_for_hydrated_banner(page)

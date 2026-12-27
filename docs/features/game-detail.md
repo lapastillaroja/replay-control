@@ -59,8 +59,8 @@ Paste a video URL directly, or search for gameplay videos using privacy-respecti
 Manuals can come from several places:
 
 - **Bundled catalog suggestions** -- MiSTer Manual Downloader and Retrokit manual links are matched during library enrichment and shown without live index fetching
-- **Saved URLs** -- pasting a manual URL downloads the PDF/text manual into `<storage>/.replay-control/manuals`, validates the file type, and records it in `user_data.db`
-- **Uploaded manuals** -- PDF and plain-text files can be uploaded from the detail page and are stored under `<storage>/.replay-control/manuals`
+- **Saved URLs** -- paste a link to download and validate a PDF or plain-text manual
+- **Uploaded manuals** -- PDF and plain-text files can be uploaded from the detail page and follow your [data location](storage.md)
 - **Legacy local manuals** -- existing manuals in `<storage>/manuals` or ROM-folder side files are displayed read-only when detected
 
 Hand-placed manuals under `<storage>/manuals` are organized per system using the same folder names as the ROM folders (for example `manuals/nintendo_snes`), with two shared folders: `manuals/arcade` for all arcade systems and `manuals/pc` for DOS, ScummVM, and Native Games. Manuals placed under the older shorthand folder names (such as `manuals/snes`) are moved to the current names automatically on startup, so nothing needs to be reorganized by hand.

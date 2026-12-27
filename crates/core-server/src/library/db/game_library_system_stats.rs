@@ -192,19 +192,18 @@ impl LibraryDb {
     pub fn refresh_game_library_system_boxart_count(
         conn: &Connection,
         system: &str,
-    ) -> Result<usize> {
+    ) -> rusqlite::Result<usize> {
         conn.execute(
             "UPDATE game_library_system_stats
              SET boxart_count = (
                     SELECT COUNT(*)
                     FROM game_library
-                    WHERE system = ?1 AND box_art_url IS NOT NULL
+                    WHERE system = ?1 AND (box_art_url IS NOT NULL OR EXISTS (SELECT 1 FROM active_covers WHERE game_system = system AND game_filename = rom_filename))
                  ),
                  updated_at = CAST(strftime('%s', 'now') AS INTEGER)
              WHERE system = ?1",
             params![system],
         )
-        .map_err(|e| Error::Other(format!("refresh game_library_system_stats boxart: {e}")))
     }
 
     pub fn clear_game_library_system_boxart_counts(conn: &Connection) -> Result<usize> {
@@ -606,7 +605,7 @@ impl LibraryDb {
                     COALESCE(SUM(release_date IS NOT NULL AND release_date != ''), 0),
                     COALESCE(SUM(developer != ''), 0),
                     COALESCE(SUM(rating IS NOT NULL), 0),
-                    COALESCE(SUM(box_art_url IS NOT NULL), 0),
+                    COALESCE(SUM(box_art_url IS NOT NULL OR EXISTS (SELECT 1 FROM active_covers WHERE game_system = system AND game_filename = rom_filename)), 0),
                     COALESCE(SUM(cooperative = 1), 0),
                     COALESCE(SUM(ra_id != ''), 0),
                     COALESCE(SUM(
@@ -987,6 +986,31 @@ mod tests {
         assert_eq!(stats.hack_count, 1);
         assert_eq!(stats.translation_count, 1);
         assert!(stats.region_counts_json.as_deref().unwrap().contains("usa"));
+    }
+
+    #[test]
+    fn cover_counts_follow_active_user_database() {
+        use replay_control_core::playlist::GameKey;
+        let (mut conn, _tmp) = super::super::tests::open_temp_db();
+        let game = super::super::tests::make_game_entry("snes", "Title.sfc", false);
+        LibraryDb::save_system_entries(&mut conn, "snes", &[game], None).unwrap();
+        let key = GameKey {
+            system: "snes".into(),
+            filename: "Title.sfc".into(),
+        };
+        let covers = [(key, "custom.png".to_string())];
+        for selected in [&covers[..], &[][..]] {
+            LibraryDb::replace_active_covers(&mut conn, selected).unwrap();
+            assert_eq!(
+                LibraryDb::load_game_library_system_stats(&conn).unwrap()[0].boxart_count,
+                selected.len()
+            );
+            LibraryDb::refresh_game_library_system_stats(&conn, "snes").unwrap();
+            assert_eq!(
+                LibraryDb::load_game_library_system_stats(&conn).unwrap()[0].boxart_count,
+                selected.len()
+            );
+        }
     }
 
     #[test]

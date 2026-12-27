@@ -12,17 +12,11 @@ use crate::thumbnail_manifest::{self, ManifestFuzzyIndex, ManifestMatch};
 use crate::thumbnails::{ThumbnailKind, thumbnail_filename};
 use replay_control_core::{systems, title_utils};
 
-/// Per-system image directory index for batch box art resolution.
-///
-/// Wraps a core `DirIndex` for filesystem-based matching, plus DB path
-/// lookups and manifest-backed fallback for images not yet downloaded.
-///
-/// Built as a temporary value during enrichment — NOT cached across requests.
+/// Automatic matches for one system during enrichment.
+#[derive(Default)]
 pub struct ImageIndex {
     /// Core directory index: exact, case-insensitive, fuzzy, version-stripped.
     pub dir_index: DirIndex,
-    /// DB paths: rom_filename -> "boxart/{path}"
-    pub db_paths: HashMap<String, String>,
     /// Manifest-backed fallback for images not yet downloaded.
     /// None if the thumbnail_index has no entries for this system.
     pub manifest: Option<ManifestFuzzyIndex>,
@@ -38,24 +32,10 @@ pub enum BoxArtResult<'a> {
     NotFound,
 }
 
-/// Build an image index for a system from the filesystem.
-///
-/// Scans the boxart media directory, resolves fake symlinks, applies the
-/// user's per-ROM box-art overrides, and wraps the libretro fuzzy index.
-///
-/// # Arguments
-/// * `system` - System folder name.
-/// * `storage_root` - Root of the storage device (e.g., `/media/usb`).
-/// * `user_overrides` - User box art overrides from user_data.db
-///   (rom_filename → relative path under `media/<system>/`).
-/// * `libretro_repo_data` - Pre-loaded libretro manifest data for this system,
-///   loaded by the caller from `external_metadata.db` via
-///   `thumbnail_manifest::load_repo_manifest_data`. Empty when no repos
-///   apply or the host-global pool was unavailable.
+/// Combine local box art and libretro manifest entries for one system.
 pub fn build_image_index(
     system: &str,
     storage_root: &Path,
-    user_overrides: HashMap<String, String>,
     libretro_repo_data: Vec<(String, String, Vec<ThumbnailManifestEntry>)>,
 ) -> ImageIndex {
     let boxart_media = ThumbnailKind::Boxart.media_dir();
@@ -67,12 +47,6 @@ pub fn build_image_index(
     // shared symlink-aware builder — the same one the runtime resolver and
     // orphan cleanup use, so all three agree on what's on disk.
     let dir_index = image_matching::build_dir_index_with_symlinks(&boxart_dir, boxart_media);
-
-    // db_paths used to come from `game_metadata.box_art_path` (legacy
-    // thumbnail-download path). With v2, `game_library.box_art_url` is
-    // written directly during enrichment, so the only thing left here is
-    // the user's per-ROM override layer.
-    let db_paths: HashMap<String, String> = user_overrides;
 
     // Build the manifest fuzzy index from the pre-loaded libretro repo data.
     // Returns None when no libretro thumbnail data exists.
@@ -89,7 +63,6 @@ pub fn build_image_index(
 
     ImageIndex {
         dir_index,
-        db_paths,
         manifest,
     }
 }
@@ -97,7 +70,7 @@ pub fn build_image_index(
 /// Pre-fetched map of `ArcadeGameInfo` keyed by filename stem.
 #[derive(Debug, Default, Clone)]
 pub struct ArcadeInfoLookup {
-    pub map: std::collections::HashMap<String, crate::arcade_db::ArcadeGameInfo>,
+    pub map: HashMap<String, crate::arcade_db::ArcadeGameInfo>,
 }
 
 impl ArcadeInfoLookup {
@@ -137,12 +110,11 @@ impl ArcadeInfoLookup {
 /// next candidate. The `ManifestHit` borrow is tied to `index`.
 fn try_resolve_candidate<'a>(
     index: &'a ImageIndex,
-    db_paths: Option<&HashMap<String, String>>,
     rom_filename: &str,
     display_name: Option<&str>,
 ) -> Option<BoxArtResult<'a>> {
     if let Some(path) =
-        image_matching::find_best_match(&index.dir_index, rom_filename, display_name, db_paths)
+        image_matching::find_best_match(&index.dir_index, rom_filename, display_name)
     {
         return Some(BoxArtResult::Found(path));
     }
@@ -216,18 +188,11 @@ pub fn resolve_box_art<'a>(
     // matching uses its upstream's curated name.
     let arcade_display: Option<&str> = arcade_info.map(|i| i.display_name.as_str());
 
-    // Delegate all filesystem-based matching tiers to core image_matching.
-    let db_paths = if index.db_paths.is_empty() {
-        None
-    } else {
-        Some(&index.db_paths)
-    };
-
     // Try candidates in confidence order, each through the same on-disk-then-
     // manifest lookup (`try_resolve_candidate`). First hit wins.
 
     // 1. The per-system merged display name.
-    if let Some(result) = try_resolve_candidate(index, db_paths, rom_filename, arcade_display) {
+    if let Some(result) = try_resolve_candidate(index, rom_filename, arcade_display) {
         return result;
     }
 
@@ -235,12 +200,10 @@ pub fn resolve_box_art<'a>(
     // libretro-thumbnails may file this game under another emulator's curated
     // name (e.g. MAME 0.285 "Atomic Runner Chelnov (World)" vs the repo's
     // "Chelnov - Atomic Runner (World)"). Real curated names, so false-positive
-    // risk is negligible. Keeps the real `rom_filename` (for db_paths).
+    // risk is negligible.
     if let Some(info) = arcade_info {
         for alt in &info.alt_display_names {
-            if let Some(result) =
-                try_resolve_candidate(index, db_paths, rom_filename, Some(alt.as_str()))
-            {
+            if let Some(result) = try_resolve_candidate(index, rom_filename, Some(alt.as_str())) {
                 return result;
             }
         }
@@ -256,7 +219,6 @@ pub fn resolve_box_art<'a>(
         let parent_filename = format!("{}.zip", info.parent);
         if let Some(result) = try_resolve_candidate(
             index,
-            db_paths,
             &parent_filename,
             Some(parent_info.display_name.as_str()),
         ) {
@@ -269,7 +231,7 @@ pub fn resolve_box_art<'a>(
     // game's box art is correct).
     if let Some(matched_name) = hash_matched_name {
         let synthetic_filename = format!("{matched_name}.rom");
-        if let Some(result) = try_resolve_candidate(index, db_paths, &synthetic_filename, None) {
+        if let Some(result) = try_resolve_candidate(index, &synthetic_filename, None) {
             return result;
         }
     }
@@ -300,10 +262,6 @@ pub fn format_box_art_url(system: &str, relative_path: &str) -> String {
     format!("/media/{system}/{encoded_path}")
 }
 
-/// Percent-encode a single URI path segment (RFC 3986 unreserved chars only).
-///
-/// Matches the behavior of `urlencoding::encode`: preserves only
-/// ALPHA / DIGIT / `-` / `.` / `_` / `~`, encodes everything else.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,7 +275,6 @@ mod tests {
         }
         ImageIndex {
             dir_index,
-            db_paths: HashMap::new(),
             manifest: None,
         }
     }
@@ -346,7 +303,7 @@ mod tests {
         // titled with a Roman numeral so only the aggressive fold can bridge it.
         std::fs::write(boxart.join("Doom II.png"), "Real Cover.png").unwrap();
 
-        let index = build_image_index(system, storage_root, HashMap::new(), Vec::new());
+        let index = build_image_index(system, storage_root, Vec::new());
 
         let arcade = ArcadeInfoLookup::default();
         let result = resolve_box_art(&index, &arcade, system, "Doom 2.zip", None, None);

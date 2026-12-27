@@ -128,7 +128,7 @@ pub(crate) async fn local_manuals_inner(
     all_titles: Vec<String>,
     saved_manuals: Vec<ManualEntry>,
 ) -> Result<Vec<LocalManual>, ServerFnError> {
-    let owned_root = state.storage().rc_dir().join("manuals");
+    let owned_root = state.user_data_dir().join("manuals");
     let mut manuals: Vec<LocalManual> = saved_manuals
         .into_iter()
         .filter_map(|entry| local_manual_from_user_entry(&owned_root, entry))
@@ -296,6 +296,7 @@ pub async fn download_manual(
     source: Option<String>,
 ) -> Result<String, ServerFnError> {
     let state = super::app_state()?;
+    let generation = state.storage_generation();
     super::require_storage_mutation_allowed(&state, "download manuals").await?;
 
     // Validate inputs
@@ -307,10 +308,13 @@ pub async fn download_manual(
         return Err(ServerFnError::new("Invalid ROM filename"));
     }
 
+    if system.is_empty() || system.contains("..") || system.contains(['/', '\\']) {
+        return Err(ServerFnError::new("Invalid system"));
+    }
     let canonical_url = canonical_manual_url(&url);
     let manual_id = stable_url_id(&canonical_url);
     let safe_id = manual_id.replace(':', "_");
-    let manuals_dir = state.storage().rc_dir().join("manuals").join(&system);
+    let manuals_dir = state.user_data_dir().join("manuals").join(&system);
     let tmp_path = manuals_dir.join(format!("{safe_id}.tmp"));
 
     let encoded_url = encode_url_path(&canonical_url);
@@ -365,6 +369,10 @@ pub async fn download_manual(
             let _ = tokio::fs::remove_file(&tmp_path).await;
             return Err(ServerFnError::new(e));
         }
+    };
+    let Ok(_commit) = state.user_data_commit(generation).await else {
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        return Err(ServerFnError::new("Storage changed"));
     };
     let filename = format!("{safe_id}.{extension}");
     let target_path = manuals_dir.join(&filename);
@@ -437,7 +445,7 @@ pub async fn delete_manual(system: String, manual_id: String) -> Result<(), Serv
     }
 
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "delete manuals").await?;
+    let _commit = super::user_data_mutation(&state, "delete manuals").await?;
 
     let removed = state
         .user_data_writer
@@ -455,7 +463,7 @@ pub async fn delete_manual(system: String, manual_id: String) -> Result<(), Serv
     };
     if let Some(rel) = entry.storage_path
         && let Some(target_path) =
-            safe_owned_manual_path(&state.storage().rc_dir().join("manuals"), &rel)
+            safe_owned_manual_path(&state.user_data_dir().join("manuals"), &rel)
     {
         match tokio::fs::remove_file(&target_path).await {
             Ok(()) => {}

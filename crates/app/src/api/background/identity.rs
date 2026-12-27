@@ -585,7 +585,7 @@ async fn post_identity_enrich(
     Ok(())
 }
 
-async fn reconcile(state: &AppState, generation: u64) {
+pub(crate) async fn reconcile(state: &AppState, generation: u64) {
     if state.ensure_storage_generation(generation).is_err() {
         return;
     }

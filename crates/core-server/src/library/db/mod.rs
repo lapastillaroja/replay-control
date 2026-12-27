@@ -482,6 +482,12 @@ const CREATE_GAME_LIBRARY_SQL: &str = "
         rc_hash TEXT,
         PRIMARY KEY (system, rom_filename)
     );
+    CREATE TABLE IF NOT EXISTS active_covers (
+        game_system TEXT NOT NULL,
+        game_filename TEXT NOT NULL,
+        url TEXT NOT NULL,
+        PRIMARY KEY (game_system, game_filename)
+    ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS idx_gl_board ON game_library(system, board) WHERE board != '';
 ";
 
@@ -829,6 +835,7 @@ impl LibraryDb {
     /// Tables to probe for corruption detection.
     pub const TABLES: &[&str] = &[
         "game_library",
+        "active_covers",
         "game_library_meta",
         "game_detail_metadata",
         "game_detail_metadata_stage",

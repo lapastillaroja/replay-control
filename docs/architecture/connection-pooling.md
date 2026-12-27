@@ -8,7 +8,7 @@ Each mutable SQLite database gets a `DbPool` instance backed by `deadpool` with 
 
 - `library_pool` — for `library.db` (game library, thumbnails, imported metadata). Stored centrally on the host SD at `/var/lib/replay-control/storages/<storage-id>/library.db`. Always WAL on ext4.
 - `external_metadata_pool` — for host-global `external_metadata.db` (LaunchBox rows, libretro thumbnail manifests, source stamps). Stored under `/var/lib/replay-control/external_metadata.db` on the host SD.
-- `user_data_pool` — for `user_data.db` (box art overrides, saved videos). Stays per-storage at `<storage>/.replay-control/user_data.db`. Mode follows the storage filesystem (WAL on ext4, DELETE on exFAT/NFS).
+- `user_data_pool` — for `user_data.db` (box art overrides, saved videos). Changing Data Location reopens this pool for the same ROM collection and invalidates user caches. The library pool stays open. Mode follows the storage filesystem (WAL on ext4, DELETE on exFAT/NFS).
 
 Each `DbPool` contains two internal deadpool pools, sized per-pool at construction:
 

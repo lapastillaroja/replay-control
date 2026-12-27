@@ -1,6 +1,7 @@
 //! Operations on the `game_library` and `game_library_meta` tables.
 
 use std::collections::{HashMap, HashSet};
+use crate::enrichment::format_box_art_url;
 
 use rusqlite::types::ToSql;
 use rusqlite::{
@@ -64,7 +65,7 @@ pub(crate) const GAME_ENTRY_COLUMNS: &str = "\
     system, rom_filename, rom_path, display_name, base_title, series_key, \
     region, developer, genre, genre_group, rating, rating_count, players, \
     is_clone, is_m3u, is_translation, is_hack, is_special, \
-    box_art_url, driver_status, size_bytes, crc32, hash_mtime, hash_size_bytes, hash_matched_name, \
+    COALESCE((SELECT url FROM active_covers WHERE game_system = system AND game_filename = rom_filename), box_art_url) AS box_art_url, driver_status, size_bytes, crc32, hash_mtime, hash_size_bytes, hash_matched_name, \
     identity_state, release_date, release_precision, release_region_used, cooperative, \
     normalized_title, normalized_title_alt, board, ra_id, rc_hash, is_mature";
 
@@ -2217,31 +2218,59 @@ impl LibraryDb {
         Ok(())
     }
 
-    /// Set or clear a single ROM's `box_art_url`. Pass `None` to revert to
-    /// the enrichment-resolved default on the next enrichment pass.
-    pub fn update_box_art_url(
-        conn: &Connection,
-        system: &str,
-        rom_filename: &str,
-        url: Option<&str>,
-    ) -> Result<()> {
-        match url {
-            Some(url) => conn.execute(
-                "UPDATE game_library SET box_art_url = ?1 WHERE system = ?2 AND rom_filename = ?3",
-                params![url, system, rom_filename],
-            ),
-            None => conn.execute(
-                "UPDATE game_library SET box_art_url = NULL WHERE system = ?1 AND rom_filename = ?2",
-                params![system, rom_filename],
-            ),
+    /// Keep automatic matches intact when a different user database is activated.
+    pub fn replace_active_covers(
+        conn: &mut Connection,
+        covers: &[(GameKey, String)],
+    ) -> SqlResult<()> {
+        let tx = conn.transaction()?;
+        let mut affected = tx
+            .prepare("SELECT DISTINCT game_system FROM active_covers")?
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<SqlResult<HashSet<_>>>()?;
+        tx.execute("DELETE FROM active_covers", [])?;
+        let upgrade = tx.execute(
+            "INSERT OR IGNORE INTO library_meta(key, value) VALUES ('separate_covers', '1')",
+            [],
+        )? != 0;
+        for (key, path) in covers {
+            affected.insert(key.system.clone());
+            let url = format_box_art_url(&key.system, path);
+            // Older versions wrote both raw and encoded choices into the automatic match.
+            if upgrade
+                && tx.execute(
+                    "UPDATE game_library SET box_art_url = NULL
+                 WHERE system = ?1 AND rom_filename = ?2 AND box_art_url IN (?3, ?4)",
+                    params![
+                        key.system,
+                        key.filename,
+                        url,
+                        format!("/media/{}/{path}", key.system)
+                    ],
+                )? != 0
+            {
+                tx.execute(
+                    "UPDATE game_library_meta SET enrichment_state = ?1 WHERE system = ?2",
+                    params![PhaseState::Pending.as_i64(), key.system],
+                )?;
+            }
+            tx.execute(
+                "INSERT INTO active_covers VALUES (?1, ?2, ?3)",
+                params![key.system, key.filename, url],
+            )?;
         }
-        .map_err(|e| Error::Other(format!("Update box_art_url: {e}")))?;
-        Self::refresh_game_library_system_boxart_count(conn, system)?;
-        Ok(())
+        for system in affected {
+            Self::refresh_game_library_system_boxart_count(&tx, &system)?;
+        }
+        tx.commit()
     }
 
     /// Delete the `game_library` entry for a specific ROM.
     pub fn delete_for_rom(conn: &Connection, system: &str, rom_filename: &str) {
+        let _ = conn.execute(
+            "DELETE FROM active_covers WHERE game_system = ?1 AND game_filename = ?2",
+            params![system, rom_filename],
+        );
         let _ = conn.execute(
             "DELETE FROM game_library WHERE system = ?1 AND rom_filename = ?2",
             params![system, rom_filename],
@@ -2260,6 +2289,8 @@ impl LibraryDb {
             params![system, old_filename, new_filename],
         ) {
             tracing::warn!("Failed to update game_library: {e}");
+        } else {
+            let _ = conn.execute("UPDATE OR REPLACE active_covers SET game_filename = ?3 WHERE game_system = ?1 AND game_filename = ?2", params![system,old_filename,new_filename]);
         }
         let _ = Self::refresh_game_library_system_stats(conn, system);
     }
@@ -2916,7 +2947,7 @@ impl LibraryDb {
         filter: &SearchFilter<'_>,
     ) -> Result<Vec<PlaylistItem>> {
         let (clauses, params) = Self::build_filter_clauses(None, None, &[], filter);
-        let sql=format!("SELECT system,rom_filename,coalesce(display_name,rom_filename),genre_group,release_date,box_art_url FROM game_library {}
+        let sql=format!("SELECT system,rom_filename,coalesce(display_name,rom_filename),genre_group,release_date,COALESCE((SELECT url FROM active_covers WHERE game_system = system AND game_filename = rom_filename), box_art_url) FROM game_library {}
             ORDER BY coalesce(display_name,rom_filename) COLLATE NOCASE,system,rom_filename",Self::build_where_sql(&clauses));
         let mut statement = conn
             .prepare(&sql)
@@ -3340,6 +3371,31 @@ mod tests {
     // `genre_enrichment_does_not_overwrite_existing_genre` and
     // `genre_enrichment_mixed_empty_and_existing` below, which feed
     // BoxArtGenreRating directly.
+
+    #[test]
+    fn cover_preferences_change_without_overwriting_automatic_matches() {
+        use replay_control_core::playlist::GameKey;
+        let (mut conn, _dir) = open_temp_db();
+        let mut game = make_game_entry("sega_smd", "Sonic.md", false);
+        game.box_art_url = Some("/media/sega_smd/auto".into());
+        LibraryDb::save_system_entries(&mut conn, "sega_smd", &[game], None).unwrap();
+        let key = GameKey {
+            system: "sega_smd".into(),
+            filename: "Sonic.md".into(),
+        };
+        let covers = [(key.clone(), "chosen #1".into())];
+        let same = [(key, "auto".into())];
+        for (overrides, expected) in [
+            (&covers[..], "/media/sega_smd/chosen%20%231"),
+            (&[][..], "/media/sega_smd/auto"),
+            (&same[..], "/media/sega_smd/auto"),
+            (&[][..], "/media/sega_smd/auto"),
+        ] {
+            LibraryDb::replace_active_covers(&mut conn, overrides).unwrap();
+            let rows = LibraryDb::load_system_entries(&conn, "sega_smd").unwrap();
+            assert_eq!(rows[0].box_art_url.as_deref(), Some(expected));
+        }
+    }
 
     #[test]
     fn genre_enrichment_does_not_overwrite_existing_genre() {

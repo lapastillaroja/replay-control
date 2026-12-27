@@ -19,6 +19,7 @@ use super::db_pools::{LIBRARY_MAINTENANCE_WRITE_TIMEOUT, LibraryReadPool};
 use super::library::{ScanCancellation, ScanInputs, ScanOptions};
 
 mod identity;
+pub(super) use identity::reconcile as reconcile_playlists;
 /// A system whose ROMs get runtime hashing + RA-id resolution in the identity
 /// phase: cart systems (CRC + header rc_hash) or disc systems (boot-file
 /// rc_hash). Both go through the same identity-job machinery; only the inner

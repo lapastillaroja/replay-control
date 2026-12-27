@@ -69,13 +69,12 @@ Each ROM may map to one or two normalized-title candidates; `match_launchbox_row
 
 ## Image Index
 
-`ImageIndex` (in `image_resolution.rs`) wraps:
+`ImageIndex` combines two sources for automatic matches.
 
 - **`DirIndex`** — `<storage>/.replay-control/media/<system>/boxart/` directory walk with four matching tiers (exact stem, case-insensitive, fuzzy `base_title`, version-stripped) plus an aggressive-normalization tier and an aggressive-compact tier (last-resort for spaces-vs-no-spaces mismatches like `"Galaga '88"` ↔ `"Galaga88"`).
-- **`db_paths`** — user box-art overrides from `user_data.db.box_art_overrides` (highest priority).
 - **`manifest`** — `ManifestFuzzyIndex` built from pre-loaded libretro repo data, used for on-demand image downloads when no local image exists.
 
-Built fresh per enrichment pass; not cached across requests.
+Each enrichment pass builds a fresh index. Library reads apply the [active cover selections](database-schema.md#active_covers) over the automatic matches.
 
 ## Box Art Resolution at Request Time
 

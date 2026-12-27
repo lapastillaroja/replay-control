@@ -500,11 +500,7 @@ impl LibraryDb {
         // where the Wikidata title matches a regional clone, not the parent ROM).
         let region_rank = region_rank_case("region", 3, Some(4));
         let sql = format!(
-            "SELECT system, rom_filename, rom_path, display_name, base_title, series_key,
-                        region, developer, genre, genre_group, rating, rating_count, players,
-                        is_clone, is_m3u, is_translation, is_hack, is_special,
-                        box_art_url, driver_status, size_bytes, crc32, hash_mtime, hash_size_bytes, hash_matched_name,
-                        release_date, release_precision, release_region_used, cooperative
+            "SELECT {GAME_ENTRY_COLS}
                  FROM game_library
                  WHERE base_title = ?1 COLLATE NOCASE
                    AND is_translation = 0 AND is_hack = 0 AND is_special = 0

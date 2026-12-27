@@ -3,8 +3,7 @@
 //! On Pi production this defaults to `/var/lib/replay-control`. The root
 //! contains a `storages/` subdir with one folder per storage id, each
 //! holding that storage's `library.db` (plus its WAL/SHM sidecars).
-//! User data (`user_data.db`) stays on the ROM storage and is not
-//! tracked here.
+//! The user data migration receipt lives beside the index.
 
 use std::path::{Path, PathBuf};
 

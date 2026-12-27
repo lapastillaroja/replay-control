@@ -391,7 +391,7 @@ pub struct CorruptionStatus {
 #[server(prefix = "/sfn")]
 pub async fn rebuild_corrupt_library() -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "rebuild the corrupt library").await?;
+    let _commit = super::user_data_mutation(&state, "rebuild the corrupt library").await?;
     if !state.library_reader.is_corrupt() {
         return Err(ServerFnError::new("Library database is not corrupt"));
     }
@@ -409,7 +409,10 @@ pub async fn rebuild_corrupt_library() -> Result<(), ServerFnError> {
     }
     // library.db was already recreated by reset_to_empty; only drop in-memory views.
     state.library.invalidate_in_memory_views().await;
-    state.invalidate_user_caches().await;
+    state
+        .refresh_active_covers()
+        .await
+        .map_err(ServerFnError::new)?;
     // Trigger background re-import if XML exists.
     crate::api::background::spawn_external_metadata_refresh(state.clone());
     Ok(())
@@ -420,7 +423,7 @@ pub async fn rebuild_corrupt_library() -> Result<(), ServerFnError> {
 #[server(prefix = "/sfn")]
 pub async fn repair_corrupt_user_data() -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "repair user data").await?;
+    let _commit = super::user_data_mutation(&state, "repair user data").await?;
     if !state.user_data_reader.is_corrupt() {
         return Err(ServerFnError::new("User data database is not corrupt"));
     }
@@ -433,7 +436,10 @@ pub async fn repair_corrupt_user_data() -> Result<(), ServerFnError> {
             "Failed to reopen user data DB after repair",
         ));
     }
-    Ok(())
+    state
+        .refresh_active_covers()
+        .await
+        .map_err(ServerFnError::new)
 }
 
 /// Restore user_data.db from the startup backup.
@@ -441,7 +447,7 @@ pub async fn repair_corrupt_user_data() -> Result<(), ServerFnError> {
 #[server(prefix = "/sfn")]
 pub async fn restore_user_data_backup() -> Result<(), ServerFnError> {
     let state = super::app_state()?;
-    super::require_storage_mutation_allowed(&state, "restore user data").await?;
+    let _commit = super::user_data_mutation(&state, "restore user data").await?;
     if !state.user_data_reader.is_corrupt() {
         return Err(ServerFnError::new("User data database is not corrupt"));
     }
@@ -467,5 +473,8 @@ pub async fn restore_user_data_backup() -> Result<(), ServerFnError> {
             ));
         }
     }
-    Ok(())
+    state
+        .refresh_active_covers()
+        .await
+        .map_err(ServerFnError::new)
 }
