@@ -48,6 +48,24 @@ pub enum Key {
     FavoritesAll,
     FavoritesRemoveConfirm,
 
+    // Import favorites
+    FavoritesImportTitle,
+    FavoritesImportDescription,
+    FavoritesImportHint,
+    FavoritesImportButton,
+    FavoritesImportImporting,
+    FavoritesImportNoFiles,
+    FavoritesImportAdded,
+    FavoritesImportNotFoundCount,
+    FavoritesImportAlreadyCount,
+    FavoritesImportInvalidCount,
+    FavoritesImportTooLarge,
+    FavoritesImportStorageUnavailable,
+    FavoritesImportFailed,
+    FavoritesImportReasonNotFound,
+    FavoritesImportReasonAlready,
+    FavoritesImportReasonInvalid,
+
     // Organize favorites
     OrganizeTitle,
     OrganizeDescription,

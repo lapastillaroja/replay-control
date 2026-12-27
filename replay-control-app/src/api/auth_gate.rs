@@ -345,6 +345,7 @@ fn is_user_route(method: &axum::http::Method, path: &str) -> bool {
     matches!(
         (method, path),
         (&Method::POST, "/api/favorites")
+            | (&Method::POST, "/api/favorites/import")
             | (&Method::DELETE, "/api/favorites")
             | (&Method::PUT, "/api/favorites/group")
             | (&Method::PUT, "/api/favorites/flatten")
@@ -828,6 +829,10 @@ mod tests {
         );
         assert_eq!(
             route_required_role(&axum::http::Method::POST, "/api/favorites"),
+            AuthRole::User
+        );
+        assert_eq!(
+            route_required_role(&axum::http::Method::POST, "/api/favorites/import"),
             AuthRole::User
         );
         assert_eq!(

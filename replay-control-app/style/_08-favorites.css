@@ -113,6 +113,19 @@
     flex: 1;
 }
 
+/* Import favorites */
+.fav-import-form {
+    margin-bottom: var(--stack-gap-lg);
+}
+
+.fav-import-details {
+    margin: 0;
+    padding-left: var(--control-inline-offset);
+    color: var(--text-secondary);
+    font-size: var(--muted-copy-font-size);
+    list-style: disc;
+}
+
 /* Folder structure preview */
 .organize-preview {
     margin-bottom: var(--stack-gap-lg);

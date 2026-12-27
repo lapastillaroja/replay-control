@@ -46,6 +46,32 @@ pub fn translate(key: Key) -> &'static str {
         Key::FavoritesAll => "すべてのお気に入り",
         Key::FavoritesRemoveConfirm => "{0}をお気に入りから削除しますか？",
 
+        // Import favorites
+        Key::FavoritesImportTitle => "お気に入りをインポート",
+        Key::FavoritesImportDescription => "PCで作成した.favファイルからお気に入りを追加",
+        Key::FavoritesImportHint => {
+            "RePlayOSの.favファイルを1つ以上選択してください。ライブラリにあるゲームはお気に入りに追加され、見つからないROMはスキップされます。"
+        }
+        Key::FavoritesImportButton => ".favファイルをインポート",
+        Key::FavoritesImportImporting => "インポート中...",
+        Key::FavoritesImportNoFiles => "先に.favファイルを1つ以上選択してください。",
+        Key::FavoritesImportAdded => "{0}件追加",
+        Key::FavoritesImportNotFoundCount => "{0}件スキップ（ROM未検出）",
+        Key::FavoritesImportAlreadyCount => "{0}件はすでにお気に入り",
+        Key::FavoritesImportInvalidCount => "{0}件の無効なファイル",
+        Key::FavoritesImportTooLarge => {
+            "ファイルが多すぎるか、サイズが大きすぎます。数を減らしてインポートしてください。"
+        }
+        Key::FavoritesImportStorageUnavailable => {
+            "ストレージの準備ができていません。利用可能になってから再試行してください。"
+        }
+        Key::FavoritesImportFailed => {
+            "インポートに失敗しました。ファイルを確認してもう一度お試しください。"
+        }
+        Key::FavoritesImportReasonNotFound => "ROM未検出",
+        Key::FavoritesImportReasonAlready => "すでにお気に入り",
+        Key::FavoritesImportReasonInvalid => "無効な.favファイル",
+
         // Organize favorites
         Key::OrganizeTitle => "お気に入りを整理",
         Key::OrganizeDescription => "サブフォルダを作成してお気に入りを整理します",

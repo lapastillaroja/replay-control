@@ -14,7 +14,10 @@ const MAX_MANUAL_UPLOAD_BYTES: u64 = 64 * 1024 * 1024;
 /// `max_bytes`. Unlike `Field::bytes()`, which buffers the whole field before
 /// any size check, this bounds peak memory to `max_bytes` + one chunk — the
 /// difference between a rejected request and an OOM on a 512 MB appliance.
-async fn read_field_capped(mut field: Field<'_>, max_bytes: u64) -> Result<Vec<u8>, StatusCode> {
+pub(super) async fn read_field_capped(
+    mut field: Field<'_>,
+    max_bytes: u64,
+) -> Result<Vec<u8>, StatusCode> {
     let mut buf = Vec::new();
     while let Some(chunk) = field.chunk().await.map_err(|_| StatusCode::BAD_REQUEST)? {
         if buf.len() as u64 + chunk.len() as u64 > max_bytes {

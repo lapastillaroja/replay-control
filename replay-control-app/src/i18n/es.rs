@@ -46,6 +46,32 @@ pub fn translate(key: Key) -> &'static str {
         Key::FavoritesAll => "Todos los favoritos",
         Key::FavoritesRemoveConfirm => "¿Quitar {0} de favoritos?",
 
+        // Import favorites
+        Key::FavoritesImportTitle => "Importar favoritos",
+        Key::FavoritesImportDescription => "Añade favoritos desde archivos .fav generados en un PC",
+        Key::FavoritesImportHint => {
+            "Selecciona uno o varios archivos .fav de RePlayOS. Los juegos que estén en tu biblioteca se añaden a favoritos; las ROMs que falten se omiten."
+        }
+        Key::FavoritesImportButton => "Importar archivos .fav",
+        Key::FavoritesImportImporting => "Importando...",
+        Key::FavoritesImportNoFiles => "Elige primero uno o varios archivos .fav.",
+        Key::FavoritesImportAdded => "{0} añadidos",
+        Key::FavoritesImportNotFoundCount => "{0} omitidos (ROM no encontrada)",
+        Key::FavoritesImportAlreadyCount => "{0} ya estaban en favoritos",
+        Key::FavoritesImportInvalidCount => "{0} archivos no válidos",
+        Key::FavoritesImportTooLarge => {
+            "Demasiados archivos o demasiado grandes. Prueba a importar menos a la vez."
+        }
+        Key::FavoritesImportStorageUnavailable => {
+            "El almacenamiento aún no está listo. Inténtalo cuando esté disponible."
+        }
+        Key::FavoritesImportFailed => {
+            "No se pudo importar. Revisa los archivos e inténtalo de nuevo."
+        }
+        Key::FavoritesImportReasonNotFound => "ROM no encontrada",
+        Key::FavoritesImportReasonAlready => "ya está en favoritos",
+        Key::FavoritesImportReasonInvalid => "archivo .fav no válido",
+
         // Organize favorites
         Key::OrganizeTitle => "Organizar favoritos",
         Key::OrganizeDescription => "Crea subcarpetas para organizar tus favoritos",

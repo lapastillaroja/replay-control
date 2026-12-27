@@ -46,6 +46,30 @@ pub fn translate(key: Key) -> &'static str {
         Key::FavoritesAll => "All Favorites",
         Key::FavoritesRemoveConfirm => "Remove {0} from favorites?",
 
+        // Import favorites
+        Key::FavoritesImportTitle => "Import Favorites",
+        Key::FavoritesImportDescription => "Add favorites from .fav files generated on a PC",
+        Key::FavoritesImportHint => {
+            "Select one or more RePlayOS .fav files. Games found in your library are added to favorites; missing ROMs are skipped."
+        }
+        Key::FavoritesImportButton => "Import .fav files",
+        Key::FavoritesImportImporting => "Importing...",
+        Key::FavoritesImportNoFiles => "Choose one or more .fav files first.",
+        Key::FavoritesImportAdded => "{0} added",
+        Key::FavoritesImportNotFoundCount => "{0} skipped (ROM not found)",
+        Key::FavoritesImportAlreadyCount => "{0} already in favorites",
+        Key::FavoritesImportInvalidCount => "{0} invalid files",
+        Key::FavoritesImportTooLarge => {
+            "Too many files or files too large. Try importing fewer at once."
+        }
+        Key::FavoritesImportStorageUnavailable => {
+            "Storage is not ready yet. Try again when it is available."
+        }
+        Key::FavoritesImportFailed => "Import failed. Check the files and try again.",
+        Key::FavoritesImportReasonNotFound => "ROM not found",
+        Key::FavoritesImportReasonAlready => "already in favorites",
+        Key::FavoritesImportReasonInvalid => "invalid .fav file",
+
         // Organize favorites
         Key::OrganizeTitle => "Organize Favorites",
         Key::OrganizeDescription => "Create subfolders to organize your favorites",

@@ -8,6 +8,10 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 > Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
 
+### Added
+
+- Import `.fav` favorite files generated on a PC from the Favorites page. Matching games in the local library are added to favorites, and the summary reports missing ROMs and skipped markers. (#117)
+
 ### Changed
 
 - **Update Now** stays on the 1.x release line. Both Stable and Beta find compatible updates and show their release notes even when newer major versions are available.

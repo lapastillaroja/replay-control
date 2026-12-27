@@ -11,13 +11,14 @@ Browser-based tests using Playwright. Two flavours of test live here:
    navigation latency, force-refresh resilience, and response-cache
    warmth.
 3. **Feature behaviour tests** (`test_manual_upload.py`, `test_captures.py`,
-   `test_recents.py`, `test_favorites.py`, `test_search.py`,
-   `test_resource_management.py`, `test_admin_gating.py`). These seed a tiny
-   library on disk and drive concrete features end to end: PDF/TXT manual
-   upload, screenshot (capture) deletion, recents deletion, the favorites
-   lifecycle, global search, the data-management/cleanup actions, and the auth
-   guard (gating + login). They run **container only** (they mutate
-   `/media/usb`); see "Container e2e (default)" below.
+   `test_recents.py`, `test_favorites.py`, `test_favorites_import.py`,
+   `test_search.py`, `test_resource_management.py`, `test_admin_gating.py`).
+   These seed a tiny library on disk and drive concrete features end to end:
+   PDF/TXT manual upload, screenshot (capture) deletion, recents deletion, the
+   favorites lifecycle, `.fav` favorite import, global search, the
+   data-management/cleanup actions, and the auth guard (gating + login). They
+   run **container only** (they mutate `/media/usb`); see "Container e2e
+   (default)" below.
 
 **No-JS-errors guard:** the shared `page` fixture fails any browser test that
 logs a JS console error/warning or throws an uncaught exception. Network

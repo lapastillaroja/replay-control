@@ -2,6 +2,10 @@ use crate::components::status_message::StatusMessage;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
+#[cfg(target_arch = "wasm32")]
+use replay_control_core::favorites::{FavoriteImportSkip, FavoriteImportSummary};
+#[cfg(target_arch = "wasm32")]
+use replay_control_core::locale::Locale;
 use replay_control_core::systems::system_abbreviation;
 use server_fn::ServerFnError;
 
@@ -188,12 +192,18 @@ where
     };
 
     view! {
-        <Show when=move || !is_empty() fallback=move || view! {
+        <Show when=is_empty>
             <div class="page-header">
                 <h2 class="page-title">{move || t(i18n.locale.get(), Key::FavoritesTitle)}</h2>
             </div>
             <p class="empty-state">{t(i18n.locale.get(), Key::FavoritesEmpty)}</p>
-        }>
+        </Show>
+
+        // Import panel (.fav marker files) — kept outside the empty/non-empty
+        // split so its summary stays visible when the first import fills the list.
+        <ImportFavoritesPanel favorites />
+
+        <Show when=move || !is_empty()>
             // Featured / Latest Added — hero card
             <section class="section">
                 <h2 class="section-title">{move || t(i18n.locale.get(), Key::FavoritesLatestAdded)}</h2>
@@ -838,6 +848,279 @@ fn OrganizePanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
             </Show>
         </section>
     }
+}
+
+/// Collapsible panel for importing a pack of RePlayOS `.fav` marker files.
+#[component]
+fn ImportFavoritesPanel(favorites: RwSignal<Vec<FavoriteWithArt>>) -> impl IntoView {
+    let i18n = use_i18n();
+    // `favorites` is only refreshed after a browser-side import; SSR does not
+    // run the click handler.
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = favorites;
+    let expanded = RwSignal::new(false);
+    let input_ref = NodeRef::<leptos::html::Input>::new();
+    let busy = RwSignal::new(false);
+    let status = RwSignal::new(Option::<(bool, String)>::None);
+    let details = RwSignal::new(Vec::<String>::new());
+
+    let on_import = move |ev: leptos::ev::MouseEvent| {
+        ev.prevent_default();
+        status.set(None);
+        details.set(Vec::new());
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            let locale = i18n.locale.get_untracked();
+            let no_files = t(locale, Key::FavoritesImportNoFiles).to_string();
+            let Some(input) = input_ref.get() else {
+                status.set(Some((false, no_files)));
+                return;
+            };
+            let Some(files) = input.files() else {
+                status.set(Some((false, no_files)));
+                return;
+            };
+            if files.length() == 0 {
+                status.set(Some((false, no_files)));
+                return;
+            }
+
+            busy.set(true);
+            leptos::task::spawn_local(async move {
+                let locale = i18n.locale.get_untracked();
+                match upload_favorite_markers(&files).await {
+                    Ok(summary) => {
+                        let (message, lines) = format_import_summary(locale, &summary);
+                        status.set(Some((true, message)));
+                        details.set(lines);
+                        if summary.added > 0
+                            && let Ok(updated) = server_fns::get_favorites().await
+                        {
+                            favorites.set(updated);
+                        }
+                        input.set_value("");
+                    }
+                    Err(UploadFavoritesError::Http(413)) => {
+                        status.set(Some((
+                            false,
+                            t(locale, Key::FavoritesImportTooLarge).to_string(),
+                        )));
+                    }
+                    Err(UploadFavoritesError::Http(409)) => {
+                        status.set(Some((
+                            false,
+                            t(locale, Key::FavoritesImportStorageUnavailable).to_string(),
+                        )));
+                    }
+                    Err(_) => {
+                        status.set(Some((
+                            false,
+                            t(locale, Key::FavoritesImportFailed).to_string(),
+                        )));
+                    }
+                }
+                busy.set(false);
+            });
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let locale = i18n.locale.get_untracked();
+            status.set(Some((
+                false,
+                t(locale, Key::FavoritesImportFailed).to_string(),
+            )));
+        }
+    };
+
+    view! {
+        <section class="section">
+            <button
+                type="button"
+                class="toggle-btn organize-toggle fav-import-toggle"
+                aria-expanded=move || expanded.get().to_string()
+                on:click=move |_| expanded.update(|open| *open = !*open)
+            >
+                <span class="organize-toggle-icon">{"\u{1F4E5}"}</span>
+                <span class="organize-toggle-text">
+                    <span class="organize-toggle-title">
+                        {move || t(i18n.locale.get(), Key::FavoritesImportTitle)}
+                    </span>
+                    <span class="organize-toggle-desc">
+                        {move || t(i18n.locale.get(), Key::FavoritesImportDescription)}
+                    </span>
+                </span>
+            </button>
+
+            <Show when=move || expanded.get()>
+                <div class="organize-panel fav-import-panel">
+                    <p class="form-hint">
+                        {move || t(i18n.locale.get(), Key::FavoritesImportHint)}
+                    </p>
+                    <div class="manual-upload-form fav-import-form">
+                        <input
+                            node_ref=input_ref
+                            type="file"
+                            class="manual-file-input fav-import-input"
+                            accept=".fav,text/plain"
+                            multiple
+                            aria-label=move || t(i18n.locale.get(), Key::FavoritesImportButton)
+                            prop:disabled=move || busy.get()
+                            on:change=move |_| {
+                                status.set(None);
+                                details.set(Vec::new());
+                            }
+                        />
+                        <button
+                            type="button"
+                            class="game-action-btn"
+                            prop:disabled=move || busy.get()
+                            on:click=on_import
+                        >
+                            {move || {
+                                let locale = i18n.locale.get();
+                                if busy.get() {
+                                    t(locale, Key::FavoritesImportImporting)
+                                } else {
+                                    t(locale, Key::FavoritesImportButton)
+                                }
+                            }}
+                        </button>
+                    </div>
+                    <StatusMessage status=status />
+                    {move || {
+                        let lines = details.get();
+                        if lines.is_empty() {
+                            None
+                        } else {
+                            Some(view! {
+                                <ul class="fav-import-details">
+                                    {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect::<Vec<_>>()}
+                                </ul>
+                            })
+                        }
+                    }}
+                </div>
+            </Show>
+        </section>
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+const MAX_IMPORT_DETAIL_LINES: usize = 8;
+
+#[cfg(target_arch = "wasm32")]
+enum UploadFavoritesError {
+    Http(u16),
+    Other,
+}
+
+/// POST the selected `.fav` files to the import endpoint and decode its
+/// summary. Runs only in the browser; the endpoint is same-origin so the
+/// session cookie is sent automatically.
+#[cfg(target_arch = "wasm32")]
+async fn upload_favorite_markers(
+    files: &web_sys::FileList,
+) -> Result<FavoriteImportSummary, UploadFavoritesError> {
+    use wasm_bindgen::JsCast;
+
+    let form = web_sys::FormData::new().map_err(|_| UploadFavoritesError::Other)?;
+    for index in 0..files.length() {
+        let Some(file) = files.item(index) else {
+            continue;
+        };
+        form.append_with_blob_and_filename("files", file.as_ref(), &file.name())
+            .map_err(|_| UploadFavoritesError::Other)?;
+    }
+
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    init.set_body(&form);
+
+    let window = web_sys::window().ok_or(UploadFavoritesError::Other)?;
+    let response = wasm_bindgen_futures::JsFuture::from(
+        window.fetch_with_str_and_init("/api/favorites/import", &init),
+    )
+    .await
+    .map_err(|_| UploadFavoritesError::Other)?;
+    let response: web_sys::Response = response
+        .dyn_into()
+        .map_err(|_| UploadFavoritesError::Other)?;
+    if !response.ok() {
+        return Err(UploadFavoritesError::Http(response.status()));
+    }
+    let body = wasm_bindgen_futures::JsFuture::from(
+        response.text().map_err(|_| UploadFavoritesError::Other)?,
+    )
+    .await
+    .map_err(|_| UploadFavoritesError::Other)?
+    .as_string()
+    .ok_or(UploadFavoritesError::Other)?;
+    serde_json::from_str(&body).map_err(|_| UploadFavoritesError::Other)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn format_import_summary(locale: Locale, summary: &FavoriteImportSummary) -> (String, Vec<String>) {
+    let mut not_found = 0usize;
+    let mut already_favorite = 0usize;
+    let mut invalid = 0usize;
+    let mut details = Vec::new();
+
+    for skip in &summary.skipped {
+        let (reason_key, filename) = match skip {
+            FavoriteImportSkip::RomNotFound { filename, .. } => {
+                not_found += 1;
+                (Key::FavoritesImportReasonNotFound, filename)
+            }
+            FavoriteImportSkip::AlreadyFavorite { filename } => {
+                already_favorite += 1;
+                (Key::FavoritesImportReasonAlready, filename)
+            }
+            FavoriteImportSkip::InvalidFilename { filename }
+            | FavoriteImportSkip::InvalidContent { filename } => {
+                invalid += 1;
+                (Key::FavoritesImportReasonInvalid, filename)
+            }
+        };
+        if details.len() < MAX_IMPORT_DETAIL_LINES {
+            details.push(format!("{filename}: {}", t(locale, reason_key)));
+        }
+    }
+
+    let mut parts = vec![tf(
+        locale,
+        Key::FavoritesImportAdded,
+        &[&summary.added.to_string()],
+    )];
+    if not_found > 0 {
+        parts.push(tf(
+            locale,
+            Key::FavoritesImportNotFoundCount,
+            &[&not_found.to_string()],
+        ));
+    }
+    if already_favorite > 0 {
+        parts.push(tf(
+            locale,
+            Key::FavoritesImportAlreadyCount,
+            &[&already_favorite.to_string()],
+        ));
+    }
+    if invalid > 0 {
+        parts.push(tf(
+            locale,
+            Key::FavoritesImportInvalidCount,
+            &[&invalid.to_string()],
+        ));
+    }
+
+    let remaining = summary.skipped.len().saturating_sub(details.len());
+    if remaining > 0 {
+        details.push(format!("\u{2026} +{remaining}"));
+    }
+
+    (parts.join(" \u{00B7} "), details)
 }
 
 /// Folder structure preview showing what subfolders will be created.

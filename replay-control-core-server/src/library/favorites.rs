@@ -1,7 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub use replay_control_core::favorites::{Favorite, OrganizeCriteria, OrganizeResult};
+pub use replay_control_core::favorites::{
+    Favorite, FavoriteImportCandidate, FavoriteImportSkip, FavoriteImportSummary, OrganizeCriteria,
+    OrganizeResult,
+};
 
 use crate::arcade_db::{self, ArcadeGameInfo};
 use crate::game_db::{self, CanonicalGame};
@@ -118,6 +122,113 @@ async fn write_favorite_marker(
         tokio::task::spawn_blocking(work)
             .await
             .map_err(|e| Error::Other(format!("add_favorite task panicked: {e}")))?
+    }
+}
+
+/// Import validated `.fav` markers into the favorites root.
+///
+/// `library_rom_paths` maps `(system, rom_filename)` to the canonical ROM path
+/// from the local library index. Candidates whose ROM is not in that map are
+/// reported as [`FavoriteImportSkip::RomNotFound`]; markers whose ROM is
+/// already favorited anywhere under `_favorites/` (root or subfolders) are
+/// reported as [`FavoriteImportSkip::AlreadyFavorite`] and left untouched.
+/// Matching markers are created exclusively with the canonical library path as
+/// content, so an existing file or symlink is never overwritten.
+pub async fn import_favorites(
+    storage: &StorageLocation,
+    candidates: Vec<FavoriteImportCandidate>,
+    library_rom_paths: HashMap<(String, String), String>,
+) -> Result<FavoriteImportSummary> {
+    if candidates.is_empty() {
+        return Ok(FavoriteImportSummary::default());
+    }
+
+    let storage = storage.clone();
+    let work = move || -> Result<FavoriteImportSummary> {
+        let favs_dir = storage.favorites_dir();
+        let mut existing = collect_favorite_marker_names(&favs_dir);
+        let mut summary = FavoriteImportSummary::default();
+
+        for candidate in candidates {
+            let key = (candidate.system.clone(), candidate.rom_filename.clone());
+            let Some(rom_path) = library_rom_paths.get(&key) else {
+                summary.skipped.push(FavoriteImportSkip::RomNotFound {
+                    filename: candidate.marker_filename,
+                    system: candidate.system,
+                    rom_filename: candidate.rom_filename,
+                });
+                continue;
+            };
+
+            if existing.contains(&candidate.marker_filename) {
+                summary.skipped.push(FavoriteImportSkip::AlreadyFavorite {
+                    filename: candidate.marker_filename,
+                });
+                continue;
+            }
+
+            std::fs::create_dir_all(&favs_dir).map_err(|e| Error::io(&favs_dir, e))?;
+            let marker_path = favs_dir.join(&candidate.marker_filename);
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&marker_path)
+            {
+                Ok(mut file) => {
+                    let write_result = file.write_all(rom_path.as_bytes());
+                    drop(file);
+                    if let Err(e) = write_result {
+                        let _ = std::fs::remove_file(&marker_path);
+                        return Err(Error::io(&marker_path, e));
+                    }
+                    existing.insert(candidate.marker_filename);
+                    summary.added += 1;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    // Another writer (or a pre-existing symlink) landed between
+                    // the directory scan and the create; never overwrite it.
+                    summary.skipped.push(FavoriteImportSkip::AlreadyFavorite {
+                        filename: candidate.marker_filename.clone(),
+                    });
+                    existing.insert(candidate.marker_filename);
+                }
+                Err(e) => return Err(Error::io(&marker_path, e)),
+            }
+        }
+        Ok(summary)
+    };
+
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| Error::Other(format!("import_favorites task panicked: {e}")))?
+}
+
+/// Collect the filenames of every `.fav` marker already under `dir`.
+///
+/// Symlinks and other non-directory entries count as present (so an import
+/// never writes through them), and symlinked directories are not traversed.
+fn collect_favorite_marker_names(dir: &Path) -> HashSet<String> {
+    let mut names = HashSet::new();
+    collect_favorite_marker_names_in(dir, &mut names);
+    names
+}
+
+fn collect_favorite_marker_names_in(dir: &Path, names: &mut HashSet<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if !name.starts_with('_') && !name.starts_with('.') {
+                collect_favorite_marker_names_in(&entry.path(), names);
+            }
+        } else if name.ends_with(".fav") {
+            names.insert(name);
+        }
     }
 }
 
@@ -1237,5 +1348,221 @@ mod tests {
             .unwrap();
         let result = add_favorite(&storage, "sega_smd", "/roms/sega_smd/Sonic.md", false).await;
         assert!(result.is_err());
+    }
+
+    fn candidate(system: &str, rom_filename: &str) -> FavoriteImportCandidate {
+        FavoriteImportCandidate {
+            marker_filename: format!("{system}@{rom_filename}.fav"),
+            system: system.to_string(),
+            rom_filename: rom_filename.to_string(),
+        }
+    }
+
+    fn library_paths(entries: &[(&str, &str)]) -> HashMap<(String, String), String> {
+        entries
+            .iter()
+            .map(|(system, rom_filename)| {
+                (
+                    (system.to_string(), rom_filename.to_string()),
+                    format!("/roms/{system}/{rom_filename}"),
+                )
+            })
+            .collect()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn import_favorites_writes_matching_and_reports_missing() {
+        let (_tmp, storage) = setup_test_storage();
+
+        let summary = import_favorites(
+            &storage,
+            vec![
+                candidate("sega_smd", "Sonic.md"),
+                candidate("sega_smd", "Missing.md"),
+            ],
+            library_paths(&[("sega_smd", "Sonic.md")]),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.added, 1);
+        assert_eq!(
+            summary.skipped,
+            vec![FavoriteImportSkip::RomNotFound {
+                filename: "sega_smd@Missing.md.fav".to_string(),
+                system: "sega_smd".to_string(),
+                rom_filename: "Missing.md".to_string(),
+            }]
+        );
+        let marker = storage.favorites_dir().join("sega_smd@Sonic.md.fav");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            "/roms/sega_smd/Sonic.md"
+        );
+        assert!(
+            !storage
+                .favorites_dir()
+                .join("sega_smd@Missing.md.fav")
+                .exists()
+        );
+        let favs = list_favorites(&storage).await.unwrap();
+        assert_eq!(favs.len(), 1);
+        assert_eq!(favs[0].game.rom_filename, "Sonic.md");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn import_favorites_skips_existing_in_root_and_subfolders() {
+        let (_tmp, storage) = setup_test_storage();
+
+        // Existing favorite organized into a system subfolder.
+        add_favorite(&storage, "sega_smd", "/roms/sega_smd/Sonic.md", false)
+            .await
+            .unwrap();
+        organize_favorites(&storage, OrganizeCriteria::System, None, false, None)
+            .await
+            .unwrap();
+        let folder = sanitize_folder_name(&systems::system_display_name("sega_smd"));
+        let organized_marker = storage
+            .favorites_dir()
+            .join(&folder)
+            .join("sega_smd@Sonic.md.fav");
+        assert!(organized_marker.exists());
+
+        // Unrelated root favorite that must stay untouched.
+        add_favorite(
+            &storage,
+            "nintendo_nes",
+            "/roms/nintendo_nes/Metroid.nes",
+            false,
+        )
+        .await
+        .unwrap();
+        let root_marker = storage.favorites_dir().join("nintendo_nes@Metroid.nes.fav");
+        assert_eq!(
+            std::fs::read_to_string(&root_marker).unwrap(),
+            "/roms/nintendo_nes/Metroid.nes"
+        );
+
+        let summary = import_favorites(
+            &storage,
+            vec![
+                candidate("sega_smd", "Sonic.md"),
+                candidate("nintendo_nes", "Metroid.nes"),
+                candidate("nintendo_nes", "Zelda.nes"),
+            ],
+            library_paths(&[
+                ("sega_smd", "Sonic.md"),
+                ("nintendo_nes", "Metroid.nes"),
+                ("nintendo_nes", "Zelda.nes"),
+            ]),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.added, 1);
+        assert_eq!(
+            summary.skipped,
+            vec![
+                FavoriteImportSkip::AlreadyFavorite {
+                    filename: "sega_smd@Sonic.md.fav".to_string(),
+                },
+                FavoriteImportSkip::AlreadyFavorite {
+                    filename: "nintendo_nes@Metroid.nes.fav".to_string(),
+                },
+            ]
+        );
+        assert!(
+            !storage
+                .favorites_dir()
+                .join("sega_smd@Sonic.md.fav")
+                .exists(),
+            "existing subfolder favorite must not be duplicated at the root"
+        );
+        assert!(organized_marker.exists());
+        assert_eq!(
+            std::fs::read_to_string(&root_marker).unwrap(),
+            "/roms/nintendo_nes/Metroid.nes"
+        );
+        assert_eq!(
+            std::fs::read_to_string(storage.favorites_dir().join("nintendo_nes@Zelda.nes.fav"))
+                .unwrap(),
+            "/roms/nintendo_nes/Zelda.nes"
+        );
+        assert_eq!(list_favorites(&storage).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn import_favorites_deduplicates_within_batch() {
+        let (_tmp, storage) = setup_test_storage();
+
+        let summary = import_favorites(
+            &storage,
+            vec![
+                candidate("sega_smd", "Sonic.md"),
+                candidate("sega_smd", "Sonic.md"),
+            ],
+            library_paths(&[("sega_smd", "Sonic.md")]),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.added, 1);
+        assert_eq!(
+            summary.skipped,
+            vec![FavoriteImportSkip::AlreadyFavorite {
+                filename: "sega_smd@Sonic.md.fav".to_string(),
+            }]
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn import_favorites_does_not_write_through_symlink() {
+        let (tmp, storage) = setup_test_storage();
+        let outside = tmp.join("outside.txt");
+        let marker = storage.favorites_dir().join("sega_smd@Sonic.md.fav");
+        std::os::unix::fs::symlink(&outside, &marker).unwrap();
+
+        let summary = import_favorites(
+            &storage,
+            vec![candidate("sega_smd", "Sonic.md")],
+            library_paths(&[("sega_smd", "Sonic.md")]),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.added, 0);
+        assert_eq!(
+            summary.skipped,
+            vec![FavoriteImportSkip::AlreadyFavorite {
+                filename: "sega_smd@Sonic.md.fav".to_string(),
+            }]
+        );
+        assert!(
+            !outside.exists(),
+            "import must not write through a pre-existing symlink"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn import_favorites_creates_missing_favorites_dir() {
+        let (_tmp, storage) = setup_test_storage();
+        std::fs::remove_dir_all(storage.favorites_dir()).unwrap();
+
+        let summary = import_favorites(
+            &storage,
+            vec![candidate("sega_smd", "Sonic.md")],
+            library_paths(&[("sega_smd", "Sonic.md")]),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.added, 1);
+        assert!(
+            storage
+                .favorites_dir()
+                .join("sega_smd@Sonic.md.fav")
+                .is_file()
+        );
     }
 }

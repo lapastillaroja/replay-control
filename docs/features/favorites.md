@@ -48,6 +48,16 @@ Removing a favorite asks for confirmation, so a stray tap does not silently remo
 
 If you remove a favorite from inside an organized folder, the game disappears from that view immediately.
 
+## Importing Favorites
+
+If you already have a pack of RePlayOS favorite files (`.fav`) generated on a computer, you can install it from the Favorites page instead of copying files to the device by hand.
+
+1. Open the Favorites page and expand **Import Favorites**.
+2. Select one or more `.fav` files and start the import.
+3. Replay Control checks each marker against your local library and adds the games that are available.
+
+The result summary reports how many favorites were added and how many markers were skipped because their ROM was not found, were already favorites, or were not valid `.fav` files. Existing favorites are left untouched, and imported favorites appear on the Favorites page and in RePlayOS just like favorites added from a game page.
+
 ## Favorite-Based Recommendations
 
 Favorites also feed personalized discovery:

@@ -249,6 +249,238 @@ async fn api_export_library_csv_returns_per_rom_rows() {
     }
 }
 
+fn favorites_import_body(boundary: &str, files: &[(&str, &str)]) -> String {
+    let mut body = String::new();
+    for (filename, content) in files {
+        body.push_str(&format!(
+            "--{boundary}\r\n\
+Content-Disposition: form-data; name=\"files\"; filename=\"{filename}\"\r\n\
+Content-Type: text/plain\r\n\r\n\
+{content}\r\n"
+        ));
+    }
+    body.push_str(&format!("--{boundary}--\r\n"));
+    body
+}
+
+fn favorites_import_request(body: String, boundary: &str) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/api/favorites/import")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap()
+}
+
+fn skip_reason_count(summary: &serde_json::Value, reason: &str) -> usize {
+    summary["skipped"]
+        .as_array()
+        .expect("skipped should be an array")
+        .iter()
+        .filter(|skip| skip["reason"] == reason)
+        .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_favorites_import_adds_matching_markers_and_reports_skips() {
+    let env = TestEnv::new().await;
+    let app = test_api_router(env.state.clone());
+    let boundary = "replay-fav-import-boundary";
+    let storage = env.state.storage();
+
+    // Warm the favorites cache before importing so the post-import count
+    // proves invalidation rather than a cold read.
+    assert_eq!(env.state.library.get_favorites_count(&storage).await, 0);
+
+    let body = favorites_import_body(
+        boundary,
+        &[
+            (
+                "nintendo_nes@TestGame.nes.fav",
+                "/roms/nintendo_nes/TestGame.nes",
+            ),
+            (
+                "sega_smd@Sonic The Hedgehog (USA).md.FAV",
+                "sega_smd/Sonic The Hedgehog (USA).md",
+            ),
+            (
+                "nintendo_nes@Missing Game.nes.fav",
+                "nintendo_nes/Missing Game.nes",
+            ),
+            ("nintendo_nes@TestGame.nes.fav", "duplicate in batch"),
+            ("not-a-marker.fav", "whatever"),
+            (
+                "nintendo_nes@AnotherGame (USA).nes.fav",
+                "/roms/nintendo_nes/AnotherGame (USA).nes",
+            ),
+            ("nintendo_nes@sub/Evil.nes.fav", "nested path"),
+            ("nintendo_nes@Empty.nes.fav", "   \n"),
+            ("sega_smd@Almost.md.fav", "sega_smd/Almost.md"),
+        ],
+    );
+
+    let resp = app
+        .clone()
+        .oneshot(favorites_import_request(body.clone(), boundary))
+        .await
+        .unwrap();
+    let summary = assert_json_ok(resp).await;
+    assert_eq!(summary["added"], 3);
+    assert_eq!(summary["skipped"].as_array().unwrap().len(), 6);
+    assert_eq!(skip_reason_count(&summary, "rom_not_found"), 2);
+    assert_eq!(skip_reason_count(&summary, "already_favorite"), 1);
+    assert_eq!(skip_reason_count(&summary, "invalid_filename"), 2);
+    assert_eq!(skip_reason_count(&summary, "invalid_content"), 1);
+
+    let favs_dir = storage.favorites_dir();
+    assert_eq!(
+        std::fs::read_to_string(favs_dir.join("nintendo_nes@TestGame.nes.fav")).unwrap(),
+        "/roms/nintendo_nes/TestGame.nes"
+    );
+    assert_eq!(
+        std::fs::read_to_string(favs_dir.join("sega_smd@Sonic The Hedgehog (USA).md.fav")).unwrap(),
+        "/roms/sega_smd/Sonic The Hedgehog (USA).md"
+    );
+    assert_eq!(
+        std::fs::read_to_string(favs_dir.join("nintendo_nes@AnotherGame (USA).nes.fav")).unwrap(),
+        "/roms/nintendo_nes/AnotherGame (USA).nes"
+    );
+    for absent in [
+        "sega_smd@Sonic The Hedgehog (USA).md.FAV",
+        "nintendo_nes@Missing Game.nes.fav",
+        "sega_smd@Almost.md.fav",
+        "Empty.nes.fav",
+        "Evil.nes.fav",
+    ] {
+        assert!(
+            !favs_dir.join(absent).exists(),
+            "{absent} must not be written"
+        );
+    }
+    let fav_count = std::fs::read_dir(&favs_dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .count();
+    assert_eq!(fav_count, 3, "only the matching markers are written");
+
+    // Favorites cache invalidated immediately and the API reports the imports.
+    assert_eq!(env.state.library.get_favorites_count(&storage).await, 3);
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/favorites")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let favorites = assert_json_ok(resp).await;
+    assert_eq!(favorites.as_array().unwrap().len(), 3);
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/favorites/check/nintendo_nes/TestGame.nes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(assert_json_ok(resp).await["is_favorite"], true);
+
+    // Re-importing the same pack is idempotent: nothing added, existing
+    // favorites untouched.
+    let resp = app
+        .oneshot(favorites_import_request(body, boundary))
+        .await
+        .unwrap();
+    let summary = assert_json_ok(resp).await;
+    assert_eq!(summary["added"], 0);
+    assert_eq!(summary["skipped"].as_array().unwrap().len(), 9);
+    assert_eq!(skip_reason_count(&summary, "already_favorite"), 4);
+    assert_eq!(skip_reason_count(&summary, "rom_not_found"), 2);
+    assert_eq!(skip_reason_count(&summary, "invalid_filename"), 2);
+    assert_eq!(skip_reason_count(&summary, "invalid_content"), 1);
+    assert_eq!(env.state.library.get_favorites_count(&storage).await, 3);
+    assert_eq!(
+        std::fs::read_to_string(favs_dir.join("nintendo_nes@TestGame.nes.fav")).unwrap(),
+        "/roms/nintendo_nes/TestGame.nes"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_favorites_import_rejects_missing_files_and_oversized_markers() {
+    let env = TestEnv::new().await;
+    let app = test_api_router(env.state.clone());
+    let boundary = "replay-fav-import-empty";
+    let storage = env.state.storage();
+
+    // No multipart file part at all.
+    let empty = favorites_import_body(boundary, &[]);
+    let resp = app
+        .clone()
+        .oneshot(favorites_import_request(empty, boundary))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+
+    // Non-file fields are ignored, so a request with only text fields is
+    // still rejected.
+    let text_only = format!(
+        "--{boundary}\r\n\
+Content-Disposition: form-data; name=\"note\"\r\n\r\n\
+hello\r\n\
+--{boundary}--\r\n"
+    );
+    let resp = app
+        .clone()
+        .oneshot(favorites_import_request(text_only, boundary))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+
+    // A single marker over the per-file cap is rejected with 413. The body is
+    // also larger than axum's 2 MiB default, proving the route's explicit body
+    // limit lets the streaming cap (not a body-limit stream error) decide.
+    let oversized = "a".repeat(2_500_000);
+    let body = favorites_import_body(
+        boundary,
+        &[("nintendo_nes@TestGame.nes.fav", oversized.as_str())],
+    );
+    let resp = app
+        .clone()
+        .oneshot(favorites_import_request(body, boundary))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 413);
+
+    // Content over the core path-length cap but under the upload cap is
+    // reported as an invalid marker, not persisted.
+    let too_long_path = "/roms/nintendo_nes/".to_string() + &"a".repeat(5_000);
+    let body = favorites_import_body(
+        boundary,
+        &[("nintendo_nes@TestGame.nes.fav", too_long_path.as_str())],
+    );
+    let resp = app
+        .oneshot(favorites_import_request(body, boundary))
+        .await
+        .unwrap();
+    let summary = assert_json_ok(resp).await;
+    assert_eq!(summary["added"], 0);
+    assert_eq!(skip_reason_count(&summary, "invalid_content"), 1);
+    assert!(
+        !storage
+            .favorites_dir()
+            .join("nintendo_nes@TestGame.nes.fav")
+            .exists()
+    );
+}
+
 /// "All systems" export (no `system` param, or an empty one) covers every
 /// active system — a regression guard for the empty-string `?system=` that the
 /// "All systems" <option> submits being mistaken for a system named "".
