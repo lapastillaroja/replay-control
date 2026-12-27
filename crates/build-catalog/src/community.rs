@@ -300,13 +300,18 @@ fn insert_resources(
             "image/*",
         ])?;
     }
-    for url in entry.screenshot_urls.iter().filter(|u| !u.is_empty()) {
+    for (position, url) in entry
+        .screenshot_urls
+        .iter()
+        .filter(|u| !u.is_empty())
+        .enumerate()
+    {
         stmt.execute(params![
             system,
             normalized_title,
             resource_kind::SCREENSHOT,
             resource_kind::COMMUNITY_SOURCE,
-            sha256_resource_id(url),
+            format!("{position:08}:{}", sha256_resource_id(url)),
             url,
             entry.display_name,
             "",

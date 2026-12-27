@@ -283,7 +283,7 @@ pub async fn lookup_catalog_game_resources(
              WHERE system = ?1 OR system = ?2
              ORDER BY normalized_title,
                       CASE WHEN system = ?1 THEN 0 ELSE 1 END,
-                      resource_type, source, title, url",
+                      resource_type, source, title, CASE WHEN resource_type = 'snap' THEN resource_id END, url",
         )?;
         let rows = stmt.query_map(
             rusqlite::params![system, resource_kind::GLOBAL_SYSTEM],

@@ -1,8 +1,10 @@
 //! Operations on the `game_library` and `game_library_meta` tables.
 
 use std::collections::{HashMap, HashSet};
-use crate::enrichment::format_box_art_url;
 
+use crate::enrichment::format_box_art_url;
+use crate::thumbnail_manifest::ManifestMatch;
+use crate::thumbnails::{ThumbnailKind, ThumbnailSource};
 use rusqlite::types::ToSql;
 use rusqlite::{
     Connection, OptionalExtension, Result as SqlResult, Transaction, params, params_from_iter,
@@ -332,19 +334,6 @@ impl LibraryDb {
             .query_row(params![system, rom_path], Self::row_to_game_entry)
             .optional()
             .map_err(|e| Error::Other(format!("Query lookup_game_by_path_prefix: {e}")))
-    }
-
-    pub fn active_box_art_urls(conn: &Connection, system: &str) -> Result<Vec<String>> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT DISTINCT box_art_url FROM game_library
-                 WHERE system = ?1 AND box_art_url IS NOT NULL",
-            )
-            .map_err(|e| Error::Other(format!("Query active_box_art_urls failed: {e}")))?;
-        let rows = stmt
-            .query_map(params![system], |row| row.get::<_, String>(0))
-            .map_err(|e| Error::Other(format!("Query active_box_art_urls failed: {e}")))?;
-        Ok(rows.flatten().collect())
     }
 
     /// Get all systems that have entries in `game_library`.
@@ -1591,128 +1580,106 @@ impl LibraryDb {
         .map_err(|e| Error::Other(format!("set thumbnail state for {system}: {e}")))
     }
 
-    pub fn upsert_thumbnail_job(
-        conn: &Connection,
-        system: &str,
-        rom_filename: &str,
-        kind: crate::thumbnails::ThumbnailKind,
-        manifest: &crate::thumbnail_manifest::ManifestMatch,
-    ) -> Result<usize> {
-        conn.execute(
-            "INSERT INTO library_thumbnail_job (
-                system, rom_filename, kind, filename, repo_url_name, branch,
-                is_symlink, state, attempts, priority, updated_at
-             )
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)
-             ON CONFLICT(system, rom_filename, kind, filename) DO UPDATE SET
-                repo_url_name = excluded.repo_url_name,
-                branch = excluded.branch,
-                is_symlink = excluded.is_symlink,
-                state = CASE
-                    WHEN library_thumbnail_job.attempts >= ?11
-                     AND library_thumbnail_job.repo_url_name = excluded.repo_url_name
-                     AND library_thumbnail_job.branch = excluded.branch
-                     AND library_thumbnail_job.is_symlink = excluded.is_symlink
-                    THEN library_thumbnail_job.state
-                    ELSE excluded.state
-                END,
-                attempts = CASE
-                    WHEN library_thumbnail_job.attempts >= ?11
-                     AND (
-                        library_thumbnail_job.repo_url_name != excluded.repo_url_name
-                        OR library_thumbnail_job.branch != excluded.branch
-                        OR library_thumbnail_job.is_symlink != excluded.is_symlink
-                     )
-                    THEN 0
-                    ELSE library_thumbnail_job.attempts
-                END,
-                priority = excluded.priority,
-                updated_at = excluded.updated_at",
-            params![
-                system,
-                rom_filename,
-                kind.repo_dir(),
-                &manifest.filename,
-                &manifest.repo_url_name,
-                &manifest.branch,
-                manifest.is_symlink,
-                ThumbnailJobState::Queued.as_i64(),
-                super::thumbnail_priority(kind),
-                unix_now(),
-                MAX_THUMBNAIL_JOB_ATTEMPTS,
-            ],
-        )
-        .map_err(|e| Error::Other(format!("upsert thumbnail job for {system}: {e}")))
-    }
-
-    pub fn upsert_thumbnail_jobs(
+    /// Replace one system's download plan, preserving retry history only
+    /// for sources still selected. Late completions then find no stale rows.
+    pub fn reconcile_thumbnail_jobs(
         conn: &mut Connection,
-        jobs: &[ThumbnailDownloadJob],
-    ) -> Result<usize> {
-        if jobs.is_empty() {
-            return Ok(0);
-        }
+        system: &str,
+        jobs: Vec<ThumbnailDownloadJob>,
+    ) -> Result<Vec<ThumbnailDownloadJob>> {
         let tx = conn
             .transaction()
             .map_err(|e| Error::Other(format!("Transaction start failed: {e}")))?;
-        let mut stmt = tx
-            .prepare(
-                "INSERT INTO library_thumbnail_job (
-                    system, rom_filename, kind, filename, repo_url_name, branch,
-                    is_symlink, state, attempts, priority, updated_at
-                 )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)
-                 ON CONFLICT(system, rom_filename, kind, filename) DO UPDATE SET
-                    repo_url_name = excluded.repo_url_name,
-                    branch = excluded.branch,
-                    is_symlink = excluded.is_symlink,
-                    state = CASE
-                        WHEN library_thumbnail_job.attempts >= ?11
-                         AND library_thumbnail_job.repo_url_name = excluded.repo_url_name
-                         AND library_thumbnail_job.branch = excluded.branch
-                         AND library_thumbnail_job.is_symlink = excluded.is_symlink
-                        THEN library_thumbnail_job.state
-                        ELSE excluded.state
-                    END,
-                    attempts = CASE
-                        WHEN library_thumbnail_job.attempts >= ?11
-                         AND (
-                            library_thumbnail_job.repo_url_name != excluded.repo_url_name
-                            OR library_thumbnail_job.branch != excluded.branch
-                            OR library_thumbnail_job.is_symlink != excluded.is_symlink
-                         )
-                        THEN 0
-                        ELSE library_thumbnail_job.attempts
-                    END,
-                    priority = excluded.priority,
-                    updated_at = excluded.updated_at",
+        if jobs.is_empty() {
+            tx.execute(
+                "DELETE FROM library_thumbnail_job WHERE system = ?1",
+                [system],
             )
-            .map_err(|e| Error::Other(format!("Prepare upsert thumbnail jobs: {e}")))?;
+            .map_err(|e| Error::Other(format!("clear thumbnail jobs: {e}")))?;
+            Self::set_thumbnail_state(&tx, system, ThumbnailPhaseState::Complete)?;
+            tx.commit()
+                .map_err(|e| Error::Other(format!("commit empty thumbnail plan: {e}")))?;
+            return Ok(jobs);
+        }
+        let plan_id: i64 = tx
+            .query_row(
+                "INSERT INTO library_build_sequence (name, next_value) VALUES ('thumbnail_plan', 2)
+             ON CONFLICT(name) DO UPDATE SET next_value = next_value + 1
+             RETURNING next_value - 1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| Error::Other(format!("allocate thumbnail plan: {e}")))?;
+        let mut stmt = tx.prepare(
+            "INSERT INTO library_thumbnail_job (
+                 system, rom_filename, kind, filename, repo_url_name, branch,
+                 is_symlink, state, attempts, priority, updated_at, community_url, plan_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?13)
+             ON CONFLICT(system, rom_filename, kind, filename) DO UPDATE SET
+                 repo_url_name = excluded.repo_url_name,
+                 branch = excluded.branch,
+                 is_symlink = excluded.is_symlink,
+                 community_url = excluded.community_url,
+                 plan_id = excluded.plan_id,
+                 updated_at = excluded.updated_at,
+                 state = CASE WHEN attempts >= ?12 AND
+                     (repo_url_name, branch, is_symlink, community_url) IS
+                     (excluded.repo_url_name, excluded.branch, excluded.is_symlink, excluded.community_url)
+                     THEN state ELSE excluded.state END,
+                 attempts = CASE WHEN
+                     (repo_url_name, branch, is_symlink, community_url) IS
+                     (excluded.repo_url_name, excluded.branch, excluded.is_symlink, excluded.community_url)
+                     THEN attempts ELSE 0 END
+             RETURNING attempts"
+        ).map_err(|e| Error::Other(format!("Prepare thumbnail jobs: {e}")))?;
         let now = unix_now();
-        let mut updated = 0usize;
+        let mut queued = Vec::new();
         for job in jobs {
-            updated += stmt
-                .execute(params![
-                    &job.system,
-                    &job.rom_filename,
-                    job.kind.repo_dir(),
-                    &job.manifest.filename,
-                    &job.manifest.repo_url_name,
-                    &job.manifest.branch,
-                    job.manifest.is_symlink,
-                    ThumbnailJobState::Queued.as_i64(),
-                    job.priority(),
-                    now,
-                    MAX_THUMBNAIL_JOB_ATTEMPTS,
-                ])
+            if job.system != system {
+                return Err(Error::Other("Mixed systems in thumbnail plan".into()));
+            }
+            let (repo, branch, symlink, url) = match &job.source {
+                ThumbnailSource::Libretro(m) => {
+                    (Some(&m.repo_url_name), Some(&m.branch), m.is_symlink, None)
+                }
+                ThumbnailSource::Community(c) => (None, None, false, Some(c.url())),
+            };
+            let attempts: i64 = stmt
+                .query_row(
+                    params![
+                        job.system,
+                        job.rom_filename,
+                        job.kind.repo_dir(),
+                        job.source.filename(),
+                        repo,
+                        branch,
+                        symlink,
+                        ThumbnailJobState::Queued.as_i64(),
+                        job.priority(),
+                        now,
+                        url,
+                        MAX_THUMBNAIL_JOB_ATTEMPTS,
+                        plan_id
+                    ],
+                    |row| row.get(0),
+                )
                 .map_err(|e| {
                     Error::Other(format!("upsert thumbnail job for {}: {e}", job.system))
                 })?;
+            if attempts < MAX_THUMBNAIL_JOB_ATTEMPTS {
+                queued.push(job);
+            }
         }
         drop(stmt);
+        tx.execute(
+            "DELETE FROM library_thumbnail_job WHERE system = ?1 AND plan_id != ?2",
+            params![system, plan_id],
+        )
+        .map_err(|e| Error::Other(format!("remove obsolete thumbnail jobs: {e}")))?;
+        Self::refresh_thumbnail_phase_after_job_change(&tx, system)?;
         tx.commit()
             .map_err(|e| Error::Other(format!("Transaction commit failed: {e}")))?;
-        Ok(updated)
+        Ok(queued)
     }
 
     pub fn load_pending_thumbnail_jobs(
@@ -1749,7 +1716,7 @@ impl LibraryDb {
         }
         let mut stmt = conn
             .prepare(
-                "SELECT system, rom_filename, kind, filename, repo_url_name, branch, is_symlink
+                "SELECT system, rom_filename, kind, filename, repo_url_name, branch, is_symlink, community_url
                  FROM library_thumbnail_job
                  WHERE system = ?1
                    AND priority = ?2
@@ -1771,23 +1738,26 @@ impl LibraryDb {
                 ],
                 |row| {
                     let kind_str: String = row.get(2)?;
-                    let kind = crate::thumbnails::ThumbnailKind::from_repo_dir(&kind_str)
-                        .ok_or_else(|| {
-                            rusqlite::Error::InvalidColumnType(
-                                2,
-                                "kind".to_string(),
-                                rusqlite::types::Type::Text,
-                            )
-                        })?;
+                    let kind = ThumbnailKind::from_repo_dir(&kind_str).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(
+                            2,
+                            "kind".to_string(),
+                            rusqlite::types::Type::Text,
+                        )
+                    })?;
                     Ok(ThumbnailDownloadJob {
                         system: row.get(0)?,
                         rom_filename: row.get(1)?,
                         kind,
-                        manifest: crate::thumbnail_manifest::ManifestMatch {
-                            filename: row.get(3)?,
-                            repo_url_name: row.get(4)?,
-                            branch: row.get(5)?,
-                            is_symlink: row.get(6)?,
+                        source: if let Some(url) = row.get::<_, Option<String>>(7)? {
+                            ThumbnailSource::community(url)
+                        } else {
+                            ThumbnailSource::Libretro(ManifestMatch {
+                                filename: row.get(3)?,
+                                repo_url_name: row.get(4)?,
+                                branch: row.get(5)?,
+                                is_symlink: row.get(6)?,
+                            })
                         },
                     })
                 },
@@ -1802,14 +1772,14 @@ impl LibraryDb {
     pub fn complete_thumbnail_jobs_for_key(
         conn: &mut Connection,
         system: &str,
-        kind: crate::thumbnails::ThumbnailKind,
+        kind: ThumbnailKind,
         filename: &str,
         box_art_url: &str,
     ) -> Result<usize> {
         let tx = conn
             .transaction()
             .map_err(|e| Error::Other(format!("Transaction start failed: {e}")))?;
-        let updated = if kind == crate::thumbnails::ThumbnailKind::Boxart {
+        let updated = if kind == ThumbnailKind::Boxart {
             tx.execute(
                 "UPDATE game_library
                      SET box_art_url = ?1
@@ -1825,25 +1795,28 @@ impl LibraryDb {
         } else {
             0
         };
-        tx.execute(
-            "DELETE FROM library_thumbnail_job
+        let removed = tx
+            .execute(
+                "DELETE FROM library_thumbnail_job
              WHERE system = ?1 AND kind = ?2 AND filename = ?3",
-            params![system, kind.repo_dir(), filename],
-        )
-        .map_err(|e| Error::Other(format!("Delete completed thumbnail jobs: {e}")))?;
+                params![system, kind.repo_dir(), filename],
+            )
+            .map_err(|e| Error::Other(format!("Delete completed thumbnail jobs: {e}")))?;
         Self::refresh_thumbnail_phase_after_job_change(&tx, system)?;
-        if kind == crate::thumbnails::ThumbnailKind::Boxart {
-            Self::refresh_game_library_system_boxart_count(&tx, system)?;
+        if kind == ThumbnailKind::Boxart {
+            Self::refresh_game_library_system_boxart_count(&tx, system).map_err(|e| {
+                Error::Other(format!("refresh game_library_system_stats boxart: {e}"))
+            })?;
         }
         tx.commit()
             .map_err(|e| Error::Other(format!("Transaction commit failed: {e}")))?;
-        Ok(updated)
+        Ok(updated.max(removed))
     }
 
     pub fn fail_thumbnail_jobs_for_key(
         conn: &mut Connection,
         system: &str,
-        kind: crate::thumbnails::ThumbnailKind,
+        kind: ThumbnailKind,
         filename: &str,
     ) -> Result<usize> {
         let tx = conn
@@ -1878,17 +1851,19 @@ impl LibraryDb {
     }
 
     fn refresh_thumbnail_phase_after_job_change(conn: &Connection, system: &str) -> Result<()> {
-        let remaining: i64 = conn
+        let (remaining, eligible): (i64, i64) = conn
             .query_row(
-                "SELECT COUNT(*)
+                "SELECT COUNT(*), COUNT(*) FILTER (WHERE attempts < ?2)
                  FROM library_thumbnail_job
                  WHERE system = ?1",
-                params![system],
-                |row| row.get(0),
+                params![system, MAX_THUMBNAIL_JOB_ATTEMPTS],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(|e| Error::Other(format!("Count thumbnail jobs for {system}: {e}")))?;
         let state = if remaining == 0 {
             ThumbnailPhaseState::Complete
+        } else if eligible == 0 {
+            ThumbnailPhaseState::Failed
         } else {
             ThumbnailPhaseState::Queued
         };
@@ -3336,7 +3311,7 @@ impl LibraryDb {
 mod tests {
     use super::super::tests::*;
     use super::super::{IdentityState, LibraryDb, LibraryGameResource, PhaseState, library_meta};
-    use super::SearchFilter;
+    use super::{ManifestMatch, SearchFilter, ThumbnailKind};
     use replay_control_core::arcade_board::ArcadeBoard;
     use replay_control_core::resource_kind;
     use replay_control_core::rom_tags::RegionPreference;
@@ -3485,6 +3460,20 @@ mod tests {
         assert_eq!(columns.genre, None);
     }
 
+    fn job(
+        system: &str,
+        rom: &str,
+        kind: ThumbnailKind,
+        manifest: &ManifestMatch,
+    ) -> super::ThumbnailDownloadJob {
+        super::ThumbnailDownloadJob {
+            system: system.to_owned(),
+            rom_filename: rom.to_owned(),
+            kind,
+            source: super::ThumbnailSource::Libretro(manifest.clone()),
+        }
+    }
+
     #[test]
     fn thumbnail_jobs_complete_all_roms_for_same_manifest_key() {
         let (mut conn, _dir) = open_temp_db();
@@ -3498,22 +3487,15 @@ mod tests {
             None,
         )
         .unwrap();
-        let manifest = crate::thumbnail_manifest::ManifestMatch {
+        let manifest = ManifestMatch {
             filename: "Super Mario World".into(),
             repo_url_name: "Nintendo_-_Super_Nintendo_Entertainment_System".into(),
             branch: "master".into(),
             is_symlink: false,
         };
-        for rom in ["Mario (USA).sfc", "Mario (Europe).sfc"] {
-            LibraryDb::upsert_thumbnail_job(
-                &conn,
-                "nintendo_snes",
-                rom,
-                crate::thumbnails::ThumbnailKind::Boxart,
-                &manifest,
-            )
-            .unwrap();
-        }
+        let jobs = ["Mario (USA).sfc", "Mario (Europe).sfc"]
+            .map(|rom| job("nintendo_snes", rom, ThumbnailKind::Boxart, &manifest));
+        LibraryDb::reconcile_thumbnail_jobs(&mut conn, "nintendo_snes", jobs.into()).unwrap();
 
         let jobs = LibraryDb::load_pending_thumbnail_jobs(&conn, 10).unwrap();
         assert_eq!(jobs.len(), 2);
@@ -3521,7 +3503,7 @@ mod tests {
         let updated = LibraryDb::complete_thumbnail_jobs_for_key(
             &mut conn,
             "nintendo_snes",
-            crate::thumbnails::ThumbnailKind::Boxart,
+            ThumbnailKind::Boxart,
             "Super Mario World",
             "/media/nintendo_snes/boxart/Super Mario World.png",
         )
@@ -3559,34 +3541,19 @@ mod tests {
             None,
         )
         .unwrap();
-        let manifest = crate::thumbnail_manifest::ManifestMatch {
+        let manifest = ManifestMatch {
             filename: "Image".into(),
             repo_url_name: "Repo".into(),
             branch: "master".into(),
             is_symlink: false,
         };
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
-            "nintendo_snes",
-            "Mario.sfc",
-            crate::thumbnails::ThumbnailKind::Snap,
-            &manifest,
-        )
-        .unwrap();
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
+        let jobs = [ThumbnailKind::Snap, ThumbnailKind::Boxart]
+            .map(|kind| job("nintendo_snes", "Mario.sfc", kind, &manifest));
+        LibraryDb::reconcile_thumbnail_jobs(&mut conn, "nintendo_snes", jobs.into()).unwrap();
+        LibraryDb::reconcile_thumbnail_jobs(
+            &mut conn,
             "sega_smd",
-            "Sonic.md",
-            crate::thumbnails::ThumbnailKind::Title,
-            &manifest,
-        )
-        .unwrap();
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
-            "nintendo_snes",
-            "Mario.sfc",
-            crate::thumbnails::ThumbnailKind::Boxart,
-            &manifest,
+            vec![job("sega_smd", "Sonic.md", ThumbnailKind::Title, &manifest)],
         )
         .unwrap();
 
@@ -3595,9 +3562,9 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
-                crate::thumbnails::ThumbnailKind::Boxart,
-                crate::thumbnails::ThumbnailKind::Title,
-                crate::thumbnails::ThumbnailKind::Snap
+                ThumbnailKind::Boxart,
+                ThumbnailKind::Title,
+                ThumbnailKind::Snap
             ]
         );
     }
@@ -3612,18 +3579,21 @@ mod tests {
             None,
         )
         .unwrap();
-        let manifest = crate::thumbnail_manifest::ManifestMatch {
+        let manifest = ManifestMatch {
             filename: "Image".into(),
             repo_url_name: "Repo".into(),
             branch: "master".into(),
             is_symlink: false,
         };
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
+        LibraryDb::reconcile_thumbnail_jobs(
+            &mut conn,
             "nintendo_snes",
-            "Mario.sfc",
-            crate::thumbnails::ThumbnailKind::Boxart,
-            &manifest,
+            vec![job(
+                "nintendo_snes",
+                "Mario.sfc",
+                ThumbnailKind::Boxart,
+                &manifest,
+            )],
         )
         .unwrap();
 
@@ -3631,7 +3601,7 @@ mod tests {
             LibraryDb::fail_thumbnail_jobs_for_key(
                 &mut conn,
                 "nintendo_snes",
-                crate::thumbnails::ThumbnailKind::Boxart,
+                ThumbnailKind::Boxart,
                 "Image",
             )
             .unwrap();
@@ -3639,6 +3609,21 @@ mod tests {
 
         let jobs = LibraryDb::load_pending_thumbnail_jobs(&conn, 10).unwrap();
         assert!(jobs.is_empty());
+        assert_eq!(
+            LibraryDb::reconcile_thumbnail_jobs(
+                &mut conn,
+                "nintendo_snes",
+                vec![job(
+                    "nintendo_snes",
+                    "Mario.sfc",
+                    ThumbnailKind::Boxart,
+                    &manifest
+                )]
+            )
+            .unwrap()
+            .len(),
+            0
+        );
         let retained: (i64, i64) = conn
             .query_row(
                 "SELECT state, attempts
@@ -3647,7 +3632,7 @@ mod tests {
                 rusqlite::params![
                     "nintendo_snes",
                     "Mario.sfc",
-                    crate::thumbnails::ThumbnailKind::Boxart.repo_dir(),
+                    ThumbnailKind::Boxart.repo_dir(),
                     "Image"
                 ],
                 |row| Ok((row.get(0)?, row.get(1)?)),
@@ -3667,40 +3652,46 @@ mod tests {
             None,
         )
         .unwrap();
-        let manifest = crate::thumbnail_manifest::ManifestMatch {
+        let manifest = ManifestMatch {
             filename: "Image".into(),
             repo_url_name: "Repo".into(),
             branch: "master".into(),
             is_symlink: true,
         };
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
+        LibraryDb::reconcile_thumbnail_jobs(
+            &mut conn,
             "nintendo_snes",
-            "Mario.sfc",
-            crate::thumbnails::ThumbnailKind::Boxart,
-            &manifest,
+            vec![job(
+                "nintendo_snes",
+                "Mario.sfc",
+                ThumbnailKind::Boxart,
+                &manifest,
+            )],
         )
         .unwrap();
         for _ in 0..super::MAX_THUMBNAIL_JOB_ATTEMPTS {
             LibraryDb::fail_thumbnail_jobs_for_key(
                 &mut conn,
                 "nintendo_snes",
-                crate::thumbnails::ThumbnailKind::Boxart,
+                ThumbnailKind::Boxart,
                 "Image",
             )
             .unwrap();
         }
 
-        let changed_manifest = crate::thumbnail_manifest::ManifestMatch {
+        let changed_manifest = ManifestMatch {
             is_symlink: false,
             ..manifest
         };
-        LibraryDb::upsert_thumbnail_job(
-            &conn,
+        LibraryDb::reconcile_thumbnail_jobs(
+            &mut conn,
             "nintendo_snes",
-            "Mario.sfc",
-            crate::thumbnails::ThumbnailKind::Boxart,
-            &changed_manifest,
+            vec![job(
+                "nintendo_snes",
+                "Mario.sfc",
+                ThumbnailKind::Boxart,
+                &changed_manifest,
+            )],
         )
         .unwrap();
 
@@ -3714,7 +3705,7 @@ mod tests {
                 rusqlite::params![
                     "nintendo_snes",
                     "Mario.sfc",
-                    crate::thumbnails::ThumbnailKind::Boxart.repo_dir(),
+                    ThumbnailKind::Boxart.repo_dir(),
                     "Image"
                 ],
                 |row| row.get(0),

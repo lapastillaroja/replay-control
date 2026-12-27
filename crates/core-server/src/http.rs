@@ -122,7 +122,7 @@ fn redirect_host_rejection(host: &str, port: u16) -> Option<&'static str> {
 /// HTTP client for user-supplied download URLs. Its redirect policy re-checks
 /// each hop and refuses a redirect into a private/loopback host, so an allowed
 /// host can't 302 the request onto an internal target.
-fn ssrf_guarded_client() -> &'static reqwest::Client {
+pub(crate) fn ssrf_guarded_client() -> &'static reqwest::Client {
     SSRF_GUARDED_CLIENT.get_or_init(|| {
         let policy = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 10 {

@@ -6,6 +6,10 @@ use replay_control_core_server::library_db::{GameEntry, LibraryDb, LibraryResour
 #[cfg(feature = "ssr")]
 use replay_control_core_server::storage::StorageLocation;
 #[cfg(feature = "ssr")]
+use replay_control_core_server::thumbnails::{
+    ThumbnailKind, community, is_valid_image, resolve_image_on_disk,
+};
+#[cfg(feature = "ssr")]
 use replay_control_core_server::user_data_db::UserDataDb;
 
 mod auth;
@@ -377,7 +381,7 @@ pub(crate) fn unix_now_secs() -> u64 {
 pub(crate) async fn build_game_detail(
     state: &crate::api::AppState,
     entry: &GameEntry,
-) -> (GameInfo, Option<String>) {
+) -> (GameInfo, Option<String>, Vec<LibraryResourceLink>) {
     use replay_control_core::systems;
     use replay_control_core_server::{arcade_db, game_db};
 
@@ -477,9 +481,9 @@ pub(crate) async fn build_game_detail(
     };
 
     // Enrich with detail-only fields not stored in GameEntry.
-    enrich_detail_fields(state, &mut info, arcade_display.as_deref()).await;
+    let links = enrich_detail_fields(state, &mut info, arcade_display.as_deref()).await;
 
-    (info, arcade_display)
+    (info, arcade_display, links)
 }
 
 /// Enrich a `GameInfo` with detail-page-only fields not stored in `GameEntry`.
@@ -492,7 +496,7 @@ async fn enrich_detail_fields(
     state: &crate::api::AppState,
     info: &mut GameInfo,
     arcade_display: Option<&str>,
-) {
+) -> Vec<LibraryResourceLink> {
     info.box_art_url = resolve_box_art_url(
         state,
         &info.system,
@@ -502,45 +506,57 @@ async fn enrich_detail_fields(
     )
     .await;
 
-    // Fetch detail-only fields (description, publisher) from
-    // `game_detail_metadata` — denormalized at enrichment time so the request
-    // path stays on the library pool (no cross-pool acquire).
     let system = info.system.clone();
-    let rom_filename = info.rom_filename.clone();
-    let arcade_display_owned = arcade_display.map(str::to_owned);
-    if let Some(Ok(Some(meta))) = state
+    let rom = info.rom_filename.clone();
+    let (meta, resources) = state
         .library_reader
-        .read(move |conn| LibraryDb::lookup_description(conn, &system, &rom_filename))
+        .read(move |conn| {
+            (
+                LibraryDb::lookup_description(conn, &system, &rom)
+                    .ok()
+                    .flatten(),
+                LibraryDb::game_resources_for_rom(conn, &system, &rom).unwrap_or_default(),
+            )
+        })
         .await
-    {
+        .unwrap_or_default();
+    if let Some(meta) = meta {
         info.description = meta.description;
         info.publisher = meta.publisher;
     }
-
-    // Filesystem fallback for screenshots and title screens: same resolve,
-    // different media kind and target field.
-    if info.screenshot_url.is_none() || info.title_url.is_none() {
-        use replay_control_core_server::thumbnails::ThumbnailKind;
-
-        let media_base = state.storage().rc_dir().join("media").join(&info.system);
-        let resolve_media_url = |kind: ThumbnailKind| {
-            let arcade_display = arcade_display_owned.clone();
-            let media_base = media_base.clone();
-            let rom_filename = info.rom_filename.clone();
-            let system = info.system.clone();
-            async move {
-                resolve_image_on_disk(arcade_display, media_base, kind.media_dir(), rom_filename)
-                    .await
-                    .map(|path| format!("/media/{system}/{path}"))
+    let base = state.storage().rc_dir().join("media").join(&info.system);
+    let mut links = Vec::new();
+    for row in resources {
+        if let Some((kind, image)) = community::image_for(&row) {
+            let target = match kind {
+                ThumbnailKind::Title => &mut info.title_url,
+                ThumbnailKind::Snap => &mut info.screenshot_url,
+                ThumbnailKind::Boxart => continue,
+            };
+            let relative = image.relative_path(kind);
+            if is_valid_image(base.join(&relative)).await {
+                *target = Some(format!("/media/{}/{relative}", info.system));
             }
-        };
-        if info.screenshot_url.is_none() {
-            info.screenshot_url = resolve_media_url(ThumbnailKind::Snap).await;
-        }
-        if info.title_url.is_none() {
-            info.title_url = resolve_media_url(ThumbnailKind::Title).await;
+        } else {
+            links.push(row.into());
         }
     }
+    for (kind, target) in [
+        (ThumbnailKind::Title, &mut info.title_url),
+        (ThumbnailKind::Snap, &mut info.screenshot_url),
+    ] {
+        if target.is_none() {
+            *target = resolve_image_on_disk(
+                arcade_display.map(str::to_owned),
+                base.clone(),
+                kind.media_dir(),
+                info.rom_filename.clone(),
+            )
+            .await
+            .map(|path| format!("/media/{}/{path}", info.system));
+        }
+    }
+    links
 }
 
 /// Batch-fetch library rows for `(system, rom_filename)` keys in one reader
@@ -654,7 +670,3 @@ pub(crate) async fn resolve_box_art_url(
     )
     .await
 }
-
-// Re-export image utilities from core for use in this crate.
-#[cfg(feature = "ssr")]
-pub(crate) use replay_control_core_server::thumbnails::resolve_image_on_disk;

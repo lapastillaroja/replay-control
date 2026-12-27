@@ -4,11 +4,13 @@ How box art and screenshot images are downloaded, matched, and displayed.
 
 ## Image Sources
 
-All images come from [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub. Three image types are available per system:
+Replay Control uses community artwork and [Libretro thumbnails](https://github.com/libretro-thumbnails). It supports three types of images.
 
 - **Box art** -- cover art / box art
 - **In-game screenshots** -- captured during gameplay
 - **Title screens** -- title screen captures
+
+Replay Control downloads community artwork in the background for games in your library. It saves the images alongside your games so they remain available offline and after a library rebuild. A cover you select yourself always takes priority. Otherwise, Replay Control prefers downloaded community artwork over an automatic Libretro match.
 
 ## Where Things Live
 

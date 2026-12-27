@@ -5,8 +5,32 @@ use rusqlite::{Connection, params};
 use replay_control_core::error::{Error, Result};
 
 use super::{LibraryDb, LibraryGameResource};
+use crate::thumbnails::community::{CommunityImage, image_kind};
+use std::collections::HashSet;
 
 impl LibraryDb {
+    pub fn community_image_paths(conn: &Connection, system: &str) -> Result<HashSet<String>> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT resource_type,url FROM library_game_resource
+            WHERE system=?1 AND source='community' AND resource_type IN ('boxart','snap','title')",
+            )
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let rows = stmt
+            .query_map([system], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|e| Error::Other(e.to_string()))?;
+        let mut paths = HashSet::new();
+        for row in rows {
+            let (resource_type, url) = row.map_err(|e| Error::Other(e.to_string()))?;
+            if let Some(kind) = image_kind("community", &resource_type) {
+                paths.insert(CommunityImage::new(url).relative_path(kind));
+            }
+        }
+        Ok(paths)
+    }
+
     pub fn begin_detail_resource_stage(conn: &mut Connection, system: &str) -> Result<i64> {
         let tx = conn
             .transaction()

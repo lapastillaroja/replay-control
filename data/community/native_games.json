@@ -4,6 +4,7 @@
     {
       "filename_stem": "Alone in the Dark - Derceto Redux",
       "display_name": "Alone in the Dark - Derceto Redux",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/alone-in-the-dark-derceto-redux/boxart-207c58170b20589e.jpg",
       "year": 1992,
       "developer": "RTA",
       "publisher": "Infogrames",
@@ -16,6 +17,7 @@
     {
       "filename_stem": "Castle of Illusion",
       "display_name": "Castle of Illusion",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/castle-of-illusion/boxart-03685c9b14f371cb.jpg",
       "year": 2013,
       "developer": "SEGA Studios Australia",
       "publisher": "SEGA",
@@ -28,6 +30,7 @@
     {
       "filename_stem": "Duke Nukem II",
       "display_name": "Duke Nukem II",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/duke-nukem-ii/boxart-da96fe84397ff3cf.png",
       "year": 1993,
       "developer": "Apogee Software",
       "publisher": "Apogee Software",
@@ -40,6 +43,7 @@
     {
       "filename_stem": "Guns of Fury",
       "display_name": "Guns of Fury",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/guns-of-fury/boxart-8f6e8c0bc46a223c.jpg",
       "year": 2025,
       "developer": "Gelato Games Ltd",
       "publisher": "Gelato Games Ltd",
@@ -52,6 +56,7 @@
     {
       "filename_stem": "L'Abbaye des Morts",
       "display_name": "L'Abbaye des Morts",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/labbaye-des-morts/boxart-cd2f0e77c346c860.jpg",
       "year": 2010,
       "developer": "Locomalito",
       "genre": "Platform / Exploration",
@@ -63,6 +68,7 @@
     {
       "filename_stem": "Maldita Castilla",
       "display_name": "Maldita Castilla",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/maldita-castilla/boxart-2934c58ea4c08538.jpg",
       "year": 2012,
       "developer": "Locomalito",
       "genre": "Platform / Action",
@@ -81,6 +87,7 @@
     {
       "filename_stem": "Momodora",
       "display_name": "Momodora",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/momodora/boxart-9b6d53a9c913b5d1.png",
       "year": 2010,
       "developer": "rdein",
       "genre": "Platform / Action",
@@ -92,6 +99,7 @@
     {
       "filename_stem": "Samurai Gunn",
       "display_name": "Samurai GUNN",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/samurai-gunn/boxart-fc07f84c211614de.jpg",
       "year": 2013,
       "developer": "Beau Blyth, Doseone",
       "publisher": "SCRAMBLER",
@@ -104,6 +112,7 @@
     {
       "filename_stem": "Spelunky Classic",
       "display_name": "Spelunky Classic",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/spelunky-classic/boxart-6a867bd7a2b876f8.jpg",
       "year": 2008,
       "developer": "Derek Yu",
       "genre": "Platform / Roguelike",
@@ -115,6 +124,7 @@
     {
       "filename_stem": "Verminian Trap",
       "display_name": "Verminian Trap",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/verminian-trap/boxart-af3c600b50744786.jpg",
       "year": 2013,
       "developer": "Locomalito",
       "genre": "Shooter / Maze",
@@ -126,6 +136,7 @@
     {
       "filename_stem": "Viriax",
       "display_name": "Viriax",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/viriax/boxart-2f4b3ed88b5cac98.jpg",
       "year": 2011,
       "developer": "Locomalito",
       "genre": "Platform",

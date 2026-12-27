@@ -37,10 +37,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use replay_control_core_server::thumbnail_manifest::{
-    ManifestMatch, download_thumbnail, save_thumbnail,
-};
-use replay_control_core_server::thumbnails::ThumbnailKind;
+use replay_control_core_server::thumbnail_manifest::{ManifestMatch, save_thumbnail};
+use replay_control_core_server::thumbnails::{ThumbnailKind, ThumbnailSource};
 use tokio::sync::{Semaphore, mpsc};
 
 const MAX_DOWNLOAD_ATTEMPTS: usize = 3;
@@ -98,7 +96,7 @@ pub type OnCompleteHook =
 /// `submit_bulk` and consumed by the worker.
 struct Job {
     key: ThumbnailKey,
-    payload: ManifestMatch,
+    payload: ThumbnailSource,
     storage_root: PathBuf,
     completion_tx: Option<mpsc::UnboundedSender<JobResult>>,
     on_complete: Option<OnCompleteHook>,
@@ -204,7 +202,7 @@ impl ThumbnailDownloadOrchestrator {
         };
         let job = Job {
             key,
-            payload,
+            payload: ThumbnailSource::Libretro(payload),
             storage_root,
             completion_tx: None,
             on_complete,
@@ -241,7 +239,7 @@ impl ThumbnailDownloadOrchestrator {
         };
         let job = Job {
             key,
-            payload,
+            payload: ThumbnailSource::Libretro(payload),
             storage_root,
             completion_tx: Some(completion_tx),
             on_complete: None,
@@ -255,7 +253,7 @@ impl ThumbnailDownloadOrchestrator {
     pub async fn submit_background(
         &self,
         key: ThumbnailKey,
-        payload: ManifestMatch,
+        payload: ThumbnailSource,
         storage_root: PathBuf,
         on_complete: Option<OnCompleteHook>,
     ) {
@@ -384,7 +382,7 @@ async fn run_job(state: Arc<OrchestratorState>, job: Job) {
     let mut outcome = Outcome::DownloadFailed("download not attempted".to_string());
     for attempt in 1..=MAX_DOWNLOAD_ATTEMPTS {
         let started = std::time::Instant::now();
-        outcome = match download_thumbnail(&job.payload, key.kind.repo_dir()).await {
+        outcome = match job.payload.download(key.kind).await {
             Ok(bytes) => {
                 match save_thumbnail(
                     &job.storage_root,

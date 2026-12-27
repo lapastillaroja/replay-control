@@ -21,7 +21,7 @@ use replay_control_core_server::favorites;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::launch::{launch_parts, validate_rom_exists};
 #[cfg(feature = "ssr")]
-use replay_control_core_server::library_db::{GameEntry, LibraryDb, LibraryGameResource};
+use replay_control_core_server::library_db::{GameEntry, LibraryDb};
 #[cfg(feature = "ssr")]
 use replay_control_core_server::recents::add_recent;
 #[cfg(feature = "ssr")]
@@ -315,18 +315,18 @@ pub async fn get_rom_detail(system: String, filename: String) -> Result<RomDetai
         }
     };
 
-    // These four reads are independent (they only need `entry` + the ids) and
+    // These reads are independent (they only need `entry` + the ids) and
     // hit different pools / the filesystem, so run them concurrently instead of
     // sequentially — this hides their latencies behind the slowest one rather
     // than summing them on the detail-page critical path.
-    let (is_favorite, (game, variant_count), library_resources) = tokio::join!(
+    let (is_favorite, (game, variant_count, library_resources)) = tokio::join!(
         replay_control_core_server::favorites::is_favorite(&storage, &system, &filename),
         // Box art variant count (manifest index only — no filesystem scan)
         // chains after build_game_detail so it can reuse the arcade display
         // name that lookup already resolved, instead of a second catalog
         // lookup for the same ROM.
         async {
-            let (game, arcade_display) = build_game_detail(&state, &entry).await;
+            let (game, arcade_display, links) = build_game_detail(&state, &entry).await;
             // Match the semantics of the display_name_if_arcade lookup this
             // replaced: an empty catalog display name counts as no name.
             let arcade_display = arcade_display.filter(|name| !name.is_empty());
@@ -346,9 +346,8 @@ pub async fn get_rom_detail(system: String, filename: String) -> Result<RomDetai
                 })
                 .await
                 .unwrap_or(0);
-            (game, variant_count)
+            (game, variant_count, links)
         },
-        load_library_resources(&state, &system, &filename),
     );
 
     #[cfg(feature = "ssr")]
@@ -535,40 +534,6 @@ async fn multimedia_rom_detail(
         manual_suggestions: Vec::new(),
         video_suggestions: Vec::new(),
     }
-}
-
-/// One trip through the reader pool to fetch every `library_game_resource`
-/// row for this ROM. Consumers partition by `resource_type` / `source`
-/// (e.g. the Shmups Wiki strategy-guide link picks the row with
-/// `resource_type == STRATEGY_GUIDE && source == SHMUPS_WIKI_SOURCE`).
-/// Returns an empty Vec on pool-acquire failure or SQL error — the link
-/// surfaces are best-effort and never block detail-page render.
-#[cfg(feature = "ssr")]
-async fn load_library_resources(
-    state: &crate::api::AppState,
-    system: &str,
-    filename: &str,
-) -> Vec<LibraryResourceLink> {
-    let sys_owned = system.to_string();
-    let fname_owned = filename.to_string();
-    let result = state
-        .library_reader
-        .read(move |conn| LibraryDb::game_resources_for_rom(conn, &sys_owned, &fname_owned))
-        .await;
-    let rows: Vec<LibraryGameResource> = match result {
-        Some(Ok(rows)) => rows,
-        Some(Err(e)) => {
-            tracing::warn!(
-                system = %system,
-                filename = %filename,
-                error = %e,
-                "load_library_resources: SQL failed; surfacing no external links"
-            );
-            Vec::new()
-        }
-        None => Vec::new(),
-    };
-    rows.into_iter().map(LibraryResourceLink::from).collect()
 }
 
 /// Reject paths that attempt directory traversal.

@@ -21,8 +21,7 @@ pub const STRATEGY_GUIDE: &str = "strategy_guide";
 pub const VIDEO_INDEX: &str = "video_index";
 
 /// `resource_type` for box-art image URLs contributed via the community
-/// metadata source. The runtime download wiring is a follow-up; the catalog
-/// holds the URLs today.
+/// metadata source.
 pub const BOXART: &str = "boxart";
 
 /// `resource_type` for title-screen image URLs from community metadata.

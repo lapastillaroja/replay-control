@@ -27,6 +27,7 @@ pub use release_dates::{
     region_pref_to_db_region,
 };
 
+use crate::thumbnails::{ThumbnailKind, ThumbnailSource};
 use rusqlite::types::Assign;
 use std::path::Path;
 
@@ -242,7 +243,7 @@ pub struct RomEnrichment {
 }
 
 /// Lightweight enrichment update for a ROM in game_library (no driver_status).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct BoxArtGenreRating {
     pub rom_filename: String,
     pub box_art_url: Option<String>,
@@ -288,8 +289,8 @@ impl From<LibraryGameResource> for LibraryResourceLink {
 pub struct ThumbnailDownloadJob {
     pub system: String,
     pub rom_filename: String,
-    pub kind: crate::thumbnails::ThumbnailKind,
-    pub manifest: crate::thumbnail_manifest::ManifestMatch,
+    pub kind: ThumbnailKind,
+    pub source: ThumbnailSource,
 }
 
 impl ThumbnailDownloadJob {
@@ -298,11 +299,11 @@ impl ThumbnailDownloadJob {
     }
 }
 
-fn thumbnail_priority(kind: crate::thumbnails::ThumbnailKind) -> i64 {
+fn thumbnail_priority(kind: ThumbnailKind) -> i64 {
     match kind {
-        crate::thumbnails::ThumbnailKind::Boxart => 0,
-        crate::thumbnails::ThumbnailKind::Title => 1,
-        crate::thumbnails::ThumbnailKind::Snap => 2,
+        ThumbnailKind::Boxart => 0,
+        ThumbnailKind::Title => 1,
+        ThumbnailKind::Snap => 2,
     }
 }
 
@@ -581,8 +582,10 @@ const CREATE_LIBRARY_THUMBNAIL_JOB_SQL: &str = "
         rom_filename TEXT NOT NULL,
         kind TEXT NOT NULL,
         filename TEXT NOT NULL,
-        repo_url_name TEXT NOT NULL,
-        branch TEXT NOT NULL,
+        community_url TEXT,
+        plan_id INTEGER NOT NULL DEFAULT 0,
+        repo_url_name TEXT,
+        branch TEXT,
         is_symlink INTEGER NOT NULL DEFAULT 0,
         state INTEGER NOT NULL DEFAULT 1,
         attempts INTEGER NOT NULL DEFAULT 0,
@@ -741,6 +744,8 @@ const LIBRARY_THUMBNAIL_JOB_COLUMNS: &[&str] = &[
     "rom_filename",
     "kind",
     "filename",
+    "community_url",
+    "plan_id",
     "repo_url_name",
     "branch",
     "is_symlink",

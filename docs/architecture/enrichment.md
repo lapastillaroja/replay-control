@@ -80,7 +80,9 @@ Each enrichment pass builds a fresh index. Library reads apply the [active cover
 
 `box_art_url` in `game_library` stores a URL path like `/media/snes/boxart/Name.png`. This is a pre-resolved path set during enrichment — there is no filesystem lookup at request time.
 
-If the enrichment pipeline finds no local image but the thumbnail manifest (from libretro) has a match, it queues a background download via `queue_on_demand_download()`. The download runs via the `ThumbnailDownloadOrchestrator`, saves the image to disk, updates `box_art_url` in the DB, and invalidates the response cache. The art appears on the next page load.
+Enrichment selects one community resource per game and image type, checking the game before its parent. A URL hash identifies the local file, so a rescan can reuse it offline. Missing images enter the same durable queue as Libretro matches. Each system refresh reconciles jobs against its new plan and preserves failed attempt counts for unchanged sources.
+
+The thumbnail worker checks public HTTPS destinations, limits community downloads to 8 MiB and decodes at most two images concurrently. It rejects dimensions above 4096 pixels, scales the longest side to at most 1280 pixels and saves a PNG atomically. Only a still-current job can update the library. The worker invalidates cached responses so the new artwork appears on the next page load.
 
 ## Data Sources
 

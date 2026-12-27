@@ -421,7 +421,9 @@ Durable per-storage artwork download queue. Rebuild/rescan queues missing artwor
 | system | TEXT | System folder name (PK part 1, FK to `game_library`) |
 | rom_filename | TEXT | ROM filename (PK part 2, FK to `game_library`) |
 | kind | TEXT | Libretro image kind (`Named_Boxarts`, `Named_Titles`, `Named_Snaps`) |
-| filename | TEXT | Manifest filename stem |
+| filename | TEXT | Libretro manifest stem or URL-derived community image stem |
+| community_url | TEXT | Public HTTPS URL for community jobs, otherwise NULL |
+| plan_id | INTEGER | Identifies jobs retained by the latest plan for this system |
 | repo_url_name | TEXT | URL-safe libretro-thumbnails repository name |
 | branch | TEXT | Repository branch |
 | is_symlink | INTEGER | Whether the manifest entry is a symlink |
@@ -446,7 +448,7 @@ Small rebuildable counter table used by library build phases.
 
 | Column | Type | Purpose |
 |--------|------|---------|
-| name | TEXT | Counter name; currently `scan_token` |
+| name | TEXT | Counter name, either `scan_token` or `thumbnail_plan` |
 | next_value | INTEGER | Next monotonic value to allocate |
 
 **PRIMARY KEY**: `name`

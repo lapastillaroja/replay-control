@@ -68,6 +68,9 @@ impl DirIndex {
     /// ties resolve to the alphabetically-first path so results are independent
     /// of directory iteration order.
     pub fn insert(&mut self, stem: &str, path: String) {
+        if super::community::is_community_stem(stem) {
+            return;
+        }
         // Keep the alphabetically-first path for a fuzzy key (deterministic).
         fn keep_first(map: &mut HashMap<String, String>, key: String, path: &str) {
             map.entry(key)

@@ -10,6 +10,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
+use std::io::Write;
+use tempfile::NamedTempFile;
 
 use crate::external_metadata::{self, ThumbnailManifestEntry};
 use crate::image_matching;
@@ -1174,7 +1176,11 @@ pub async fn save_thumbnail(
         let dest = dest.clone();
         move || -> Result<()> {
             std::fs::create_dir_all(&media_dir).map_err(|e| Error::io(&media_dir, e))?;
-            std::fs::write(&dest, &png_bytes).map_err(|e| Error::io(&dest, e))
+            let mut tmp =
+                NamedTempFile::new_in(&media_dir).map_err(|e| Error::io(&media_dir, e))?;
+            tmp.write_all(&png_bytes).map_err(|e| Error::io(&dest, e))?;
+            tmp.persist(&dest).map_err(|e| Error::io(&dest, e.error))?;
+            Ok(())
         }
     };
 

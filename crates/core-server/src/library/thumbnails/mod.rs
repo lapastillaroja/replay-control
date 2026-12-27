@@ -1,19 +1,47 @@
-//! Image thumbnail support via libretro-thumbnails.
+//! Image thumbnails from Libretro and the community catalog.
 //!
 //! Maps RePlayOS system folder names to libretro-thumbnails repo names,
 //! normalizes filenames, and provides fuzzy matching utilities.
 
+pub mod community;
 pub mod manifest;
 pub mod matching;
 pub mod resolution;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::fs_walk;
 use crate::library_db::{GameEntry, LibraryDb};
 use replay_control_core::error::{Error, Result};
 use replay_control_core::systems::{find_system, is_arcade_system};
+
+use super::fs_walk;
+use community::CommunityImage;
+use manifest::ManifestMatch;
+
+#[derive(Debug, Clone)]
+pub enum ThumbnailSource {
+    Libretro(ManifestMatch),
+    Community(CommunityImage),
+}
+
+impl ThumbnailSource {
+    pub fn community(url: String) -> Self {
+        Self::Community(CommunityImage::new(url))
+    }
+    pub fn filename(&self) -> &str {
+        match self {
+            Self::Libretro(m) => &m.filename,
+            Self::Community(image) => image.stem(),
+        }
+    }
+    pub async fn download(&self, kind: ThumbnailKind) -> Result<Vec<u8>> {
+        match self {
+            Self::Libretro(m) => manifest::download_thumbnail(m, kind.repo_dir()).await,
+            Self::Community(image) => image.download().await,
+        }
+    }
+}
 
 /// Percent-encode one URI path segment, keeping only the RFC-3986 unreserved
 /// set (`A-Za-z0-9-._~`). Shared by the manifest and resolution modules, which
@@ -655,6 +683,14 @@ pub fn orphaned_thumbnail_files_for_deleted_rom(
     let mut orphans: Vec<(String, PathBuf)> = candidates
         .into_iter()
         .filter(|relative| !retained.contains(relative))
+        // Community files can serve several titles. The resource-aware
+        // orphan sweep below can safely reclaim the last reference.
+        .filter(|relative| {
+            !relative
+                .split_once('/')
+                .and_then(|(_, name)| strip_image_ext(name))
+                .is_some_and(community::is_community_stem)
+        })
         .filter_map(|relative| {
             thumbnail_path_from_relative(&media_base, &relative)
                 .filter(|path| path.is_file())
@@ -675,6 +711,7 @@ pub fn orphaned_thumbnail_files_for_deleted_rom(
 /// Returns a list of `(system, file_path)` pairs for each orphaned image.
 pub fn find_orphaned_thumbnails_from_entries(
     storage_root: &Path,
+    community_paths: &HashMap<String, HashSet<String>>,
     entries_by_system: &[(String, Vec<GameEntry>)],
 ) -> Vec<(String, PathBuf)> {
     let media_dir = media_root(storage_root);
@@ -690,7 +727,10 @@ pub fn find_orphaned_thumbnails_from_entries(
             continue;
         }
         let scans = thumbnail_dir_scans(&system_media);
-        let referenced = referenced_thumbnail_paths_from_scans(system, entries, &scans);
+        let mut referenced = referenced_thumbnail_paths_from_scans(system, entries, &scans);
+        if let Some(paths) = community_paths.get(system) {
+            referenced.extend(paths.iter().cloned());
+        }
         orphans.extend(
             thumbnail_files_from_scans(&scans)
                 .into_iter()
@@ -707,16 +747,22 @@ pub fn find_orphaned_thumbnails(
     storage_root: &Path,
     conn: &rusqlite::Connection,
 ) -> Result<Vec<(String, PathBuf)>> {
+    let mut community_paths = HashMap::new();
     let entries_by_system = media_system_names(storage_root)
         .into_iter()
         .map(|system| {
             let entries = LibraryDb::load_system_entries(conn, &system)?;
+            community_paths.insert(
+                system.clone(),
+                LibraryDb::community_image_paths(conn, &system)?,
+            );
             Ok((system, entries))
         })
         .collect::<Result<Vec<_>>>()?;
 
     Ok(find_orphaned_thumbnails_from_entries(
         storage_root,
+        &community_paths,
         &entries_by_system,
     ))
 }
@@ -879,7 +925,7 @@ mod tests {
         entries: &[GameEntry],
     ) -> HashSet<String> {
         let by_system = vec![(system.to_string(), entries.to_vec())];
-        find_orphaned_thumbnails_from_entries(storage_root, &by_system)
+        find_orphaned_thumbnails_from_entries(storage_root, &HashMap::new(), &by_system)
             .into_iter()
             .map(|(_, path)| path.file_name().unwrap().to_string_lossy().into_owned())
             .collect()

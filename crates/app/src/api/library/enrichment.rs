@@ -10,13 +10,15 @@ use replay_control_core_server::enrichment::{self, ArcadeInfoLookup, ImageIndex}
 use replay_control_core_server::external_metadata::{
     self, LAUNCHBOX_PROVIDER, ProviderGameRow, ProviderResourceRow, ThumbnailManifestEntry,
 };
-use replay_control_core_server::game_db;
 use replay_control_core_server::library_db::{
     BoxArtGenreRating, LibraryDb, LibraryGameResource, PhaseState, ReleaseDateRow,
-    ThumbnailDownloadJob, ThumbnailPhaseState,
+    ThumbnailDownloadJob,
 };
 use replay_control_core_server::thumbnail_manifest;
-use replay_control_core_server::thumbnails::{ALL_THUMBNAIL_KINDS, ThumbnailKind};
+use replay_control_core_server::thumbnails::{
+    ALL_THUMBNAIL_KINDS, ThumbnailKind, ThumbnailSource, community,
+};
+use replay_control_core_server::{catalog_pool, game_db};
 
 use super::{LibraryService, ScanCancellation, ScanInputs};
 use crate::api::AppState;
@@ -124,7 +126,7 @@ impl LibraryService {
                 }
             }
             set_enrichment_state(state, &system, PhaseState::Complete).await?;
-            set_thumbnail_state(state, &system, ThumbnailPhaseState::Complete).await?;
+            queue_scan_thumbnail_downloads(state, &system, Vec::new()).await?;
             tracing::info!(
                 "library enrichment profile: {system}: roms=0 visible_ms={visible_ms} cleanup_write_ms={} total_ms={}",
                 cleanup_started.elapsed().as_millis(),
@@ -169,7 +171,7 @@ impl LibraryService {
             load_launchbox_rows(&state.external_metadata_reader, &system),
             load_launchbox_alt_to_primary(&state.external_metadata_reader, &system),
             load_launchbox_resources(&state.external_metadata_reader, &system),
-            load_catalog_resources(&system),
+            catalog_pool::lookup_catalog_game_resources(&system),
             ArcadeInfoLookup::build(&system, &rom_filenames),
             game_db::detail_metadata(&system),
         );
@@ -185,24 +187,22 @@ impl LibraryService {
         let result = state
             .library_reader
             .read(move |conn| {
-                replay_control_core_server::enrichment::enrich_system(
-                    enrichment::EnrichSystemInput {
-                        conn,
-                        system: &sys,
-                        index: &index,
-                        arcade_lookup: &arcade_lookup_for_match,
-                        launchbox_rows: &launchbox_rows,
-                        alt_to_primary: &alt_to_primary,
-                        provider_resources: &provider_resources,
-                        catalog_resources: &catalog_resources,
-                        catalog_detail_metadata: &catalog_detail_metadata,
-                    },
-                )
+                enrichment::enrich_system(enrichment::EnrichSystemInput {
+                    conn,
+                    system: &sys,
+                    index: &index,
+                    arcade_lookup: &arcade_lookup_for_match,
+                    launchbox_rows: &launchbox_rows,
+                    alt_to_primary: &alt_to_primary,
+                    provider_resources: &provider_resources,
+                    catalog_resources: &catalog_resources,
+                    catalog_detail_metadata: &catalog_detail_metadata,
+                })
             })
             .await;
         let match_ms = match_started.elapsed().as_millis();
 
-        let Some(result) = result else {
+        let Some(mut result) = result else {
             tracing::warn!(
                 "library enrichment profile: {system}: enrichment read unavailable after {match_ms}ms"
             );
@@ -217,14 +217,13 @@ impl LibraryService {
         // also updates `game_library.box_art_url` on completion; snaps and
         // titles are filesystem media only.
         let manifest_started = Instant::now();
-        let mut thumbnail_jobs = result
-            .manifest_downloads
-            .iter()
+        let mut thumbnail_jobs = std::mem::take(&mut result.manifest_downloads)
+            .into_iter()
             .map(|(rom_filename, manifest_match)| ThumbnailDownloadJob {
                 system: system.clone(),
                 kind: ThumbnailKind::Boxart,
-                rom_filename: rom_filename.clone(),
-                manifest: manifest_match.clone(),
+                rom_filename,
+                source: ThumbnailSource::Libretro(manifest_match),
             })
             .collect::<Vec<_>>();
         for kind in ALL_THUMBNAIL_KINDS
@@ -237,6 +236,15 @@ impl LibraryService {
                     .await,
             );
         }
+        let (result, mut thumbnail_jobs) = tokio::task::spawn_blocking({
+            let sys = system.clone();
+            move || {
+                community::plan(&storage_root, &sys, &mut result, &mut thumbnail_jobs);
+                (result, thumbnail_jobs)
+            }
+        })
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?;
         let valid_rom_filenames = rom_filenames
             .iter()
             .map(String::as_str)
@@ -256,13 +264,6 @@ impl LibraryService {
                 invalid_thumbnail_jobs.join(", ")
             );
         }
-        let queued_thumbnail_jobs =
-            queue_scan_thumbnail_downloads(state, &system, thumbnail_jobs).await;
-        let thumbnail_state = if queued_thumbnail_jobs == 0 {
-            ThumbnailPhaseState::Complete
-        } else {
-            ThumbnailPhaseState::Queued
-        };
         let manifest_ms = manifest_started.elapsed().as_millis();
 
         // Keep the enrichment writes grouped by dependency, but release the
@@ -361,8 +362,8 @@ impl LibraryService {
             let _ = set_enrichment_state(state, &system, PhaseState::Failed).await;
             Err(Error::Other(format!("enrichment failed for {system}")))
         } else {
+            queue_scan_thumbnail_downloads(state, &system, thumbnail_jobs).await?;
             set_enrichment_state(state, &system, PhaseState::Complete).await?;
-            set_thumbnail_state(state, &system, thumbnail_state).await?;
             Ok(())
         }
     }
@@ -654,25 +655,6 @@ async fn set_enrichment_state(state: &AppState, system: &str, phase: PhaseState)
     }
 }
 
-async fn set_thumbnail_state(
-    state: &AppState,
-    system: &str,
-    phase: ThumbnailPhaseState,
-) -> Result<()> {
-    let sys = system.to_string();
-    let write = state
-        .library_writer
-        .try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
-            LibraryDb::set_thumbnail_state(conn, &sys, phase)
-        })
-        .await;
-    match write {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(Error::Other(e.to_string())),
-    }
-}
-
 /// Load the per-system LaunchBox provider rows from the host-global
 /// `external_metadata.db`. Returns an empty map when the pool is unavailable
 /// or the read fails (the design treats LaunchBox as optional — users
@@ -726,12 +708,6 @@ async fn load_launchbox_resources(
         })
         .await
         .unwrap_or_default()
-}
-
-async fn load_catalog_resources(
-    system: &str,
-) -> HashMap<String, Vec<replay_control_core_server::catalog_pool::CatalogGameResourceRow>> {
-    replay_control_core_server::catalog_pool::lookup_catalog_game_resources(system).await
 }
 
 /// Load the per-system libretro repo manifest data from
@@ -805,7 +781,7 @@ async fn plan_missing_thumbnail_jobs(
                 system: system.to_string(),
                 rom_filename,
                 kind,
-                manifest,
+                source: ThumbnailSource::Libretro(manifest),
             })
             .collect(),
         Err(e) => {
@@ -820,33 +796,23 @@ async fn queue_scan_thumbnail_downloads(
     state: &crate::api::AppState,
     system: &str,
     jobs: Vec<ThumbnailDownloadJob>,
-) -> usize {
-    if jobs.is_empty() {
-        return 0;
-    }
-    let job_count = jobs.len();
-    let persist_jobs = jobs.clone();
-    let persist_result = state
+) -> Result<()> {
+    let sys = system.to_owned();
+    let mut ordered_jobs = state
         .library_writer
         .try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
-            LibraryDb::upsert_thumbnail_jobs(conn, &persist_jobs)
+            LibraryDb::reconcile_thumbnail_jobs(conn, &sys, jobs)
         })
-        .await;
-    match persist_result {
-        Ok(Ok(_)) => {}
-        Ok(Err(e)) => {
-            tracing::warn!("Thumbnail queue SQL failed for {system}: {e}");
-            return 0;
-        }
-        Err(e) => {
-            tracing::warn!("Thumbnail queue write failed for {system}: {e}");
-            return 0;
-        }
+        .await
+        .map_err(|e| Error::Other(e.to_string()))??;
+    if ordered_jobs.is_empty() {
+        return Ok(());
     }
-
-    tracing::info!("Thumbnail queue: queued {job_count} missing image(s) for {system}");
+    tracing::info!(
+        "Thumbnail queue: queued {} missing image(s) for {system}",
+        ordered_jobs.len()
+    );
     let state = state.clone();
-    let mut ordered_jobs = jobs;
     ordered_jobs.sort_by(|a, b| {
         a.priority()
             .cmp(&b.priority())
@@ -858,7 +824,7 @@ async fn queue_scan_thumbnail_downloads(
             submit_thumbnail_job(&state, job).await;
         }
     });
-    job_count
+    Ok(())
 }
 
 async fn submit_thumbnail_job(state: &crate::api::AppState, job: ThumbnailDownloadJob) {
@@ -867,13 +833,13 @@ async fn submit_thumbnail_job(state: &crate::api::AppState, job: ThumbnailDownlo
     let key = ThumbnailKey {
         system: job.system.clone(),
         kind: job.kind,
-        filename: job.manifest.filename.clone(),
+        filename: job.source.filename().to_owned(),
     };
     let on_complete = thumbnail_completion_hook(state, &key);
     let storage_root = state.storage().root.clone();
     state
         .thumbnail_orchestrator
-        .submit_background(key, job.manifest, storage_root, Some(on_complete))
+        .submit_background(key, job.source, storage_root, Some(on_complete))
         .await;
 }
 
@@ -894,7 +860,7 @@ fn thumbnail_completion_hook(
             match result.outcome {
                 Outcome::Saved => {
                     let png_name = format!("{filename}.png");
-                    let url = replay_control_core_server::enrichment::format_box_art_url(
+                    let url = enrichment::format_box_art_url(
                         &system,
                         &format!("{}/{png_name}", kind.media_dir()),
                     );
