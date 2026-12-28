@@ -34,6 +34,7 @@ jobs:
   # Create git tag + GitHub Release when version is bumped manually.
   # Release-plz checks if the current version already has a tag — if so, no-op.
   release:
+    if: github.ref == 'refs/heads/release/1.x' || vars.RC2_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release-plz.outputs.releases_created }}

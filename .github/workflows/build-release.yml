@@ -20,6 +20,7 @@ permissions:
 
 jobs:
   site:
+    if: vars.RC2_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-22.04
     steps:
       - name: Require an RC2 stable or beta tag

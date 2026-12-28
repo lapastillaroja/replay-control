@@ -29,6 +29,8 @@ Offline RePlayOS updates do not include Replay Control. Its release cycle remain
 
 ## Signed repositories
 
+RC2 releases are paused unless the repository Actions variable `RC2_RELEASES_ENABLED` is `true`. Set it before the release push to main. This gate covers tag creation, manual builds and tag-triggered builds. GitHub Pages and CI run independently.
+
 The RC2 release workflow builds packages first. The protected `packages` environment supplies the primary OpenPGP fingerprint in `PACKAGE_SIGNING_FINGERPRINT` and a single base64-encoded, non-interactive signing subkey export in the `PACKAGE_SIGNING_SUBKEY` secret. Keep the primary key offline. The signer rejects primary secret material, unexpected keys and mismatched package identities.
 
 `scripts/sign-packages.py` signs APT release metadata, RPM packages and repository metadata, Flatpak commits and summaries, and the GitHub checksum manifest. The manifest covers the release files and `repository.sha256`, which lists the entire repository tree. The publisher verifies the pinned fingerprint and both manifests after downloading the signed artifact. Before enabling publication, export the approved public key with `gpg --armor --export "$PACKAGE_SIGNING_FINGERPRINT" > packaging/replay-control.asc` and review it on main. The publishing job requires it to match the release key. Only the public certificate belongs in Git.
