@@ -8,13 +8,19 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 > This beta requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
 
+### Performance
+
+- **Jump back in from Home.** Launch a game, pick up a recent save or open a playlist. On our Raspberry Pi 5, Home was ready in **under 0.15 seconds** on repeat visits, even with nearly 98,000 games.
+- **Up to 93% less waiting for game pages.** Compared with 1.3.2, all four games we tested opened in **12–57% less time on USB** and **64–93% less time on NFS**. DoDonPachi SaiDaiOuJou went from **3.1 seconds to 221 ms** on NFS. Replay Control now reuses the artwork list and checks only likely matches.
+- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See how the beta compares with 1.3.2](docs/features/benchmarks.md#comparison-with-132).
+
 ### Added
 
 - **Settings → Updates** switches managed Debian and Fedora repositories along with the app. Beta also receives newer stable releases, including on the Flatpak beta remote and Docker beta tag.
 - **Docker** joins the experimental standalone options for AMD64 and ARM64. Browse a read-only ROM library and keep favourites, playlists, settings and metadata in a persistent volume.
 - **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
-- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).
+- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Both collections show full game titles for recognised ScummVM IDs offline. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).
 - **Community artwork** downloads automatically for installed games and stays available offline, starting with Native Games covers.
 - **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
 - **Modern collection overviews** bring system, developer and arcade board browsing into Search, with library statistics, related collections and offline Wikipedia excerpts in English, Spanish and Japanese. Filter by decade or year range and choose whether to hide hacks, betas, clones and translations by default.
@@ -35,6 +41,9 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ### Fixed
 
+- Game pages find more installments across systems, including DonPachi arcade editions, and avoid showing the same game repeatedly under alternate names.
+- Recommendation arrows appear without resizing the window.
+- Catalog updates check the library and count downloaded images once. The startup banner shows which step is running.
 - Signing in works when the browser sends the session and interface cookies separately.
 - Opening a game directly no longer leaves controls unresponsive when recommended games have missing artwork.
 - Removing a game from **Recently Played** while the home page loads no longer causes conflicting updates.
