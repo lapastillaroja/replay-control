@@ -194,6 +194,12 @@ small {
   font-size: 15px;
   color: var(--muted);
 }
+.screenshot-note {
+  grid-column: -2 / -1;
+  margin-top: 1.5rem;
+  text-align: center;
+  text-wrap: balance;
+}
 .stage {
   position: relative;
   aspect-ratio: 1.32;
@@ -911,7 +917,7 @@ html:lang(ja) figure {
   }
 }
 
-.beta-guide {
+.install-guide {
   display: inline-block;
   margin-top: 1rem;
   color: #ffbf41;
@@ -919,7 +925,7 @@ html:lang(ja) figure {
 }
 .tabs { flex-wrap: wrap; }
 
-.beta-install {
+.install-guide-section {
   display: grid;
   grid-template-columns: 4fr 5fr;
   align-items: center;
@@ -927,18 +933,18 @@ html:lang(ja) figure {
   padding-block: clamp(56px, 6vw, 100px);
   border-bottom: 1px solid var(--line);
 }
-.beta-install .link {
+.install-guide-section .link {
   color: var(--blue);
   display: inline-block;
 }
-.beta-install p + .link {
+.install-guide-section p + .link {
   margin-top: 1rem;
 }
-.beta-install ol {
+.install-guide-section ol {
   margin: 0;
   padding-left: 1.6rem;
 }
-.beta-install li::marker {
+.install-guide-section li::marker {
   color: var(--blue);
   font-weight: 700;
 }
@@ -964,18 +970,18 @@ html:lang(ja) figure {
   font-weight: 500;
   font-size: 1rem;
 }
-.beta-next {
+.install-next {
   grid-column: 1 / -1;
   max-width: none;
   font-size: 1rem;
 }
 @media (max-width: 800px) {
-  .beta-install {
+  .install-guide-section {
     grid-template-columns: 100%;
     max-width: 550px;
     gap: 1.5rem;
   }
-  .beta-install h2 {
+  .install-guide-section h2 {
     text-align: left;
   }
 }

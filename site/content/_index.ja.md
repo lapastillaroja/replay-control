@@ -16,9 +16,10 @@ params:
   secondLine: ""
   accent: テレビで遊ぶ。
   intro: スマホでコレクションを眺めて、懐かしい一本を Raspberry Pi で起動。すべてブラウザーから操作できます。
-  install: ベータ版をインストール
+  install: 1.3.2 をインストール
   takeTour: 機能を見る
   free: 無料・オープンソース。スマホ用アプリは不要です。
+  screenshotNote: 画面は近日公開予定の Replay Control 2.0 ベータ版のものです。
   tvAlt: テレビに映るソニック・ザ・ヘッジホッグ2のゲーム画面
   phoneAlt: テレビでゲームを起動するボタンがあるソニック・ザ・ヘッジホッグ2の詳細画面
   systemsTitle: 対応システム
@@ -26,27 +27,27 @@ params:
   systemNames: [アーケード, メガドライブ, スーパーファミコン, PlayStation, PlayStation 2, ドリームキャスト, ゲームボーイアドバンス, ネイティブ移植版]
   inside: Replay Control の機能
   tourHeading: 今日は何を遊ぶ？
-  betaGuide: ベータ版の試し方
-  betaTitle: Replay Control 2.0 を試す
-  betaIntro: RePlayOS 2.2.19 以降なら、どなたでも無料で公開ベータ版を試せます。1.x をお使いの場合は、アンインストールせずにそのまま進めてください。設定とライブラリは引き継がれます。
-  betaConnect: ターミナルから Pi に接続します。初期パスワードは replayos です。
-  betaRun: Pi で次のコマンドを実行してベータ版をインストールします。
-  betaOpen: Replay Control を開く
-  betaNext: 次回からは「設定 → アップデート → 今すぐアップデート」で更新できます。現行の安定版（1.3.2）を使う場合は、RePlayOS のメニューからインストールしてください。
-  betaDocs: インストールガイド（英語）
+  installGuide: 安定版のインストール方法
+  installTitle: Replay Control 1.3.2 をインストール
+  installIntro: RePlayOS のメニューから「Install Replay Control」を選ぶか、以下の手順に従ってください。すでに 1.3.2 をお使いの場合は、何もする必要はありません。
+  installConnect: ターミナルから Pi に接続します。初期パスワードは replayos です。
+  installRun: Pi で次のコマンドを実行して安定版をインストールします。
+  installOpen: Replay Control を開く
+  installNext: RePlayOS 2.2.19 以降で無料でお試しいただける Replay Control 2.0 の公開ベータ版を準備中です。公開時にこちらで更新手順をご案内します。
+  installDocs: インストールガイド（英語）
   copyCommand: コピー
   copied: コピー済み
   selectCommand: 選択してコピー
-  wip: 公開ベータ版 · 開発中
+  wip: Replay Control 2.0 · ベータ版を準備中
   previewTitle: 自分だけのプレイリスト
-  previewText: 週末に遊ぶゲームを選んだり、ライブラリに合わせて更新される検索を保存したりできます。新しいモダン画面はどなたでも利用可能。ベータ期間中はブラウザーごとにクラシック画面も選べます。
+  previewText: 週末に遊ぶゲームを選んだり、ライブラリに合わせて更新される検索を保存したりできます。ベータ期間中はどなたでもモダン画面を試せます。クラシック画面にも戻せます。
   previewNames: [ホーム, ゲーム詳細, プレイリスト, お気に入り, おすすめ, メディア]
   enlarge: 拡大表示
   supportTitle: 開発を支援する
   supportHeading: 次のバージョンを一緒に作りませんか？
-  supportText: Replay Control は無料です。現在、Patreon での月額3ユーロのメンバーシップと、単発の寄付を準備しています。Patreon でのご支援は、近日発表予定の Neti Control など、ほかのツールの開発にも役立てます。
+  supportText: Patreon の会員募集はまだ始まっていません。月額3ユーロのメンバーシップと単発の寄付を準備中です。ご支援は、近日発表予定の Neti Control など、ほかのツールの開発にも役立てます。
   github: GitHub で開発状況を見る
-  insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更やお気に入りのバックアップと復元ができます。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
+  insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更やお気に入りのバックアップと復元が可能になる予定です。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
   privacy: プライバシー（英語）
   releases: リリース
   top: ページ上部へ
@@ -62,7 +63,7 @@ params:
       description: ゲームの詳細画面から説明書を開いたり、プレイ動画を固定したり、攻略ガイドを追加したりできます。
   questions:
     - question: 無料で使える機能は？
-      answer: モダン画面に加え、ライブラリごとに通常のリストとスマートプレイリストを各3件作成できます。RePlayOS の基本連携や互換性の改善は今後も無料です。
+      answer: 2.0 ではモダン画面に加え、ライブラリごとに通常のリストとスマートプレイリストを各3件作成できます。RePlayOS の基本連携や互換性の改善は今後も無料です。
     - question: Insiders の機能は後から一般公開されますか？
       answer: 一部の機能は先行提供後に一般公開します。高度なツールの一部を Insiders 限定にするかどうかは未定です。
     - question: Insiders の機能を有効にするには？

@@ -45,10 +45,20 @@ def test_home_language(browser, locale, language, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     expect(page.locator(".hardware img")).to_have_attribute("src", re.compile(r"/replayos-logo.png$"))
     expect(page.locator(".hero .phone img")).to_have_attribute("src", re.compile(r"/preview-detail-390.png$"))
+    note = page.locator(".hero .screenshot-note")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text("Replay Control 2.0")
+    expect(note).to_contain_text({"en": "coming soon", "es": "muy pronto", "ja": "近日公開予定"}[language])
     for img in page.locator(".hero img").all():
         img.evaluate("image => image.decode()")
     expect(page.locator("#support")).to_contain_text({"en": "€3", "es": "3 €", "ja": "3ユーロ"}[language])
     assert "HTTPS" not in page.locator("#insiders").text_content()
+    expect(page.locator("#preview .label")).to_contain_text(
+        {"en": "Beta in preparation", "es": "Beta en preparación", "ja": "ベータ版を準備中"}[language]
+    )
+    expect(page.locator("#support")).to_contain_text(
+        {"en": "isn’t open yet", "es": "aún no están abiertas", "ja": "まだ始まっていません"}[language]
+    )
     steps = page.locator("#steps details")
     for index, screen in enumerate(("preview-games-390", "preview-discover-390", "preview-fav-390", "tour-media")):
         step = steps.nth(index)
@@ -66,13 +76,13 @@ def test_home_language(browser, locale, language, width):
         assert page.locator("#study").evaluate("image => image.currentSrc").endswith(f"-{size}.png")
     expect(page.locator('#preview .tabs a[href*="playlists-"]')).to_have_count(1)
     install = page.locator(".btn.fire").evaluate("link => link.href")
-    assert install == page.url.split("#")[0] + "#install-beta"
-    section = page.locator("#install-beta")
+    assert install == page.url.split("#")[0] + "#install"
+    section = page.locator("#install")
     expect(section).to_contain_text("2.2.19")
     expect(section).to_contain_text("1.3.2")
     commands = section.locator("code")
     expect(commands.first).to_have_text("ssh root@replay.local")
-    command = "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version beta"
+    command = "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version v1.3.2"
     expect(commands.last).to_have_text(command)
     page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
         writeText: async text => { window.copied = text; }
@@ -83,7 +93,7 @@ def test_home_language(browser, locale, language, width):
     section.locator("button").first.click()
     assert page.evaluate("window.getSelection().toString()") == "ssh root@replay.local"
     expect(section.locator("li a")).to_have_attribute("href", "https://replay.local:8443/")
-    assert page.locator(".beta-guide").evaluate("link => link.href") == install
+    assert page.locator(".install-guide").evaluate("link => link.href") == install
     systems = page.locator(".systems figure")
     expect(systems).to_have_count(8)
     for icon in ("sony_ps2", "native_games"):
@@ -91,10 +101,10 @@ def test_home_language(browser, locale, language, width):
     guide = browser.new_page()
     guide.route("**/*", serve)
     docs = section.locator("div > a.link").evaluate("link => link.href")
-    assert docs == base + "docs/features/installation/#install-the-beta"
+    assert docs == base + "docs/features/installation/#stable-release"
     guide.goto(docs)
-    expect(guide.locator("#install-the-beta")).to_be_visible()
-    expect(guide.locator("pre").filter(has_text="--version beta").first).to_be_visible()
+    expect(guide.locator("#stable-release")).to_be_visible()
+    expect(guide.locator("pre").filter(has_text="--version v1.3.2").first).to_be_visible()
     guide.close()
     expect(page.locator("#support")).to_contain_text("Neti Control")
 

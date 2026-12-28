@@ -1,12 +1,12 @@
 # Installation
 
-Replay Control requires RePlayOS 2.2.19 or newer on a Raspberry Pi. You can install it from the Pi or from another computer on the same network.
+## Stable release
 
-## Install the beta
+Choose **Install Replay Control** in the RePlayOS menu to install **1.3.2**. You can also use the terminal commands below.
 
-For the stable release, choose **Install Replay Control** in the RePlayOS menu. While 2.0 is in beta, that installs 1.3.2.
+## Replay Control 2.0 beta
 
-To try 2.0, run one of the commands below. **Keep your existing installation.** The installer migrates your settings and library and selects the Beta channel for future updates. Replay Control 1.x cannot install the 2.0 beta through Update Now.
+The public beta is in preparation and will require RePlayOS 2.2.19 or newer on a Raspberry Pi. Keep your existing installation. We’ll post upgrade instructions here when the beta is available.
 
 ## Install on the Pi
 
@@ -22,7 +22,7 @@ If SSH asks whether to trust the host, type `yes`. Your password will not appear
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash -s -- --version beta
+  bash -s -- --version v1.3.2
 ```
 
 When installation finishes, open **https://replay.local:8443** in your browser. Approve the certificate exception on your first visit.
@@ -36,7 +36,7 @@ On Linux or macOS, the installer can connect to the Pi for you. Run this on a co
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash -s -- --version beta
+  bash -s -- --version v1.3.2
 ```
 
 It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. If the Pi's name cannot be found, provide its IP address:
@@ -44,7 +44,7 @@ It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. I
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash -s -- --version beta --ip 192.168.1.50
+  bash -s -- --version v1.3.2 --ip 192.168.1.50
 ```
 
 On Windows, use the SSH steps above from PowerShell or Windows Terminal.
@@ -53,7 +53,7 @@ On Windows, use the SSH steps above from PowerShell or Windows Terminal.
 
 Use **Settings > Updates > Update Now** in Replay Control, or run the installation command again. Replay Control updates independently of RePlayOS. Your settings and game library are preserved.
 
-On Debian and RePlayOS, the online installer also sets up signed APT updates. To update just Replay Control as root, run:
+Starting with 2.0, the online installer will also set up signed APT updates on Debian and RePlayOS. To update just Replay Control as root, run:
 
 ```sh
 apt update

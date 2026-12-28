@@ -44,7 +44,7 @@
         <h1>{{ .Params.headline }}<br>{{ .Params.secondLine }}<em>{{ .Params.accent }}</em></h1>
         <p>{{ .Params.intro }}</p>
         <div class="actions">
-          <a class="btn fire" href="#install-beta">{{ .Params.install }} <span>→</span></a>
+          <a class="btn fire" href="#install">{{ .Params.install }} <span>→</span></a>
           <a class="link" href="#tour">{{ .Params.takeTour }} ↓</a>
         </div>
         <small>{{ .Params.free }}</small>
@@ -66,6 +66,7 @@
           </svg>
         {{ end }}
       </div>
+      <small class="screenshot-note">{{ .Params.screenshotNote }}</small>
     </section>
 
     <div class="systems">
@@ -103,7 +104,7 @@
         <div class="label"><i></i> {{ .Params.wip }}</div>
         <h2>{{ .Params.previewTitle }}</h2>
         <p>{{ .Params.previewText }}</p>
-        <a class="beta-guide" href="#install-beta">{{ .Params.betaGuide }} →</a>
+        <a class="install-guide" href="#install">{{ .Params.installGuide }} →</a>
         <div class="tabs" role="group" aria-label="{{ .Params.previewLink }}">
           {{ range $i, $screen := $en.Params.previews }}
             <a aria-current="{{ eq $i 0 }}" href="{{ printf "landing/preview-%s-1440.png" . | relURL }}"
@@ -123,16 +124,15 @@
       </div>
     </section>
 
-    <section class="wrap beta-install" id="install-beta">
+    <section class="wrap install-guide-section" id="install">
       <div>
-        <div class="label"><i></i> {{ .Params.wip }}</div>
-        <h2>{{ .Params.betaTitle }}</h2>
-        <p>{{ .Params.betaIntro }}</p>
-        <a class="link" href="{{ relref $en "docs/features/install.md" }}#install-the-beta">{{ .Params.betaDocs }} →</a>
+        <h2>{{ .Params.installTitle }}</h2>
+        <p>{{ .Params.installIntro }}</p>
+        <a class="link" href="{{ relref $en "docs/features/install.md" }}#stable-release">{{ .Params.installDocs }} →</a>
       </div>
       <ol>
-        {{ $command := "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version beta" }}
-        {{ range slice (dict "step" .Params.betaConnect "command" "ssh root@replay.local") (dict "step" .Params.betaRun "command" $command) }}
+        {{ $command := "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version v1.3.2" }}
+        {{ range slice (dict "step" .Params.installConnect "command" "ssh root@replay.local") (dict "step" .Params.installRun "command" $command) }}
           <li>{{ .step }}
             <div class="command">
               <code>{{ .command }}</code>
@@ -140,9 +140,9 @@
             </div>
           </li>
         {{ end }}
-        <li><a class="link" href="https://replay.local:8443/">{{ .Params.betaOpen }} ↗</a></li>
+        <li><a class="link" href="https://replay.local:8443/">{{ .Params.installOpen }} ↗</a></li>
       </ol>
-      <p class="beta-next">{{ .Params.betaNext }}</p>
+      <p class="install-next">{{ .Params.installNext }}</p>
     </section>
 
     <section class="wrap support" id="support">

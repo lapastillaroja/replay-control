@@ -2,7 +2,7 @@
 title: "Replay Control"
 description: "Browse your retro game library, discover favorites and launch games on your RePlayOS Raspberry Pi from your phone, tablet or computer."
 date: 2025-01-01T00:00:00+00:00
-lastmod: 2026-12-26T00:00:00+00:00
+lastmod: 2026-12-28T00:00:00+00:00
 params:
   seo:
     title: "Replay Control · Your RePlayOS companion"
@@ -18,9 +18,10 @@ params:
   secondLine: "Play it "
   accent: on TV.
   intro: Browse your collection on your phone, find a forgotten favorite and launch it on your Raspberry Pi. All from your browser.
-  install: Install beta
+  install: Install 1.3.2
   takeTour: Take a tour
   free: Free and open source · No phone app required
+  screenshotNote: Screenshots show the Replay Control 2.0 beta, coming soon.
   tvAlt: Sonic the Hedgehog 2 running on a TV
   phoneAlt: Sonic the Hedgehog 2 with the Launch on TV button in Replay Control
   systemsTitle: Across your systems
@@ -28,27 +29,27 @@ params:
   systemNames: [Arcade, Mega Drive, Super Nintendo, PlayStation, PlayStation 2, Dreamcast, Game Boy Advance, Native Ports]
   inside: Inside Replay Control
   tourHeading: What’s next on your TV?
-  betaGuide: How to try the beta
-  betaTitle: Try Replay Control 2.0
-  betaIntro: The public beta is free for everyone on RePlayOS 2.2.19 or later. Already using 1.x? Leave it installed. The installer keeps your settings and library.
-  betaConnect: Connect to your Pi from a terminal. The default password is replayos.
-  betaRun: Run this command on the Pi to install the beta.
-  betaOpen: Open Replay Control
-  betaNext: For later betas, choose Settings → Updates → Update Now. For the current stable version (1.3.2), use the RePlayOS menu instead.
-  betaDocs: Full installation guide
+  installGuide: Get the stable release
+  installTitle: Install Replay Control 1.3.2
+  installIntro: Choose Install Replay Control in the RePlayOS menu or follow the steps here. Already on 1.3.2? You’re all set.
+  installConnect: Connect to your Pi from a terminal. The default password is replayos.
+  installRun: Run this command on the Pi to install the stable release.
+  installOpen: Open Replay Control
+  installNext: We’re preparing the free public beta of Replay Control 2.0 for RePlayOS 2.2.19 or later. We’ll post upgrade instructions here when it’s ready.
+  installDocs: Full installation guide
   copyCommand: Copy
   copied: Copied
   selectCommand: Select and copy
-  wip: Public beta · Work in progress
+  wip: Replay Control 2.0 · Beta in preparation
   previewTitle: Your library, your playlists
-  previewText: Build a weekend shortlist or save a search that grows with your library. The new Modern interface is open to everyone. Keep Classic on any browser during the beta.
+  previewText: Build a weekend shortlist or save a search that grows with your library. Everyone will be able to try Modern and switch back to Classic during the beta.
   previewNames: [Home, Game details, Playlists, Favourites, Discovery, Media]
   enlarge: View full screen
   supportTitle: Support the project
   supportHeading: Help shape the next release.
-  supportText: Replay Control is free. We’re preparing a €3 monthly Patreon membership and a one-time donation option. Your Patreon support will also help fund other tools, including Neti Control, which we’ll announce soon.
+  supportText: Patreon membership isn’t open yet. We’re preparing a €3 monthly tier and a one-time donation option. Your support will also help fund other tools, including Neti Control, which we’ll announce soon.
   github: Follow development on GitHub
-  insiderText: RC Insiders can create unlimited playlists, customise their covers and back up or restore favourites. Supporters will also get early access to selected features and a vote on what we build next.
+  insiderText: RC Insiders will be able to create unlimited playlists, customise their covers and back up or restore favourites. Supporters will also get early access to selected features and a vote on what we build next.
   privacy: Privacy
   releases: Releases
   top: Back to top
@@ -67,7 +68,7 @@ params:
       description: Open the manual, pin a gameplay video or add a guide right from the game page.
   questions:
     - question: What’s included for free?
-      answer: Everyone gets Modern, three manual playlists and three Smart Playlists per library. Core RePlayOS support and compatibility fixes stay public.
+      answer: In 2.0, everyone will get Modern, three manual playlists and three Smart Playlists per library. Core RePlayOS support and compatibility fixes stay public.
     - question: Will Insider features become public?
       answer: Some features will launch first for Insiders and open to everyone later. We’re still deciding whether any advanced tools will stay exclusive to Insiders.
     - question: How will I activate Insider features?
