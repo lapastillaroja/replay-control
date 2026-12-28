@@ -490,3 +490,52 @@ def test_featured_saves_fit_mobile_card(page, route, connected_replayos):
             assert height <= card.bounding_box()["height"] + 3
         finally:
             hide.evaluate("style => style.remove()")
+
+
+def test_detail_shelf_controls_without_window_resize(page):
+    """A recommendation shelf may mount before its container has a width."""
+    if CONTAINER:
+        from conftest import reset_library, restart_app_and_scan, seed_rom
+
+        reset_library()
+        for number in range(1, 10):
+            seed_rom("nintendo_nes", f"Galaxy Quest {number}.nes")
+        restart_app_and_scan(["nintendo_nes"])
+        path = "/games/nintendo_nes/Galaxy%20Quest%201.nes"
+    else:
+        import os
+
+        path = os.environ.get("SHELF_GAME_PATH")
+        if not path:
+            pytest.skip("Set SHELF_GAME_PATH to a game with a long series row")
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(reduced_motion="reduce")
+        # Simulate a delayed layout (a suspended or initially hidden parent).
+        page.add_init_script("""{
+            const style = document.createElement("style");
+            style.id = "pending-layout";
+            style.textContent = ".game-shelf {display:none !important}";
+            document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+        }""")
+        open_authenticated(page, path)
+        shelf = page.locator(".game-shelf:has(.scroll-card-row > :nth-child(5))").first
+        expect(shelf).to_be_attached(timeout=30000)
+        page.evaluate("document.getElementById('pending-layout').remove()")
+        expect(shelf).to_be_visible(timeout=30000)
+        row = shelf.locator(".scroll-card-row")
+        assert row.evaluate("el => el.scrollWidth > el.clientWidth")
+        expect(shelf.locator(".shelf-next")).to_be_visible()
+        shelf.locator(".shelf-next").click()
+        expect(shelf.locator(".shelf-prev")).to_be_visible()
+        shelf.locator(".shelf-prev").click()
+        expect(shelf.locator(".shelf-prev")).to_be_disabled()
+        previous = page.url
+        shelf.locator("a").first.click()
+        page.wait_for_url(lambda url: str(url) != previous)
+        wait_hydrated(page, timeout=60000)
+        expect(shelf.locator(".shelf-next")).to_be_visible(timeout=30000)
+    finally:
+        if CONTAINER:
+            reset_library()
+            restart_app_and_scan(expect_systems=())

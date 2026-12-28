@@ -1,5 +1,11 @@
 use crate::i18n::{Key, t, use_i18n};
-use leptos::{ev, html::Div, prelude::*};
+use leptos::{html::Div, prelude::*};
+#[cfg(feature = "hydrate")]
+use send_wrapper::SendWrapper;
+#[cfg(feature = "hydrate")]
+use wasm_bindgen::{JsCast, prelude::Closure};
+#[cfg(feature = "hydrate")]
+use web_sys::ResizeObserver;
 
 #[component]
 pub fn GameShelf(#[prop(optional)] row: NodeRef<Div>, children: Children) -> impl IntoView {
@@ -14,11 +20,24 @@ pub fn GameShelf(#[prop(optional)] row: NodeRef<Div>, children: Children) -> imp
             }
         }
     };
+    #[cfg(feature = "hydrate")]
     Effect::new(move |_| {
-        row.track();
-        measure();
-        let listener = window_event_listener(ev::resize, move |_| measure());
-        on_cleanup(move || listener.remove());
+        let Some(element) = row.get() else { return };
+        // Suspense can mount a shelf before it participates in layout.
+        let callback = Closure::<dyn FnMut()>::new(measure);
+        let Ok(observer) = ResizeObserver::new(callback.as_ref().unchecked_ref()) else {
+            measure();
+            return;
+        };
+        observer.observe(&element);
+        if let Some(card) = element.first_element_child() {
+            observer.observe(&card);
+        }
+        let cleanup = SendWrapper::new((observer, callback));
+        on_cleanup(move || {
+            let (observer, _callback) = cleanup.take();
+            observer.disconnect();
+        });
     });
     let scroll = move |direction| {
         if let Some(el) = row.get_untracked() {
