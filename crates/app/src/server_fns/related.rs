@@ -2,6 +2,10 @@
 use super::recommendations::to_recommended;
 use super::*;
 #[cfg(feature = "ssr")]
+use replay_control_core::title_utils::{arcade_clone_label, filename_stem};
+#[cfg(feature = "ssr")]
+use replay_control_core_server::arcade_db;
+#[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::LibraryDb;
 
 /// Related games data: regional variants + translations + hacks + specials + series + similar games.
@@ -566,56 +570,15 @@ async fn build_arcade_versions(
     current_filename: &str,
     all_system_roms: &[String],
 ) -> Vec<VariantChip> {
-    use replay_control_core_server::arcade_db;
-
-    let current_stem = replay_control_core::title_utils::filename_stem(current_filename);
-
-    let stems: Vec<&str> = all_system_roms
-        .iter()
-        .map(|f| replay_control_core::title_utils::filename_stem(f))
-        .collect();
-    let mut batch = arcade_db::lookup_arcade_games_batch(system, &stems).await;
-
-    let current_info = match batch.get(current_stem).cloned() {
-        Some(info) => info,
-        None => return Vec::new(),
+    let Some((parent_display, family)) =
+        arcade_db::arcade_family(system, filename_stem(current_filename)).await
+    else {
+        return Vec::new();
     };
-
-    // Determine the parent ROM name. If this ROM is a clone, use its parent.
-    // If this ROM is a parent, use its own name.
-    let parent_name = if current_info.is_clone && !current_info.parent.is_empty() {
-        current_info.parent
-    } else {
-        current_info.rom_name
-    };
-
-    // Parent may not be in the system's ROM list, so fall back to a singular lookup.
-    let parent_display = if let Some(info) = batch.get(parent_name.as_str()) {
-        info.display_name.clone()
-    } else if let Some(info) = arcade_db::lookup_arcade_game(system, &parent_name).await {
-        let name = info.display_name.clone();
-        batch.insert(parent_name.clone(), info);
-        name
-    } else {
-        parent_name.clone()
-    };
-
-    // Find all ROMs in this system that share the same parent via arcade_db.
     let mut versions: Vec<VariantChip> = all_system_roms
         .iter()
         .filter_map(|rom_fn| {
-            let stem = replay_control_core::title_utils::filename_stem(rom_fn);
-            let info = batch.get(stem)?.clone();
-
-            // Must share the same parent (or BE the parent).
-            let rom_parent = if info.is_clone && !info.parent.is_empty() {
-                info.parent
-            } else {
-                info.rom_name
-            };
-            if rom_parent != parent_name {
-                return None;
-            }
+            let info = family.get(filename_stem(rom_fn))?;
 
             // Filter out hacks and bootlegs.
             let display_lower = info.display_name.to_lowercase();
@@ -629,10 +592,7 @@ async fn build_arcade_versions(
             }
 
             let is_current = rom_fn == current_filename;
-            let label = replay_control_core::title_utils::arcade_clone_label(
-                &parent_display,
-                &info.display_name,
-            );
+            let label = arcade_clone_label(&parent_display, &info.display_name);
             let href = format!("/games/{}/{}", system, urlencoding::encode(rom_fn));
 
             Some(VariantChip {

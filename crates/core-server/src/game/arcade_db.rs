@@ -1,3 +1,4 @@
+use crate::catalog_pool::with_catalog;
 use std::collections::HashMap;
 
 use replay_control_core::arcade_board::ArcadeBoard;
@@ -62,6 +63,16 @@ pub struct ArcadeGameInfo {
     /// covers that exist upstream under an alternate curated name. Excludes
     /// `display_name` and empties; order follows [`ArcadeSource::ALL`].
     pub alt_display_names: Vec<String>,
+}
+
+impl ArcadeGameInfo {
+    fn family_name(&self) -> &str {
+        if self.is_clone && !self.parent.is_empty() {
+            &self.parent
+        } else {
+            &self.rom_name
+        }
+    }
 }
 
 /// Single-source row as stored in the `arcade_game` table.
@@ -311,7 +322,7 @@ pub async fn lookup_arcade_game(system: &str, rom_name: &str) -> Option<ArcadeGa
     let rom = rom_name.to_string();
     let rom_for_merge = rom_name.to_string();
     let system_for_merge = system.to_string();
-    crate::catalog_pool::with_catalog(move |conn| {
+    with_catalog(move |conn| {
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {ARCADE_COLS} FROM arcade_game WHERE rom_name = ?1"
         ))?;
@@ -336,6 +347,45 @@ pub async fn lookup_arcade_game(system: &str, rom_name: &str) -> Option<ArcadeGa
     .flatten()
 }
 
+/// Look up only this set and its clones. Merge *all* sources for each
+/// candidate before deciding membership, since parents can vary by emulator.
+pub async fn arcade_family(
+    system: &str,
+    stem: &str,
+) -> Option<(String, HashMap<String, ArcadeGameInfo>)> {
+    let game = lookup_arcade_game(system, stem).await?;
+    let parent = game.family_name().to_owned();
+    let system = system.to_owned();
+    with_catalog(move |conn| {
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {ARCADE_COLS} FROM arcade_game WHERE rom_name IN (
+                SELECT ?1 UNION SELECT rom_name FROM arcade_game WHERE parent = ?1 AND parent != ''
+            )"
+        ))?;
+        let rows = stmt
+            .query_map([&parent], row_to_source_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut members = merged_games(rows, &system);
+        let display = members
+            .get(&parent)
+            .map(|g| g.display_name.clone())
+            .unwrap_or_else(|| parent.clone());
+        members.retain(|_, info| info.family_name() == parent);
+        Ok((display, members))
+    })
+    .await
+}
+
+fn merged_games(rows: Vec<SourceRow>, system: &str) -> HashMap<String, ArcadeGameInfo> {
+    group_by_rom(rows)
+        .into_iter()
+        .map(|(rom, slots)| {
+            let merged = merge_for_system(&rom, &slots, system);
+            (rom, merged)
+        })
+        .collect()
+}
+
 /// Batch lookup by ROM names. Returns only entries found in the DB.
 ///
 /// Each entry's fields are merged using `system`'s priority order.
@@ -348,7 +398,7 @@ pub async fn lookup_arcade_games_batch(
     }
     let names_json = serde_json::to_string(rom_names).unwrap_or_else(|_| "[]".into());
     let system = system.to_string();
-    crate::catalog_pool::with_catalog(move |conn| {
+    with_catalog(move |conn| {
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {ARCADE_COLS} FROM arcade_game \
              WHERE rom_name IN (SELECT value FROM json_each(?1))"
@@ -356,13 +406,7 @@ pub async fn lookup_arcade_games_batch(
         let rows = stmt
             .query_map([names_json.as_str()], row_to_source_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(group_by_rom(rows)
-            .into_iter()
-            .map(|(rom, slots)| {
-                let merged = merge_for_system(&rom, &slots, &system);
-                (rom, merged)
-            })
-            .collect::<HashMap<String, ArcadeGameInfo>>())
+        Ok(merged_games(rows, &system))
     })
     .await
     .unwrap_or_default()
@@ -401,7 +445,7 @@ pub async fn display_name_if_arcade(system: &str, rom_filename: &str) -> Option<
 /// Each tuple: `(rom_name, year, source)` where `source` is `"mame"`,
 /// `"fbneo"`, or `"naomi"`. `year` is always a 4-digit string ("YYYY").
 pub async fn arcade_release_dates() -> Vec<(String, String, String)> {
-    crate::catalog_pool::with_catalog(|conn| {
+    with_catalog(|conn| {
         let mut stmt = conn.prepare_cached(
             "SELECT rom_name, year, source FROM arcade_release_date ORDER BY rom_name",
         )?;
@@ -425,7 +469,7 @@ pub const MAME_VERSION: &str = "0.289";
 ///
 /// (Multiple source rows per ROM are de-duplicated.)
 pub async fn entry_count() -> usize {
-    crate::catalog_pool::with_catalog(|conn| {
+    with_catalog(|conn| {
         conn.query_row(
             "SELECT COUNT(DISTINCT rom_name) FROM arcade_game",
             [],
@@ -733,6 +777,27 @@ mod tests {
         assert_eq!(map.len(), 2, "should find 2 of 3");
         assert!(map.contains_key("mslug6"));
         assert!(map.contains_key("sf2"));
+    }
+
+    #[tokio::test]
+    async fn family_matches_batch_source_priority() {
+        init_test_catalog().await;
+        if using_stub_data() {
+            return;
+        }
+        for system in ["arcade_fbneo", "arcade_mame"] {
+            let sets = ["sf2", "sf2j", "sf2ce", "ddonpach"];
+            let batch = lookup_arcade_games_batch(system, &sets).await;
+            let (display, family) = arcade_family(system, "sf2j").await.unwrap();
+            let parent = batch["sf2j"].family_name();
+            assert_eq!(display, batch[parent].display_name);
+            for (stem, game) in batch {
+                assert_eq!(
+                    family.contains_key(&stem),
+                    game.family_name() == family["sf2j"].family_name()
+                );
+            }
+        }
     }
 
     #[tokio::test]
