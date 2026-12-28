@@ -292,6 +292,36 @@ impl LibraryDb {
         Ok(rows.flatten().collect())
     }
 
+    /// Keep identified installments first, then fill unused slots with unclassified titles.
+    pub fn related_series(
+        conn: &Connection,
+        system: &str,
+        title: &str,
+        key: &str,
+        region: &str,
+        secondary: &str,
+        limit: usize,
+    ) -> Result<(Vec<GameEntry>, String)> {
+        let mut games: Vec<_> =
+            Self::wikidata_series_siblings(conn, system, title, region, secondary, limit)?
+                .into_iter()
+                .map(|(entry, _)| entry)
+                .collect();
+        let name = Self::lookup_series_name(conn, system, title).unwrap_or_default();
+        if games.len() < limit && !key.is_empty() {
+            games.extend(Self::title_siblings(
+                conn,
+                key,
+                title,
+                region,
+                secondary,
+                limit - games.len(),
+                (!name.is_empty()).then_some(system),
+            )?);
+        }
+        Ok((games, name))
+    }
+
     /// Find series siblings: games with the same `series_key` but different `base_title`,
     /// across ALL systems (cross-system series).
     ///
@@ -304,6 +334,26 @@ impl LibraryDb {
         region_pref: &str,
         region_secondary: &str,
         limit: usize,
+    ) -> Result<Vec<GameEntry>> {
+        Self::title_siblings(
+            conn,
+            series_key,
+            current_base_title,
+            region_pref,
+            region_secondary,
+            limit,
+            None,
+        )
+    }
+
+    fn title_siblings(
+        conn: &Connection,
+        series_key: &str,
+        current_base_title: &str,
+        region_pref: &str,
+        region_secondary: &str,
+        limit: usize,
+        identified_system: Option<&str>,
     ) -> Result<Vec<GameEntry>> {
         if series_key.is_empty() {
             return Ok(Vec::new());
@@ -319,6 +369,13 @@ impl LibraryDb {
                 FROM game_library
                 WHERE series_key = ?1
                   AND series_key != ''
+                  AND (?6 IS NULL OR (NOT EXISTS (
+                    SELECT 1 FROM game_series gs WHERE gs.system=game_library.system
+                    AND gs.base_title=game_library.base_title)
+                    AND (system != ?6 OR base_title NOT IN (
+                        SELECT alias_name FROM game_alias WHERE system=?6 AND base_title=?3
+                        UNION SELECT base_title FROM game_alias WHERE system=?6 AND alias_name=?3
+                    ))))
                   AND base_title != ?3
                   AND is_clone = 0
                   AND is_translation = 0
@@ -342,7 +399,8 @@ impl LibraryDb {
                     region_pref,
                     current_base_title,
                     limit as i64,
-                    region_secondary
+                    region_secondary,
+                    identified_system
                 ],
                 Self::row_to_game_entry,
             )

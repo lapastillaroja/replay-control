@@ -151,42 +151,16 @@ pub async fn get_related_games(
             let base_title = base_title_cl;
             let detail_genre = detail_genre_cl;
 
-            // Series siblings: prefer Wikidata (has ordering), fall back to algorithmic series_key.
-            //
-            // Capped at 20 below, which truncates the largest franchises on purpose.
-            // For reference (measured 2026-06-21): curated Wikidata series reach
-            // ~38 distinct titles (Saga Bomberman; DDR 31, Mega Man 27, Zelda 23),
-            // and the algorithmic series_key fallback groups up to ~80 (Pokémon).
-            // Raise the limit or add a "see all" if showing full franchises matters.
-            let (mut series_raw, series_name_raw) = {
-                let wikidata = LibraryDb::wikidata_series_siblings(
-                    conn,
-                    &system_cl,
-                    &base_title,
-                    &region_pref_str_cl,
-                    &region_secondary_cl,
-                    20,
-                )
-                .unwrap_or_default();
-                if !wikidata.is_empty() {
-                    let sname = LibraryDb::lookup_series_name(conn, &system_cl, &base_title)
-                        .unwrap_or_default();
-                    let entries: Vec<_> =
-                        wikidata.into_iter().map(|(entry, _order)| entry).collect();
-                    (entries, sname)
-                } else {
-                    let fallback = LibraryDb::series_siblings(
-                        conn,
-                        &series_key,
-                        &base_title,
-                        &region_pref_str_cl,
-                        &region_secondary_cl,
-                        20,
-                    )
-                    .unwrap_or_default();
-                    (fallback, String::new())
-                }
-            };
+            let (mut series_raw, series_name_raw) = LibraryDb::related_series(
+                conn,
+                &system_cl,
+                &base_title,
+                &series_key,
+                &region_pref_str_cl,
+                &region_secondary_cl,
+                20,
+            )
+            .unwrap_or_default();
 
             // Same-title cross-system entries and series entries are distinct sections.
             let cross_system_raw = if is_primary {

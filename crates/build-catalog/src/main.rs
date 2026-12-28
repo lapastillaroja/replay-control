@@ -173,16 +173,19 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
         ) WITHOUT ROWID;
 
         CREATE TABLE series_entry (
-            id INTEGER PRIMARY KEY,
-            game_title TEXT NOT NULL,
-            series_name TEXT NOT NULL DEFAULT '',
             system TEXT NOT NULL,
+            platform_inferred INTEGER NOT NULL,
+            game_id TEXT NOT NULL,
+            game_title TEXT NOT NULL,
+            aliases TEXT NOT NULL,
+            series_id TEXT NOT NULL,
+            series_name TEXT NOT NULL,
             series_order INTEGER,
-            follows TEXT NOT NULL DEFAULT '',
-            followed_by TEXT NOT NULL DEFAULT '',
-            normalized_title TEXT NOT NULL
+            follows_id TEXT NOT NULL,
+            follows TEXT NOT NULL,
+            followed_by_id TEXT NOT NULL,
+            followed_by TEXT NOT NULL
         );
-        CREATE INDEX idx_se_system ON series_entry(system, normalized_title);
 
         CREATE TABLE arcade_release_date (
             rom_name TEXT NOT NULL,
@@ -2491,8 +2494,17 @@ fn insert_console_games(
 // Series DB insertion
 // =============================================================================
 
-#[derive(serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 struct WikidataSeriesEntryRaw {
+    game_id: String,
+    parent_series_id: Option<String>,
+    series_id: String,
+    follows_id: String,
+    followed_by_id: String,
+    #[serde(default)]
+    platform_inferred: bool,
+    #[serde(default)]
+    aliases: Vec<String>,
     game_title: String,
     #[serde(default)]
     series_name: Option<String>,
@@ -2505,104 +2517,89 @@ struct WikidataSeriesEntryRaw {
     followed_by: Option<String>,
 }
 
-fn insert_series(conn: &Connection, sources_dir: &Path) -> rusqlite::Result<()> {
+// Infer memberships only from directly declared, unambiguous neighbors.
+fn resolve_series_memberships(entries: &mut [WikidataSeriesEntryRaw]) {
+    // Some P179 statements point at the first game instead of its namesake series.
+    let mut namesakes = HashMap::<_, HashSet<_>>::new();
+    for row in entries.iter() {
+        if !row.series_id.is_empty() && row.series_name.as_deref() == Some(&row.game_title) {
+            namesakes
+                .entry(row.game_id.clone())
+                .or_default()
+                .insert((row.series_id.clone(), row.game_title.clone()));
+        }
+    }
+    for row in entries.iter_mut() {
+        if let Some(candidates) = namesakes.get(&row.series_id)
+            && candidates.len() == 1
+            && let Some((id, title)) = candidates.iter().next()
+            && row.series_name.as_ref() == Some(title)
+            && row.game_id != *id
+        {
+            row.series_id.clone_from(id);
+        }
+    }
+    let mut declared = HashMap::<String, HashSet<(String, Option<String>)>>::new();
+    let mut neighbors = HashMap::<String, HashSet<String>>::new();
+    for row in entries.iter() {
+        if !row.series_id.is_empty() {
+            declared
+                .entry(row.game_id.clone())
+                .or_default()
+                .insert((row.series_id.clone(), row.series_name.clone()));
+        }
+        for target in [&row.follows_id, &row.followed_by_id] {
+            if !target.is_empty() {
+                neighbors
+                    .entry(row.game_id.clone())
+                    .or_default()
+                    .insert(target.clone());
+                neighbors
+                    .entry(target.clone())
+                    .or_default()
+                    .insert(row.game_id.clone());
+            }
+        }
+    }
+    for row in entries.iter_mut().filter(|row| row.series_id.is_empty()) {
+        let mut candidates = neighbors
+            .get(&row.game_id)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| declared.get(id))
+            .flatten();
+        if let Some(first) = candidates.next()
+            && candidates.all(|other| other == first)
+        {
+            (row.series_id, row.series_name) = first.clone();
+        }
+    }
+}
+
+fn insert_series(conn: &Connection, sources_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let series_path = sources_dir.join("wikidata").join("series.json");
     if !series_path.exists() {
         eprintln!("Series DB: series.json not found, skipping");
         return Ok(());
     }
-
-    let file = match File::open(&series_path) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("Warning: could not open series.json: {}", e);
-            return Ok(());
-        }
-    };
-
     let mut entries: Vec<WikidataSeriesEntryRaw> =
-        match serde_json::from_reader(BufReader::new(file)) {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("Warning: failed to parse series.json: {}", e);
-                return Ok(());
-            }
-        };
-
+        serde_json::from_reader(BufReader::new(File::open(series_path)?))?;
     if entries.is_empty() {
-        return Ok(());
+        return Err("Empty series snapshot".into());
     }
-
-    // Reverse-link pass
-    {
-        let norm_to_idx: HashMap<String, Vec<usize>> = {
-            let mut map: HashMap<String, Vec<usize>> = HashMap::new();
-            for (i, entry) in entries.iter().enumerate() {
-                let norm = title_utils::normalize_for_wikidata(&entry.game_title);
-                if !norm.is_empty() {
-                    map.entry(norm).or_default().push(i);
-                }
-            }
-            map
-        };
-
-        type Fix = (usize, Option<String>, Option<String>, Option<String>);
-        let mut fixes: Vec<Fix> = Vec::new();
-
-        for i in 0..entries.len() {
-            let entry = &entries[i];
-            if let Some(ref followed_by) = entry.followed_by {
-                let target_norm = title_utils::normalize_for_wikidata(followed_by);
-                if let Some(indices) = norm_to_idx.get(&target_norm) {
-                    for &j in indices {
-                        if entries[j].follows.as_ref().is_none_or(|s| s.is_empty()) {
-                            fixes.push((j, Some(entry.game_title.clone()), None, None));
-                        }
-                    }
-                }
-            }
-            if let Some(ref follows) = entry.follows {
-                let target_norm = title_utils::normalize_for_wikidata(follows);
-                if let Some(indices) = norm_to_idx.get(&target_norm) {
-                    for &j in indices {
-                        if entries[j].followed_by.as_ref().is_none_or(|s| s.is_empty()) {
-                            fixes.push((j, None, Some(entry.game_title.clone()), None));
-                        }
-                    }
-                }
-            }
-            if let Some(ref series) = entry.series_name
-                && !series.is_empty()
-            {
-                for target in [&entry.follows, &entry.followed_by].into_iter().flatten() {
-                    let target_norm = title_utils::normalize_for_wikidata(target);
-                    if let Some(indices) = norm_to_idx.get(&target_norm) {
-                        for &j in indices {
-                            if entries[j].series_name.as_ref().is_none_or(|s| s.is_empty()) {
-                                fixes.push((j, None, None, Some(series.clone())));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        for (idx, follows_fix, followed_by_fix, series_fix) in fixes {
-            if let Some(f) = follows_fix {
-                entries[idx].follows = Some(f);
-            }
-            if let Some(f) = followed_by_fix {
-                entries[idx].followed_by = Some(f);
-            }
-            if let Some(s) = series_fix {
-                entries[idx].series_name = Some(s);
-            }
-        }
-    }
+    resolve_series_memberships(&mut entries);
 
     let mut stmt = conn.prepare(
-        "INSERT INTO series_entry (game_title, series_name, system, series_order, follows, followed_by, normalized_title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+        "INSERT INTO series_entry (
+            system, platform_inferred, game_id, game_title, aliases,
+            series_id, series_name, series_order, follows_id, follows, followed_by_id, followed_by
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
     )?;
+    let direct: HashSet<_> = entries
+        .iter()
+        .map(|e| (&e.system, &e.game_id, e.series_id.as_str()))
+        .collect();
+    let mut seen = HashSet::new();
     let mut count = 0usize;
 
     for entry in &entries {
@@ -2613,20 +2610,36 @@ fn insert_series(conn: &Connection, sources_dir: &Path) -> rusqlite::Result<()> 
         let series_name = entry.series_name.as_deref().unwrap_or("");
         let follows = entry.follows.as_deref().unwrap_or("");
         let followed_by = entry.followed_by.as_deref().unwrap_or("");
-        if series_name.is_empty() && follows.is_empty() && followed_by.is_empty() {
+        if entry.series_id.is_empty() || series_name.is_empty() {
             continue;
         }
 
-        stmt.execute(params![
-            entry.game_title,
-            series_name,
-            entry.system,
-            entry.series_order,
-            follows,
-            followed_by,
-            normalized,
-        ])?;
-        count += 1;
+        // Direct memberships keep their own ordinal even when also reached via a child.
+        for (id, order) in [
+            (Some(entry.series_id.as_str()), entry.series_order),
+            (entry.parent_series_id.as_deref(), None),
+        ] {
+            let Some(id) = id else { continue };
+            let key = (&entry.system, &entry.game_id, id);
+            if (id != entry.series_id && direct.contains(&key)) || !seen.insert(key) {
+                continue;
+            }
+            stmt.execute(params![
+                entry.system,
+                entry.platform_inferred,
+                entry.game_id,
+                entry.game_title,
+                serde_json::to_string(&entry.aliases)?,
+                id,
+                series_name,
+                order,
+                entry.follows_id,
+                follows,
+                entry.followed_by_id,
+                followed_by
+            ])?;
+            count += 1;
+        }
     }
 
     eprintln!("Series DB: Inserted {} entries", count);
@@ -3100,9 +3113,9 @@ fn catalog_enrichment_inputs_version(conn: &Connection) -> rusqlite::Result<Stri
         &mut ctx,
         conn,
         "series_entry",
-        "SELECT system, normalized_title, game_title, series_name, series_order,
-                follows, followed_by
-         FROM series_entry ORDER BY system, normalized_title, game_title",
+        "SELECT system, platform_inferred, game_id, game_title, aliases,
+                series_id, series_name, series_order, follows_id, follows, followed_by_id, followed_by
+         FROM series_entry ORDER BY system, game_id, series_id",
     )?;
     fold_query(
         &mut ctx,
@@ -3471,6 +3484,54 @@ mod tests {
         assert_eq!(title("abduction"), None);
         assert_eq!(title("ags_abduction").as_deref(), Some("Abduction"));
         assert_ne!(title("glk_abduction"), title("ags_abduction"));
+    }
+
+    #[test]
+    fn series_backlinks_use_identity_and_only_direct_evidence() {
+        let game = |id: &str, next: &str, family: &str| WikidataSeriesEntryRaw {
+            game_id: id.into(),
+            game_title: "Same title".into(),
+            followed_by_id: next.into(),
+            series_id: family.into(),
+            ..Default::default()
+        };
+        let mut rows = [
+            game("Q1", "Q2", "Q9"),
+            game("Q1", "Q2", "Q9"),
+            game("Q2", "Q3", ""),
+            game("Q3", "", ""),
+            game("Q4", "Q5", "Q8"),
+            game("Q6", "Q5", "Q9"),
+            game("Q5", "", ""),
+        ];
+        let mut forward = [game("Q10", "Q11", ""), game("Q11", "", "Q12")];
+        resolve_series_memberships(&mut forward);
+        assert_eq!(forward[0].series_id, "Q12");
+        resolve_series_memberships(&mut rows);
+        assert_eq!(rows[2].series_id, "Q9");
+        assert!(rows[3].series_id.is_empty());
+        assert!(rows[6].series_id.is_empty());
+    }
+
+    #[test]
+    fn series_resolves_only_unambiguous_namesakes() {
+        let game = |id: &str, family: &str| WikidataSeriesEntryRaw {
+            game_id: id.into(),
+            game_title: "Example".into(),
+            series_name: Some("Example".into()),
+            series_id: family.into(),
+            ..Default::default()
+        };
+        let mut rows = [
+            game("Q1", "Q2"),
+            game("Q2", "Q3"),
+            game("Q4", "Q5"),
+            game("Q5", "Q6"),
+            game("Q5", "Q7"),
+        ];
+        resolve_series_memberships(&mut rows);
+        assert_eq!(rows[0].series_id, "Q3");
+        assert_eq!(rows[2].series_id, "Q5");
     }
 
     fn temp_sources_dir() -> PathBuf {

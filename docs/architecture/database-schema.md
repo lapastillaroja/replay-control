@@ -125,22 +125,22 @@ A shared lookup for ScummVM and Native Games launchers and archives. The primary
 
 ### series_entry
 
-Wikidata-derived series/franchise relationships.
+One row per game, platform and series membership. The matcher loads the table once and normalizes each distinct game title in memory. The catalog has no per-title lookup index.
 
 | Column | Type | Purpose |
 |--------|------|---------|
-| id | INTEGER | Surrogate primary key |
-| game_title | TEXT | Source game title |
-| series_name | TEXT | Series/franchise name |
-| system | TEXT | RePlay system folder |
-| series_order | INTEGER | Position in series, nullable |
-| follows | TEXT | Previous game title, if known |
-| followed_by | TEXT | Next game title, if known |
-| normalized_title | TEXT | Normalized title for matching |
-
-**PRIMARY KEY**: `id`
-
-**Index**: `idx_se_system ON series_entry(system, normalized_title)` — supports per-system series lookup for a matched game.
+| system | TEXT | RePlayOS system folder |
+| platform_inferred | INTEGER | Distinguishes arcade title guesses from explicit platforms |
+| game_id | TEXT | Wikidata game ID shared by ports |
+| game_title | TEXT | Source title |
+| aliases | TEXT | JSON array of alternate titles |
+| series_id | TEXT | Wikidata franchise ID |
+| series_name | TEXT | Franchise label |
+| series_order | INTEGER | Optional position in the series |
+| follows_id | TEXT | Previous game ID |
+| follows | TEXT | Previous game label, including missing games |
+| followed_by_id | TEXT | Next game ID |
+| followed_by | TEXT | Next game label, including missing games |
 
 ### arcade_release_date
 
@@ -274,6 +274,7 @@ Primary game catalog. One row per ROM file. Populated by the scan pipeline, enri
 | `idx_game_library_genre_group` | `(system, genre_group) WHERE genre_group != ''` | Genre group filtering |
 | `idx_game_library_series_key` | `(series_key) WHERE series_key != ''` | series_siblings |
 | `idx_game_library_developer_title` | `(developer, base_title) WHERE developer != ''` | find_developer_matches, games_by_developer, top_developers |
+| `idx_game_library_ports` | `(base_title, system)` for ordinary releases | Cross-system availability |
 | `idx_game_library_base_title` | `(system, base_title) WHERE base_title != ''` | regional_variants, translations, hacks, specials, find_best_rom |
 | `idx_game_library_identity_pending` | `(system, identity_state) WHERE identity_state IN (2, 3, 6)` | pending/running/failed identity recovery |
 | `idx_game_library_cooperative` | `(system, cooperative) WHERE cooperative = 1` | coop_only filter, random_coop_games |
@@ -508,21 +509,16 @@ Franchise/series relationships (from Wikidata). Links games that belong to the s
 |--------|------|---------|
 | system | TEXT | PK part 1 |
 | base_title | TEXT | PK part 2 |
-| series_name | TEXT | Series identifier (PK part 3) |
+| series_id | TEXT | Wikidata series ID (PK part 3) |
+| series_name | TEXT | Display label |
+| game_id | TEXT | Wikidata game ID, null for franchise-only matches |
+| edition | INTEGER | Prefer the original when several editions match |
 | series_order | INTEGER | Position in series (nullable) |
 | source | TEXT | Data source |
-| follows_base_title | TEXT | Previous game in chain |
-| followed_by_base_title | TEXT | Next game in chain |
+| follows_id / followed_by_id | TEXT | Previous and next game IDs |
+| follows_base_title / followed_by_base_title | TEXT | Local titles or catalog labels for navigation |
 
-**PRIMARY KEY**: `(system, base_title, series_name)`
-
-**Indexes**:
-
-| Index | Columns | Covers |
-|-------|---------|--------|
-| `idx_game_series_name` | `(series_name COLLATE NOCASE)` | Series name lookups |
-| `idx_game_series_system` | `(system, series_name)` | System-scoped series queries |
-| `idx_game_series_order` | `(series_name, series_order) WHERE series_order IS NOT NULL` | Neighbor lookups, max order queries |
+The primary key is `(system, base_title, series_id)`. Indexes on `series_id` and `game_id` support cross-system discovery and installment lookup. A partial index on `(series_id, series_order)` covers positions with known ordinals.
 
 ### library_meta
 

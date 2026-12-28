@@ -8,6 +8,30 @@ use super::game_library::GAME_ENTRY_COLUMNS as GAME_ENTRY_COLS;
 use super::game_library::region_rank_case;
 use super::{AliasInsert, GameEntry, LibraryDb, SeriesInsert};
 
+// Prefer the broadest installed franchise when a game also belongs to a subseries.
+const CURRENT_SERIES: &str = "WITH canonical AS (
+                SELECT ?2 AS bt
+                UNION SELECT base_title FROM game_alias WHERE system = ?1 AND alias_name = ?2
+            ), candidates AS (
+                SELECT bt FROM canonical
+                UNION SELECT alias_name FROM game_alias
+                    WHERE system = ?1 AND base_title IN (SELECT bt FROM canonical)
+            ),
+            memberships AS (
+                SELECT * FROM game_series
+                WHERE system = ?1 AND base_title IN (SELECT bt FROM candidates)
+            ),
+            current_series AS (
+                SELECT current.* FROM memberships current
+                ORDER BY current.base_title = ?2 DESC,
+                    (SELECT COUNT(DISTINCT other.game_id) FROM game_series other
+                     WHERE other.series_id=current.series_id AND EXISTS (
+                         SELECT 1 FROM game_library gl WHERE gl.system=other.system
+                           AND gl.base_title=other.base_title AND gl.base_title<>'')) DESC,
+                    current.series_order IS NULL, current.series_id
+                LIMIT 1
+            )";
+
 impl LibraryDb {
     /// Insert or update a game alias (cross-name variant).
     pub fn upsert_alias(
@@ -131,48 +155,46 @@ impl LibraryDb {
 
     // ── Game Series (Wikidata-sourced franchise data) ────────────────────
 
-    const SERIES_BATCH_ROWS: usize = 5_000;
+    /// Replace stale memberships, including when a catalog correction removes the last match.
+    pub fn replace_system_series(
+        conn: &mut Connection,
+        system: &str,
+        entries: &[SeriesInsert],
+    ) -> Result<usize> {
+        let tx = conn
+            .transaction()
+            .map_err(|e| Error::Other(format!("Start series refresh: {e}")))?;
+        tx.execute("DELETE FROM game_series WHERE system=?1", [system])
+            .map_err(|e| Error::Other(format!("Clear series: {e}")))?;
+        let count = Self::bulk_insert_series(&tx, entries)?;
+        tx.commit()
+            .map_err(|e| Error::Other(format!("Commit series: {e}")))?;
+        Ok(count)
+    }
 
-    /// Bulk insert game series entries in bounded transactions.
-    ///
-    /// Series rows are derived and written with `INSERT OR REPLACE`, so the
-    /// next metadata pass can safely repeat the write if interrupted between
-    /// chunks.
-    pub fn bulk_insert_series(conn: &mut Connection, entries: &[SeriesInsert]) -> Result<usize> {
-        if entries.is_empty() {
-            return Ok(0);
-        }
-
+    fn bulk_insert_series(conn: &Connection, entries: &[SeriesInsert]) -> Result<usize> {
         let mut count = 0usize;
-        for chunk in entries.chunks(Self::SERIES_BATCH_ROWS) {
-            let tx = conn
-                .transaction()
-                .map_err(|e| Error::Other(format!("Transaction start failed: {e}")))?;
-            {
-                let mut stmt = tx
-                    .prepare(
-                        "INSERT OR REPLACE INTO game_series
-                         (system, base_title, series_name, series_order, source, follows_base_title, followed_by_base_title)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    )
-                    .map_err(|e| Error::Other(format!("Prepare bulk_insert_series: {e}")))?;
-
-                for s in chunk {
-                    stmt.execute(params![
-                        s.system,
-                        s.base_title,
-                        s.series_name,
-                        s.series_order,
-                        s.source,
-                        s.follows_base_title,
-                        s.followed_by_base_title
-                    ])
-                    .map_err(|e| Error::Other(format!("Insert series failed: {e}")))?;
-                    count += 1;
-                }
-            }
-            tx.commit()
-                .map_err(|e| Error::Other(format!("Transaction commit failed: {e}")))?;
+        let mut stmt=conn.prepare("INSERT OR REPLACE INTO game_series
+            (system,base_title,game_id,series_id,edition,series_name,series_order,source,follows_base_title,followed_by_base_title,follows_id,followed_by_id)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)")
+            .map_err(|e| Error::Other(format!("Prepare series: {e}")))?;
+        for row in entries {
+            count += stmt
+                .execute(params![
+                    row.system,
+                    row.base_title,
+                    row.game_id,
+                    row.series_id,
+                    row.edition,
+                    row.series_name,
+                    row.series_order,
+                    row.source,
+                    row.follows_base_title,
+                    row.followed_by_base_title,
+                    row.follows_id,
+                    row.followed_by_id
+                ])
+                .map_err(|e| Error::Other(format!("Insert series: {e}")))?;
         }
         Ok(count)
     }
@@ -181,7 +203,7 @@ impl LibraryDb {
     ///
     /// Given a game's system and base_title, find other games in the SAME series
     /// across ALL systems. Uses the `game_series` table populated from Wikidata.
-    /// Returns results ordered by series_order when available.
+    /// Release dates take precedence over series ordinals.
     pub fn wikidata_series_siblings(
         conn: &Connection,
         system: &str,
@@ -192,40 +214,24 @@ impl LibraryDb {
     ) -> Result<Vec<(GameEntry, Option<i32>)>> {
         let region_rank = region_rank_case("gl.region", 3, Some(5));
         let sql = format!(
-            "WITH candidates AS (
-                SELECT ?2 AS bt
-                UNION SELECT base_title FROM game_alias
-                    WHERE system = ?1 AND alias_name = ?2
-                UNION SELECT alias_name FROM game_alias
-                    WHERE system = ?1 AND base_title = ?2
-                UNION SELECT ga2.alias_name FROM game_alias ga
-                    JOIN game_alias ga2 ON ga2.system = ga.system
-                        AND ga2.base_title = ga.base_title
-                    WHERE ga.system = ?1 AND ga.alias_name = ?2
-            ),
-            current_series AS (
-                SELECT series_name FROM game_series
-                WHERE system = ?1 AND base_title IN (SELECT bt FROM candidates)
-                LIMIT 1
-            ),
-            series_games AS (
-                SELECT gs.system, gs.base_title, gs.series_order, gs.series_name
-                FROM game_series gs
-                JOIN current_series cs ON gs.series_name = cs.series_name
-            ),
+            "{CURRENT_SERIES},
             deduped AS (
                 SELECT gl.*, sg.series_order,
                     ROW_NUMBER() OVER (
-                        PARTITION BY gl.system, gl.base_title
-                        ORDER BY {region_rank}
+                        PARTITION BY sg.game_id, CASE WHEN sg.game_id IS NULL THEN gl.base_title END, CASE WHEN gl.system GLOB 'arcade_*' THEN 'arcade' ELSE gl.system END
+                        ORDER BY sg.edition, {region_rank},gl.system,gl.rom_filename
                     ) AS rn
-                FROM series_games sg
-                JOIN game_library gl ON gl.base_title = sg.base_title COLLATE NOCASE
+                FROM current_series cs
+                JOIN game_series sg ON sg.series_id = cs.series_id
+                JOIN game_library gl ON gl.system=sg.system AND gl.base_title=sg.base_title
                 WHERE gl.is_clone = 0
                   AND gl.is_translation = 0
                   AND gl.is_hack = 0
                   AND gl.is_special = 0
-                  AND gl.base_title != ?2 COLLATE NOCASE
+                  AND gl.base_title <> ''
+                  AND CASE WHEN sg.game_id IS NOT NULL AND cs.game_id IS NOT NULL
+                           THEN sg.game_id != cs.game_id
+                           ELSE gl.base_title != ?2 COLLATE NOCASE END
             )
             SELECT {GAME_ENTRY_COLS}, series_order
             FROM deduped WHERE rn = 1
@@ -261,27 +267,8 @@ impl LibraryDb {
         Ok(rows.flatten().collect())
     }
 
-    /// Check if a game (or any of its aliases) has Wikidata series data.
     pub fn has_wikidata_series(conn: &Connection, system: &str, base_title: &str) -> bool {
-        conn.query_row(
-            "WITH candidates AS (
-                 SELECT ?2 AS bt
-                 UNION SELECT base_title FROM game_alias
-                     WHERE system = ?1 AND alias_name = ?2
-                 UNION SELECT alias_name FROM game_alias
-                     WHERE system = ?1 AND base_title = ?2
-                 UNION SELECT ga2.alias_name FROM game_alias ga
-                     JOIN game_alias ga2 ON ga2.system = ga.system
-                         AND ga2.base_title = ga.base_title
-                     WHERE ga.system = ?1 AND ga.alias_name = ?2
-             )
-             SELECT 1 FROM game_series
-             WHERE system = ?1 AND base_title IN (SELECT bt FROM candidates)
-             LIMIT 1",
-            params![system, base_title],
-            |_| Ok(()),
-        )
-        .is_ok()
+        Self::lookup_series_name(conn, system, base_title).is_some()
     }
 
     /// Get the series name for a game (or any of its aliases).
@@ -291,21 +278,7 @@ impl LibraryDb {
     /// canonical.
     pub fn lookup_series_name(conn: &Connection, system: &str, base_title: &str) -> Option<String> {
         conn.query_row(
-            "WITH candidates AS (
-                 SELECT ?2 AS bt
-                 UNION SELECT base_title FROM game_alias
-                     WHERE system = ?1 AND alias_name = ?2
-                 UNION SELECT alias_name FROM game_alias
-                     WHERE system = ?1 AND base_title = ?2
-                 UNION SELECT ga2.alias_name FROM game_alias ga
-                     JOIN game_alias ga2 ON ga2.system = ga.system
-                         AND ga2.base_title = ga.base_title
-                     WHERE ga.system = ?1 AND ga.alias_name = ?2
-             )
-             SELECT series_name FROM game_series
-             WHERE system = ?1 AND base_title IN (SELECT bt FROM candidates)
-             ORDER BY CASE WHEN base_title = ?2 THEN 0 ELSE 1 END
-             LIMIT 1",
+            &format!("{CURRENT_SERIES} SELECT series_name FROM current_series"),
             params![system, base_title],
             |row| row.get::<_, String>(0),
         )
@@ -328,25 +301,17 @@ impl LibraryDb {
         region_pref: &str,
         region_secondary: &str,
     ) -> Result<SequelChainInfo> {
-        // Step 1: Get series data for this game (alias-aware).
+        // Prefer the numbered subseries for navigation within the selected franchise.
         let row = conn.query_row(
-            "WITH candidates AS (
-                 SELECT ?2 AS bt
-                 UNION SELECT base_title FROM game_alias
-                     WHERE system = ?1 AND alias_name = ?2
-                 UNION SELECT alias_name FROM game_alias
-                     WHERE system = ?1 AND base_title = ?2
-                 UNION SELECT ga2.alias_name FROM game_alias ga
-                     JOIN game_alias ga2 ON ga2.system = ga.system
-                         AND ga2.base_title = ga.base_title
-                     WHERE ga.system = ?1 AND ga.alias_name = ?2
-             )
-             SELECT follows_base_title, followed_by_base_title, series_order, series_name
-             FROM game_series
-             WHERE system = ?1 AND base_title IN (SELECT bt FROM candidates)
-               AND series_name <> ''
-             ORDER BY CASE WHEN base_title = ?2 THEN 0 ELSE 1 END
-             LIMIT 1",
+            &format!(
+                "{CURRENT_SERIES}
+                SELECT m.follows_base_title, m.followed_by_base_title, m.series_order,
+                       m.series_id, m.follows_id, m.followed_by_id
+                FROM current_series cs JOIN memberships m
+                    ON m.base_title=cs.base_title AND m.series_name=cs.series_name
+                ORDER BY m.series_order IS NULL, m.series_id != cs.series_id, m.series_id
+                LIMIT 1"
+            ),
             params![system, base_title],
             |row| {
                 Ok((
@@ -354,14 +319,17 @@ impl LibraryDb {
                     row.get::<_, Option<String>>(1)?,
                     row.get::<_, Option<i32>>(2)?,
                     row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
                 ))
             },
         );
 
-        let (follows_title, followed_by_title, series_order, series_name) = match row {
-            Ok(data) => data,
-            Err(_) => return Ok(SequelChainInfo::default()),
-        };
+        let (follows_title, followed_by_title, series_order, series_id, previous_id, next_id) =
+            match row {
+                Ok(data) => data,
+                Err(_) => return Ok(SequelChainInfo::default()),
+            };
 
         // Treat empty strings as None (SQLite stores '' not NULL for unpopulated columns).
         let follows_title = follows_title.filter(|s| !s.is_empty());
@@ -372,8 +340,8 @@ impl LibraryDb {
         let series_max_order = if series_order.is_some() {
             conn.query_row(
                 "SELECT MAX(series_order) FROM game_series
-                     WHERE series_name = ?1 AND series_order IS NOT NULL",
-                params![series_name],
+                     WHERE series_id = ?1 AND series_order IS NOT NULL",
+                params![series_id],
                 |row| row.get::<_, Option<i32>>(0),
             )
             .ok()
@@ -384,12 +352,10 @@ impl LibraryDb {
 
         if has_explicit_links {
             // Use explicit P155/P156 sequel links.
-            let follows_entry = follows_title.as_ref().and_then(|title| {
-                Self::find_best_rom(conn, title, system, region_pref, region_secondary)
-            });
-            let followed_by_entry = followed_by_title.as_ref().and_then(|title| {
-                Self::find_best_rom(conn, title, system, region_pref, region_secondary)
-            });
+            let follows_entry =
+                Self::find_best_rom(conn, &previous_id, system, region_pref, region_secondary);
+            let followed_by_entry =
+                Self::find_best_rom(conn, &next_id, system, region_pref, region_secondary);
 
             Ok(SequelChainInfo {
                 follows_title,
@@ -404,7 +370,7 @@ impl LibraryDb {
             // Search across all systems for the adjacent ordinals.
             let prev = Self::find_series_neighbor(
                 conn,
-                &series_name,
+                &series_id,
                 order - 1,
                 system,
                 region_pref,
@@ -412,7 +378,7 @@ impl LibraryDb {
             );
             let next = Self::find_series_neighbor(
                 conn,
-                &series_name,
+                &series_id,
                 order + 1,
                 system,
                 region_pref,
@@ -451,7 +417,7 @@ impl LibraryDb {
     /// the GameEntry only if the game is in the user's library.
     fn find_series_neighbor(
         conn: &Connection,
-        series_name: &str,
+        series_id: &str,
         target_order: i32,
         preferred_system: &str,
         region_pref: &str,
@@ -461,24 +427,18 @@ impl LibraryDb {
             return None;
         }
         // Find a game_series entry with this ordinal, preferring the same system.
-        let base_title: String = conn
+        let (base_title, id): (String, String) = conn
             .query_row(
-                "SELECT base_title FROM game_series
-                 WHERE series_name = ?1 AND series_order = ?2
-                 ORDER BY CASE WHEN system = ?3 THEN 0 ELSE 1 END
+                "SELECT base_title,game_id FROM game_series
+                 WHERE series_id = ?1 AND series_order = ?2 AND game_id IS NOT NULL
+                 ORDER BY CASE WHEN system = ?3 THEN 0 ELSE 1 END, edition, system, base_title
                  LIMIT 1",
-                params![series_name, target_order, preferred_system],
-                |row| row.get(0),
+                params![series_id, target_order, preferred_system],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .ok()?;
 
-        let entry = Self::find_best_rom(
-            conn,
-            &base_title,
-            preferred_system,
-            region_pref,
-            region_secondary,
-        );
+        let entry = Self::find_best_rom(conn, &id, preferred_system, region_pref, region_secondary);
         // Use display_name from the entry if available, otherwise the base_title.
         let display = entry
             .as_ref()
@@ -487,32 +447,35 @@ impl LibraryDb {
         Some((display, entry))
     }
 
-    /// Find the best ROM for a given base_title, preferring a specific system and region.
+    /// Find the best ROM for a Wikidata game, preferring a specific system and region.
     fn find_best_rom(
         conn: &Connection,
-        base_title: &str,
+        game_id: &str,
         preferred_system: &str,
         region_pref: &str,
         region_secondary: &str,
     ) -> Option<GameEntry> {
-        // Try exact base_title match, preferring non-clones.
+        if game_id.is_empty() {
+            return None;
+        }
         // Falls back to clones if no original exists (common for arcade games
         // where the Wikidata title matches a regional clone, not the parent ROM).
         let region_rank = region_rank_case("region", 3, Some(4));
         let sql = format!(
             "SELECT {GAME_ENTRY_COLS}
                  FROM game_library
-                 WHERE base_title = ?1 COLLATE NOCASE
+                 WHERE base_title <> ''
+                   AND (system,base_title) IN (SELECT system,base_title FROM game_series WHERE game_id=?1)
                    AND is_translation = 0 AND is_hack = 0 AND is_special = 0
                  ORDER BY
                      is_clone ASC,
                      CASE WHEN system = ?2 THEN 0 ELSE 1 END,
-                     {region_rank}
+                     {region_rank}, system, rom_filename
                  LIMIT 1"
         );
         conn.query_row(
             &sql,
-            params![base_title, preferred_system, region_pref, region_secondary],
+            params![game_id, preferred_system, region_pref, region_secondary],
             Self::row_to_game_entry,
         )
         .ok()
@@ -538,8 +501,150 @@ pub struct SequelChainInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::super::SeriesInsert;
     use super::super::tests::*;
+    use super::super::{LibraryDb, SeriesInsert};
+
+    #[test]
+    fn series_distinguishes_regional_numbering_from_ports() {
+        let (mut conn, _dir) = open_temp_db();
+        let ii = "final fantasy ii";
+        let iv = "final fantasy iv";
+        for (system, title, id) in [
+            ("nes", ii, "Q921957"),
+            ("snes", ii, "Q911226"),
+            ("gba", iv, "Q911226"),
+        ] {
+            let mut rom = make_game_entry(system, "game.rom", false);
+            rom.base_title = title.into();
+            LibraryDb::save_system_entries(&mut conn, system, &[rom], None).unwrap();
+            let row = SeriesInsert {
+                system: system.into(),
+                base_title: title.into(),
+                game_id: Some(id.into()),
+                series_id: "Q99".into(),
+                series_name: "Final Fantasy".into(),
+                edition: false,
+                series_order: None,
+                source: "wikidata".into(),
+                follows_id: String::new(),
+                followed_by_id: String::new(),
+                follows_base_title: None,
+                followed_by_base_title: None,
+            };
+            LibraryDb::replace_system_series(&mut conn, system, &[row]).unwrap();
+        }
+        let ports = |system, title| {
+            LibraryDb::cross_system_availability(&conn, system, title, "usa", 10).unwrap()
+        };
+        assert!(ports("nes", ii).is_empty());
+        assert_eq!(ports("snes", ii)[0].system, "gba");
+        assert_eq!(ports("gba", iv)[0].system, "snes");
+        for (system, other) in [("nes", "snes"), ("snes", "nes")] {
+            let matches =
+                LibraryDb::wikidata_series_siblings(&conn, system, ii, "usa", "", 20).unwrap();
+            assert!(matches.iter().any(|(game, _)| game.system == other));
+        }
+        LibraryDb::clear_system_game_library(&conn, "nes").unwrap();
+        assert!(!LibraryDb::has_wikidata_series(&conn, "nes", ii));
+    }
+
+    #[test]
+    fn series_prefers_distinct_installments_and_keeps_unclassified_fallbacks() {
+        let (mut conn, _dir) = open_temp_db();
+        let system = "arcade_mame";
+        let games: Vec<_> = [
+            "original",
+            "second",
+            "second black label",
+            "unknown",
+            "other",
+            "alias",
+        ]
+        .into_iter()
+        .map(|title| {
+            let mut game = make_game_entry(system, &format!("{title}.zip"), false);
+            game.base_title = title.into();
+            game.series_key = "example".into();
+            game
+        })
+        .collect();
+        LibraryDb::save_system_entries(&mut conn, system, &games, None).unwrap();
+        let membership = |game: usize, id: &str, family: &str| SeriesInsert {
+            system: system.into(),
+            base_title: games[game].base_title.clone(),
+            series_id: family.into(),
+            series_name: family.into(),
+            game_id: Some(id.into()),
+            edition: game == 2,
+            series_order: None,
+            source: "wikidata".into(),
+            follows_id: String::new(),
+            followed_by_id: String::new(),
+            follows_base_title: None,
+            followed_by_base_title: None,
+        };
+        let rows = [
+            membership(0, "Q1", "Q8"),
+            membership(0, "Q1", "Q9"),
+            membership(1, "Q2", "Q9"),
+            membership(2, "Q2", "Q9"),
+            membership(4, "Q3", "Q7"),
+        ];
+        LibraryDb::replace_system_series(&mut conn, system, &rows).unwrap();
+        LibraryDb::upsert_alias(&conn, system, "original", "alias", "", "test").unwrap();
+        let (siblings, name) =
+            LibraryDb::related_series(&conn, system, "original", "example", "usa", "", 20).unwrap();
+        assert_eq!(name, "Q9");
+        assert_eq!(
+            siblings
+                .iter()
+                .map(|game| game.base_title.as_str())
+                .collect::<Vec<_>>(),
+            ["second", "unknown"]
+        );
+        LibraryDb::replace_system_series(&mut conn, system, &[]).unwrap();
+        assert!(!LibraryDb::has_wikidata_series(&conn, system, "original"));
+    }
+
+    #[test]
+    fn series_uses_franchise_for_suggestions_and_subseries_for_position() {
+        let (mut conn, _dir) = open_temp_db();
+        let system = "nintendo_nes";
+        let games = ["first", "second", "spinoff"].map(|title| {
+            let mut game = make_game_entry(system, &format!("{title}.nes"), false);
+            game.base_title = title.into();
+            game
+        });
+        LibraryDb::save_system_entries(&mut conn, system, &games, None).unwrap();
+        let membership = |i: usize, series: &str, order| SeriesInsert {
+            system: system.into(),
+            base_title: games[i].base_title.clone(),
+            series_id: series.into(),
+            series_name: "Example".into(),
+            game_id: Some(format!("Q{i}")),
+            series_order: order,
+            edition: false,
+            source: "wikidata".into(),
+            follows_id: String::new(),
+            followed_by_id: String::new(),
+            follows_base_title: None,
+            followed_by_base_title: None,
+        };
+        let rows = [
+            membership(0, "Q8", Some(1)),
+            membership(1, "Q8", Some(2)),
+            membership(0, "Q9", None),
+            membership(1, "Q9", None),
+            membership(2, "Q9", None),
+        ];
+        LibraryDb::replace_system_series(&mut conn, system, &rows).unwrap();
+        let siblings =
+            LibraryDb::wikidata_series_siblings(&conn, system, "second", "usa", "", 20).unwrap();
+        assert_eq!(siblings.len(), 2);
+        let info = LibraryDb::sequel_info(&conn, system, "second", "usa", "").unwrap();
+        assert_eq!(info.series_order, Some(2));
+        assert_eq!(info.follows_entry.unwrap().base_title, "first");
+    }
 
     #[test]
     fn series_via_alias_finds_siblings() {
@@ -575,23 +680,33 @@ mod tests {
 
         // Insert series entries for the canonical titles only.
         super::super::LibraryDb::bulk_insert_series(
-            &mut conn,
+            &conn,
             &[
                 SeriesInsert {
                     system: "nintendo_snes".into(),
                     base_title: "kirby super star".into(),
+                    game_id: Some("Q1".into()),
+                    series_id: "Q99".into(),
+                    edition: false,
                     series_name: "Kirby".into(),
                     series_order: Some(1),
                     source: "wikidata".into(),
+                    follows_id: String::new(),
+                    followed_by_id: String::new(),
                     follows_base_title: None,
                     followed_by_base_title: None,
                 },
                 SeriesInsert {
                     system: "nintendo_snes".into(),
                     base_title: "kirby's dream land 3".into(),
+                    game_id: Some("Q2".into()),
+                    series_id: "Q99".into(),
+                    edition: false,
                     series_name: "Kirby".into(),
                     series_order: Some(2),
                     source: "wikidata".into(),
+                    follows_id: String::new(),
+                    followed_by_id: String::new(),
                     follows_base_title: None,
                     followed_by_base_title: None,
                 },
@@ -662,32 +777,47 @@ mod tests {
 
         // Populate game_series for all three games.
         super::super::LibraryDb::bulk_insert_series(
-            &mut conn,
+            &conn,
             &[
                 SeriesInsert {
                     system: "arcade_fbneo".into(),
                     base_title: "final fight".into(),
+                    game_id: Some("Q3".into()),
+                    series_id: "Q99".into(),
+                    edition: false,
                     series_name: "Final Fight".into(),
                     series_order: Some(1),
                     source: "wikidata".into(),
+                    follows_id: String::new(),
+                    followed_by_id: String::new(),
                     follows_base_title: None,
                     followed_by_base_title: None,
                 },
                 SeriesInsert {
                     system: "nintendo_snes".into(),
                     base_title: "final fight".into(),
+                    game_id: Some("Q3".into()),
+                    series_id: "Q99".into(),
+                    edition: false,
                     series_name: "Final Fight".into(),
                     series_order: Some(1),
                     source: "wikidata".into(),
+                    follows_id: String::new(),
+                    followed_by_id: String::new(),
                     follows_base_title: None,
                     followed_by_base_title: None,
                 },
                 SeriesInsert {
                     system: "nintendo_snes".into(),
                     base_title: "final fight 2".into(),
+                    game_id: Some("Q4".into()),
+                    series_id: "Q99".into(),
+                    edition: false,
                     series_name: "Final Fight".into(),
                     series_order: Some(2),
                     source: "wikidata".into(),
+                    follows_id: String::new(),
+                    followed_by_id: String::new(),
                     follows_base_title: None,
                     followed_by_base_title: None,
                 },
@@ -740,22 +870,29 @@ mod tests {
     }
 
     #[test]
-    fn bulk_insert_series_spans_multiple_batches() {
+    fn bulk_insert_series_large_system() {
         let (mut conn, _dir) = open_temp_db();
-        let row_count = super::super::LibraryDb::SERIES_BATCH_ROWS + 3;
+        let row_count = 5003;
         let entries: Vec<_> = (0..row_count)
             .map(|i| SeriesInsert {
                 system: "nintendo_snes".into(),
                 base_title: format!("game {i}"),
+                game_id: Some(format!("Q{i}")),
+                series_id: "Q99".into(),
+                edition: false,
                 series_name: "Batch Test".into(),
                 series_order: Some(i as i32),
                 source: "test".into(),
+                follows_id: String::new(),
+                followed_by_id: String::new(),
                 follows_base_title: None,
                 followed_by_base_title: None,
             })
             .collect();
 
-        let inserted = super::super::LibraryDb::bulk_insert_series(&mut conn, &entries).unwrap();
+        let inserted =
+            super::super::LibraryDb::replace_system_series(&mut conn, "nintendo_snes", &entries)
+                .unwrap();
         assert_eq!(inserted, row_count);
 
         let count: usize = conn
@@ -764,5 +901,11 @@ mod tests {
             })
             .unwrap();
         assert_eq!(count, row_count);
+        super::super::LibraryDb::replace_system_series(&mut conn, "nintendo_snes", &[]).unwrap();
+        assert!(!super::super::LibraryDb::has_wikidata_series(
+            &conn,
+            "nintendo_snes",
+            "game 1"
+        ));
     }
 }

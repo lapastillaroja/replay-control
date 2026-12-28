@@ -54,3 +54,7 @@ required-features = ["library"]
 [dev-dependencies]
 mockito = "1.7.2"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[[example]]
+name = "series_bench"
+required-features = ["library"]

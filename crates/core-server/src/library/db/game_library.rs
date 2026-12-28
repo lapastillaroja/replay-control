@@ -2012,6 +2012,8 @@ impl LibraryDb {
 
     /// Clear the game_library and game_library_meta for a specific system.
     pub fn clear_system_game_library(conn: &Connection, system: &str) -> Result<()> {
+        conn.execute("DELETE FROM game_series WHERE system = ?1", [system])
+            .map_err(|e| Error::Other(format!("Clear system game_series: {e}")))?;
         conn.execute(
             "DELETE FROM game_library WHERE system = ?1",
             params![system],
@@ -2149,6 +2151,8 @@ impl LibraryDb {
 
     /// Clear all game_library and game_library_meta entries.
     pub fn clear_all_game_library(conn: &Connection) -> Result<()> {
+        conn.execute("DELETE FROM game_series", [])
+            .map_err(|e| Error::Other(format!("Clear game_series: {e}")))?;
         conn.execute("DELETE FROM game_library", [])
             .map_err(|e| Error::Other(format!("Clear game_library: {e}")))?;
         conn.execute("DELETE FROM game_library_meta", [])

@@ -117,9 +117,13 @@ See [Design Decisions #10](design-decisions.md) for the trade-offs and the migra
 
 ## Embedded Series Database
 
-~5,720 Wikidata series entries compiled at build time. Provides game franchise identification, sequel/prequel chains (P155/P156), and ordinals. Bidirectional links are filled at build time so both forward and backward navigation work even when Wikidata only has one direction.
+The monthly Wikidata refresh stores game and series IDs, platform evidence, English aliases, ordinals and sequel links in `data/wikidata/series.json`. The extractor ignores self-links and ambiguous branches and fills unambiguous inverse links. It also fetches games listed only as sequel targets. A same-named franchise needs a direct Wikidata relationship to a video game series. Its broader membership is added after sequel inference so that numbered positions stay within the subseries. The catalog builder infers memberships from directly linked games and resolves references to an original game with a single namesake series.
 
-**Files**: `crates/core-server/src/game/series_db.rs`
+During enrichment, `crates/core-server/src/library/matching/series.rs` builds a process-wide lookup index on first use. Platform evidence breaks ties, while unique canonical titles can match across systems. Arcade clone families must agree. Weak subtitle matches can assign a franchise without assigning the installment or its sequel links. Each successful system pass replaces its derived memberships in a transaction. Page requests read the library database.
+
+Run `python3 scripts/audit-wikidata-series.py > review.csv` to inspect source inconsistencies. Add `--library library.csv` with a private metadata export to review possible aliases and platform gaps. The refresh workflow supplies the raw sequel bindings via `--links` to include rejected edges. Review findings against sources before editing Wikidata.
+
+Run `cargo run --release -p replay-control-core-server --features library --example series_bench -- catalog.sqlite /path/to/library.db` to time matching against a read-only library. Sum microseconds by run. Run zero includes index construction.
 
 ## CRC32 ROM Identification
 

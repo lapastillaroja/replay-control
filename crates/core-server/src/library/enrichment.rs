@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 
-use crate::catalog_pool::CatalogGameResourceRow;
+use crate::catalog_pool::{CatalogGameResourceRow, catalog_enrichment_inputs_version};
 use crate::external_metadata::{LAUNCHBOX_PROVIDER, ProviderGameRow, ProviderResourceRow};
 use crate::game_db::CatalogDetailMetadata;
 use crate::library_db::{BoxArtGenreRating, LibraryDb, LibraryGameResource, ReleaseDateRow};
@@ -32,14 +32,11 @@ pub use crate::image_resolution::{
 /// new manual catalog rows, new Shmups Wiki index data, and matcher
 /// improvements without a manual rescan.
 ///
-/// Inputs composed today:
-/// - `catalog.sqlite.db_meta.catalog_enrichment_inputs_version` — SHA over
-///   `catalog_game_resource` rows plus catalog-backed detail metadata.
-///
-/// Returns `None` only if the catalog DB has no version stamp (treated
-/// as "skip reconcile this boot").
+/// Bump the matcher revision when a logic change alone requires re-enrichment.
 pub async fn enrichment_inputs_version() -> Option<String> {
-    crate::catalog_pool::catalog_enrichment_inputs_version().await
+    catalog_enrichment_inputs_version()
+        .await
+        .map(|catalog| format!("{catalog}:series-v2"))
 }
 
 /// All enrichment updates produced for a single system.

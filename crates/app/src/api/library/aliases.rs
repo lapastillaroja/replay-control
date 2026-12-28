@@ -4,7 +4,7 @@ use replay_control_core::title_utils::fuzzy_match_key;
 use replay_control_core_server::alias_matching::{
     build_tgdb_alias_tuples, build_wikidata_series_tuples,
 };
-use replay_control_core_server::library_db::GameEntry;
+use replay_control_core_server::library_db::{GameEntry, fetch_static_release_data};
 use replay_control_core_server::library_db::{LibraryDb, ReleaseDateMirrorUpdate, ReleaseDateRow};
 use std::time::Instant;
 
@@ -36,7 +36,7 @@ impl LibraryService {
         scan_inputs.ensure_current()?;
 
         let static_release_started = Instant::now();
-        let static_data = replay_control_core_server::library_db::fetch_static_release_data().await;
+        let static_data = fetch_static_release_data().await;
         let static_release_ms = static_release_started.elapsed().as_millis();
         scan_inputs.ensure_current()?;
 
@@ -126,7 +126,6 @@ impl LibraryService {
             .map(|r| (fuzzy_match_key(&r.base_title), r.base_title.as_str()))
             .collect();
 
-        // Call pure core matching function.
         let aliases = build_tgdb_alias_tuples(system, &library_exact, &library_fuzzy).await;
 
         if aliases.is_empty() {
@@ -162,30 +161,21 @@ impl LibraryService {
         db: &LibraryWritePool,
         scan_inputs: &ScanInputs,
     ) -> Result<()> {
-        // Call pure core matching function.
-        let series_entry = build_wikidata_series_tuples(system, roms).await;
+        let entries = match build_wikidata_series_tuples(system, roms).await {
+            Ok(entries) => entries,
+            Err(e) => {
+                tracing::warn!("Keeping previous series for {system}: {e}");
+                return Ok(());
+            }
+        };
 
-        if series_entry.is_empty() {
-            return Ok(());
-        }
-
-        let count = series_entry.len();
-        let system = system.to_owned();
+        let target = system.to_owned();
         scan_inputs.ensure_current()?;
-        let result = db
-            .try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
-                LibraryDb::bulk_insert_series(conn, &series_entry)
-            })
-            .await;
-        match result {
-            Ok(Ok(n)) => {
-                tracing::debug!("Wikidata series for {system}: {n}/{count} inserted")
-            }
-            Ok(Err(e)) => {
-                tracing::warn!("Wikidata series for {system}: insert failed: {e}")
-            }
-            Err(e) => tracing::warn!("Wikidata series for {system}: write failed: {e}"),
-        }
+        db.try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
+            LibraryDb::replace_system_series(conn, &target, &entries)
+        })
+        .await
+        .map_err(|e| Error::Other(format!("Series refresh for {system} failed: {e}")))??;
         Ok(())
     }
 }

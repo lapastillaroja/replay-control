@@ -12,18 +12,26 @@ use deadpool::managed::{self, Metrics, Pool, PoolConfig, RecycleResult};
 use deadpool_sync::SyncWrapper;
 use replay_control_core::library::resource_kind;
 
+use crate::game::{arcade_db::ARCADE_COL_NAMES, series_db::SERIES_COL_NAMES};
+use crate::sqlite::{table_columns_diverge, table_exists};
+
 static CATALOG_POOL: OnceLock<Pool<CatalogManager>> = OnceLock::new();
 
-/// Set to `true` at startup if the bundled catalog's `arcade_game` schema
-/// doesn't match what the running binary expects. When set, `with_catalog`
-/// short-circuits arcade queries to `None` instead of spamming WARN-per-row
-/// SQL errors; non-arcade systems are unaffected.
-static CATALOG_SCHEMA_OUTDATED: OnceLock<bool> = OnceLock::new();
+/// Avoid repeated failed queries after a partial upgrade.
+static ARCADE_SCHEMA_OUTDATED: OnceLock<bool> = OnceLock::new();
+static SERIES_SCHEMA_OUTDATED: OnceLock<bool> = OnceLock::new();
 
-/// Returns true if startup detected a catalog schema mismatch. Test-only
-/// helper for forcing the flag is in `#[cfg(test)]` below.
+pub(crate) fn series_schema_outdated() -> bool {
+    SERIES_SCHEMA_OUTDATED.get().copied().unwrap_or(false)
+}
+
+fn series_schema_mismatch(conn: &rusqlite::Connection) -> bool {
+    !table_exists(conn, "series_entry")
+        || table_columns_diverge(conn, "series_entry", SERIES_COL_NAMES)
+}
+
 pub fn schema_outdated() -> bool {
-    CATALOG_SCHEMA_OUTDATED.get().copied().unwrap_or(false)
+    ARCADE_SCHEMA_OUTDATED.get().copied().unwrap_or(false) || series_schema_outdated()
 }
 
 const DEFAULT_POOL_SIZE: usize = 2;
@@ -122,20 +130,16 @@ pub async fn init_catalog(path: impl AsRef<std::path::Path>) -> Result<(), Catal
         .await
         .map_err(|e| CatalogInitError::Connection(e.to_string()))?;
 
-    // Two checks under one connection: arcade_game exists, and its column
-    // set matches what the runtime expects. The second guards against a
-    // partial upgrade where the binary was replaced but the catalog wasn't.
-    let outdated = conn
+    let (arcade_outdated, series_outdated) = conn
         .interact(|c: &mut rusqlite::Connection| {
             c.query_row(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'arcade_game'",
                 [],
                 |_| Ok(()),
             )?;
-            Ok(crate::sqlite::table_columns_diverge(
-                c,
-                "arcade_game",
-                crate::game::arcade_db::ARCADE_COL_NAMES,
+            Ok((
+                table_columns_diverge(c, "arcade_game", ARCADE_COL_NAMES),
+                series_schema_mismatch(c),
             ))
         })
         .await
@@ -145,13 +149,14 @@ pub async fn init_catalog(path: impl AsRef<std::path::Path>) -> Result<(), Catal
         })?;
     drop(conn);
 
-    if outdated {
-        let _ = CATALOG_SCHEMA_OUTDATED.set(true);
+    let _ = ARCADE_SCHEMA_OUTDATED.set(arcade_outdated);
+    let _ = SERIES_SCHEMA_OUTDATED.set(series_outdated);
+    if schema_outdated() {
         tracing::error!(
             target: "telemetry",
             event = "catalog_outdated",
-            "Catalog out of date: arcade_game column set does not match runtime expectation. \
-             Reinstall Replay Control to refresh /usr/local/bin/catalog.sqlite."
+            "Catalog out of date: arcade_game or series_entry schema mismatch. \
+             Reinstall Replay Control to refresh the catalog."
         );
     }
 
@@ -164,7 +169,7 @@ where
     F: FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
     T: Send + 'static,
 {
-    if schema_outdated() {
+    if ARCADE_SCHEMA_OUTDATED.get().copied().unwrap_or(false) {
         return None;
     }
     let pool = CATALOG_POOL.get()?;
@@ -314,12 +319,22 @@ pub async fn lookup_catalog_game_resources(
 }
 
 #[cfg(test)]
+static TEST_CATALOG_STUB: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
 pub async fn init_test_catalog() {
     use tokio::sync::OnceCell;
     static ONCE: OnceCell<()> = OnceCell::const_new();
     ONCE.get_or_init(|| async {
         let path = std::env::var("REPLAY_CATALOG_PATH")
             .unwrap_or_else(|_| format!("{}/fixtures/catalog.sqlite", env!("CARGO_MANIFEST_DIR")));
+        let stub = rusqlite::Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT value FROM db_meta WHERE key='is_stub'", [], |row| {
+                row.get::<_, String>(0)
+            })
+            .unwrap();
+        TEST_CATALOG_STUB.set(stub == "1").unwrap();
         init_catalog(&path).await.unwrap_or_else(|e| {
             panic!(
                 "Failed to open catalog at {path}: {e}\n\
@@ -333,5 +348,26 @@ pub async fn init_test_catalog() {
 
 #[cfg(test)]
 pub fn using_stub_data() -> bool {
-    true
+    TEST_CATALOG_STUB.get().copied().unwrap_or(true)
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn series_schema_detects_partial_upgrade() {
+        let conn = Connection::open_in_memory().unwrap();
+        assert!(series_schema_mismatch(&conn));
+        conn.execute_batch("CREATE TABLE series_entry (game_title, system)")
+            .unwrap();
+        assert!(series_schema_mismatch(&conn));
+        conn.execute_batch(&format!(
+            "DROP TABLE series_entry; CREATE TABLE series_entry ({})",
+            SERIES_COL_NAMES.join(", ")
+        ))
+        .unwrap();
+        assert!(!series_schema_mismatch(&conn));
+    }
 }

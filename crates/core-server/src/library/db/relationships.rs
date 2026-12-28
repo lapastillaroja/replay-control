@@ -268,10 +268,10 @@ impl LibraryDb {
         Ok(rows.flatten().collect())
     }
 
-    /// Find cross-system availability: the same game (by base_title) on other systems.
+    /// Find ports by game ID, falling back to title when either identity is unknown.
     ///
     /// Returns one entry per system (best region match), excluding clones/hacks/translations/specials.
-    /// Results are ordered with arcade systems first, then by display_name.
+    /// Results are ordered by release date.
     pub fn cross_system_availability(
         conn: &Connection,
         system: &str,
@@ -284,18 +284,32 @@ impl LibraryDb {
         }
 
         let sql = format!(
-            "WITH deduped AS (
+            "WITH current_game AS (
+                SELECT game_id FROM game_series
+                WHERE system = ?1 AND base_title = ?2 AND game_id IS NOT NULL LIMIT 1
+            ), candidates AS (
+                SELECT system, base_title FROM game_series
+                WHERE game_id = (SELECT game_id FROM current_game)
+                UNION
+                SELECT gl.system, gl.base_title FROM game_library gl
+                WHERE gl.base_title = ?2
+                  AND gl.is_clone = 0 AND gl.is_translation = 0 AND gl.is_hack = 0 AND gl.is_special = 0
+                  AND (NOT EXISTS (SELECT 1 FROM current_game) OR NOT EXISTS (
+                      SELECT 1 FROM game_series gs WHERE gs.system = gl.system
+                        AND gs.base_title = gl.base_title AND gs.game_id IS NOT NULL
+                  ))
+            ), deduped AS (
                 SELECT gl.*, ROW_NUMBER() OVER (
                     PARTITION BY gl.system
                     ORDER BY CASE
                         WHEN gl.region = ?3 THEN 0
                         WHEN gl.region = 'world' THEN 1
                         ELSE 2
-                    END
+                    END, gl.rom_filename
                 ) AS rn
-                FROM game_library gl
-                WHERE gl.base_title = ?2
-                  AND gl.system != ?1
+                FROM candidates c JOIN game_library gl
+                    ON gl.system = c.system AND gl.base_title = c.base_title
+                WHERE gl.base_title <> '' AND gl.system != ?1
                   AND gl.is_clone = 0
                   AND gl.is_translation = 0
                   AND gl.is_hack = 0

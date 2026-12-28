@@ -78,8 +78,11 @@ profile_dir() {
 }
 
 ensure_catalog() {
-    if [[ ! -s catalog.sqlite ]]; then
-        cargo run -p build-catalog -- --output catalog.sqlite
+    if [[ ! -s catalog.sqlite || crates/build-catalog/src/main.rs -nt catalog.sqlite ||
+          data/upstream/scummvm-names.json -nt catalog.sqlite ||
+          data/wikidata/series.json -nt catalog.sqlite ]]; then
+        cargo run --profile dev-fast -p build-catalog -- --output catalog.sqlite.new
+        mv catalog.sqlite.new catalog.sqlite
     fi
     [[ -s catalog.sqlite ]] || { echo 'catalog.sqlite is missing' >&2; exit 1; }
 }

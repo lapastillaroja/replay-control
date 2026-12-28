@@ -1,111 +1,80 @@
-/// A Wikidata-sourced game series entry.
-#[derive(Debug, Clone)]
-pub struct WikidataSeriesEntry {
-    pub game_title: String,
-    pub series_name: String,
-    pub system: String,
-    pub series_order: Option<i32>,
-    pub follows: String,
-    pub followed_by: String,
-    pub normalized_title: String,
-}
+use crate::catalog_pool::with_catalog;
 
-fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<WikidataSeriesEntry> {
-    Ok(WikidataSeriesEntry {
-        game_title: row.get(0)?,
-        series_name: row.get(1)?,
-        system: row.get(2)?,
-        series_order: row.get(3)?,
-        follows: row.get(4)?,
-        followed_by: row.get(5)?,
-        normalized_title: row.get(6)?,
-    })
-}
-
-const ENTRY_COLS: &str = "game_title, series_name, system, series_order, follows, followed_by, \
-     normalized_title";
-
-/// Look up all Wikidata series entries for a given system and normalized title.
-pub async fn lookup_series(system: &str, normalized_title: &str) -> Vec<WikidataSeriesEntry> {
-    {
-        let system = system.to_string();
-        let normalized_title = normalized_title.to_string();
-        return crate::catalog_pool::with_catalog(move |conn| {
-            let mut stmt = conn.prepare_cached(&format!(
-                "SELECT {ENTRY_COLS} FROM series_entry \
-                 WHERE system = ?1 AND normalized_title = ?2"
-            ))?;
-            let rows = stmt.query_map(rusqlite::params![system, normalized_title], row_to_entry)?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .await
-        .unwrap_or_default();
-    }
-}
-
-/// Look up all Wikidata series entries for a given system.
-pub async fn system_series_entries(system: &str) -> Vec<WikidataSeriesEntry> {
-    {
-        let system = system.to_string();
-        return crate::catalog_pool::with_catalog(move |conn| {
-            let mut stmt = conn.prepare_cached(&format!(
-                "SELECT {ENTRY_COLS} FROM series_entry WHERE system = ?1"
-            ))?;
-            let rows = stmt.query_map(rusqlite::params![system], row_to_entry)?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .await
-        .unwrap_or_default();
-    }
-}
+pub(crate) const SERIES_COL_NAMES: &[&str] = &[
+    "system",
+    "platform_inferred",
+    "game_id",
+    "game_title",
+    "aliases",
+    "series_id",
+    "series_name",
+    "series_order",
+    "follows_id",
+    "follows",
+    "followed_by_id",
+    "followed_by",
+];
 
 /// Get all unique series names.
 pub async fn all_series_names() -> Vec<String> {
-    {
-        return crate::catalog_pool::with_catalog(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT DISTINCT series_name FROM series_entry \
+    with_catalog(|conn| {
+        let mut stmt = conn.prepare_cached(
+            "SELECT DISTINCT series_name FROM series_entry \
                  WHERE series_name != '' ORDER BY series_name",
-            )?;
-            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .await
-        .unwrap_or_default();
-    }
-}
-
-/// Return all entries from the series database.
-pub async fn all_entries() -> Vec<WikidataSeriesEntry> {
-    {
-        return crate::catalog_pool::with_catalog(|conn| {
-            let mut stmt =
-                conn.prepare_cached(&format!("SELECT {ENTRY_COLS} FROM series_entry"))?;
-            let rows = stmt.query_map([], row_to_entry)?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .await
-        .unwrap_or_default();
-    }
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Total number of entries in the series database.
 pub async fn entry_count() -> usize {
-    {
-        return crate::catalog_pool::with_catalog(|conn| {
-            conn.query_row("SELECT COUNT(*) FROM series_entry", [], |row| {
-                row.get::<_, i64>(0)
-            })
+    with_catalog(|conn| {
+        conn.query_row("SELECT COUNT(*) FROM series_entry", [], |row| {
+            row.get::<_, i64>(0)
         })
-        .await
-        .unwrap_or(0) as usize;
-    }
+    })
+    .await
+    .unwrap_or(0) as usize
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog_pool::{init_test_catalog, using_stub_data};
+
+    use replay_control_core::title_utils::normalize_for_wikidata;
+
+    async fn system_series_entries(system: &'static str) -> Vec<(String, String, Option<i32>)> {
+        with_catalog(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT game_title, series_name, series_order FROM series_entry WHERE system = ?1",
+            )?;
+            stmt.query_map([system], |row| {
+                Ok((
+                    normalize_for_wikidata(row.get_ref(0)?.as_str()?),
+                    row.get(1)?,
+                    row.get(2)?,
+                ))
+            })?
+            .collect()
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn lookup_series(
+        system: &'static str,
+        title: &str,
+    ) -> Vec<(String, String, Option<i32>)> {
+        system_series_entries(system)
+            .await
+            .into_iter()
+            .filter(|row| row.0 == title)
+            .collect()
+    }
 
     #[tokio::test]
     async fn series_db_not_empty() {
@@ -138,8 +107,8 @@ mod tests {
             "Should find Streets of Rage 2 on sega_smd"
         );
         let entry = &entries[0];
-        assert_eq!(entry.series_name, "Streets of Rage");
-        assert_eq!(entry.series_order, Some(2));
+        assert_eq!(entry.1, "Streets of Rage");
+        assert_eq!(entry.2, Some(2));
     }
 
     #[tokio::test]
@@ -183,6 +152,6 @@ mod tests {
         init_test_catalog().await;
         let entries = lookup_series("arcade_fbneo", "donpachi").await;
         assert!(!entries.is_empty(), "Should find DonPachi on arcade_fbneo");
-        assert_eq!(entries[0].series_name, "DonPachi");
+        assert_eq!(entries[0].1, "DonPachi");
     }
 }

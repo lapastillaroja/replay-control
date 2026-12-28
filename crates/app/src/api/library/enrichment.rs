@@ -85,9 +85,9 @@ impl LibraryService {
         let sys = system.clone();
         let library_entries = state
             .library_reader
-            .read(move |conn| LibraryDb::load_system_entries(conn, &sys).unwrap_or_default())
+            .try_read(move |conn| LibraryDb::load_system_entries(conn, &sys))
             .await
-            .unwrap_or_default();
+            .map_err(|e| Error::Other(e.to_string()))??;
         let rom_filenames: Vec<String> = library_entries
             .iter()
             .map(|entry| entry.rom_filename.clone())
@@ -106,6 +106,7 @@ impl LibraryService {
             let cleanup_result = state
                 .library_writer
                 .try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
+                    LibraryDb::replace_system_series(conn, &sys, &[])?;
                     LibraryDb::replace_detail_metadata_and_resources_for_system(
                         conn,
                         &sys,

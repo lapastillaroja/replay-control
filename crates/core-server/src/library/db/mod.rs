@@ -320,11 +320,16 @@ pub struct AliasInsert {
 /// A game series entry for bulk insertion into the `game_series` table.
 #[derive(Debug, Clone)]
 pub struct SeriesInsert {
+    pub game_id: Option<String>,
+    pub series_id: String,
+    pub edition: bool,
     pub system: String,
     pub base_title: String,
     pub series_name: String,
     pub series_order: Option<i32>,
     pub source: String,
+    pub follows_id: String,
+    pub followed_by_id: String,
     pub follows_base_title: Option<String>,
     pub followed_by_base_title: Option<String>,
 }
@@ -820,7 +825,21 @@ const LIBRARY_GAME_RESOURCE_STAGE_COLUMNS: &[&str] = &[
     "mime_type",
 ];
 
-/// Expected columns in the `game_release_date` table.
+const GAME_SERIES_COLUMNS: &[&str] = &[
+    "system",
+    "base_title",
+    "game_id",
+    "series_id",
+    "edition",
+    "follows_id",
+    "followed_by_id",
+    "series_name",
+    "series_order",
+    "source",
+    "follows_base_title",
+    "followed_by_base_title",
+];
+
 const GAME_RELEASE_DATE_COLUMNS: &[&str] = &[
     "system",
     "base_title",
@@ -1020,6 +1039,10 @@ impl LibraryDb {
     /// the dropped tables, which re-hashes ROMs and re-enriches from the
     /// current catalog. A schema change therefore self-heals into fresh data.
     pub fn init_tables(conn: &Connection) -> Result<()> {
+        if Self::table_needs_rebuild(conn, "game_series", GAME_SERIES_COLUMNS) {
+            conn.execute_batch("DROP TABLE IF EXISTS game_series;")
+                .map_err(|e| Error::Other(format!("Rebuild series: {e}")))?;
+        }
         if Self::table_needs_rebuild(conn, "game_library", GAME_LIBRARY_COLUMNS) {
             let _ = conn.execute_batch(
                 "DROP TABLE IF EXISTS library_thumbnail_job;
@@ -1127,11 +1150,14 @@ impl LibraryDb {
 
                 -- Covers: regional_variants, translations, hacks, specials (all filter
                 -- by system + base_title), alias_variants (JOIN on system + base_title),
-                -- wikidata_series_siblings (JOIN gl ON base_title COLLATE NOCASE),
-                -- find_best_rom (WHERE base_title = ? COLLATE NOCASE)
+                -- wikidata_series_siblings and find_best_rom (system and base_title)
                 CREATE INDEX IF NOT EXISTS idx_game_library_base_title
                   ON game_library (system, base_title)
                   WHERE base_title != '';
+
+                CREATE INDEX IF NOT EXISTS idx_game_library_ports
+                  ON game_library (base_title, system)
+                  WHERE is_clone = 0 AND is_translation = 0 AND is_hack = 0 AND is_special = 0;
 
                 -- Covers: search filter coop_only, random_coop_games recommendation
                 CREATE INDEX IF NOT EXISTS idx_game_library_identity_pending
@@ -1168,21 +1194,26 @@ impl LibraryDb {
                 CREATE TABLE IF NOT EXISTS game_series (
                     system TEXT NOT NULL,
                     base_title TEXT NOT NULL,
+                    game_id TEXT,
+                    series_id TEXT NOT NULL,
+                    edition INTEGER NOT NULL,
+                    follows_id TEXT NOT NULL,
+                    followed_by_id TEXT NOT NULL,
                     series_name TEXT NOT NULL,
                     series_order INTEGER,
                     source TEXT NOT NULL,
                     follows_base_title TEXT,
                     followed_by_base_title TEXT,
-                    PRIMARY KEY (system, base_title, series_name)
+                    PRIMARY KEY (system, base_title, series_id)
                 );
-                CREATE INDEX IF NOT EXISTS idx_game_series_name
-                    ON game_series(series_name COLLATE NOCASE);
-                CREATE INDEX IF NOT EXISTS idx_game_series_system
-                    ON game_series(system, series_name);
-                -- Covers: game_series neighbor lookups (series_name + series_order),
+                CREATE INDEX IF NOT EXISTS idx_game_series_id
+                    ON game_series(series_id);
+                CREATE INDEX IF NOT EXISTS idx_game_series_game
+                    ON game_series(game_id);
+                -- Covers: game_series neighbor lookups (series_id + series_order),
                 -- max series_order queries
                 CREATE INDEX IF NOT EXISTS idx_game_series_order
-                    ON game_series (series_name, series_order)
+                    ON game_series (series_id, series_order)
                     WHERE series_order IS NOT NULL;
 
 ",

@@ -1,14 +1,11 @@
-//! Pure matching algorithms for building alias and series tuples.
-//!
-//! These functions take library data and embedded DB data, returning tuples
-//! ready for DB insertion. No DB, Mutex, or AppState access.
+//! Alternate names from TheGamesDB and LaunchBox.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::library_db::{AliasInsert, GameEntry, SeriesInsert};
-use replay_control_core::title_utils::{
-    fuzzy_match_key, normalize_for_wikidata, resolve_to_library_title, roman_to_arabic_suffix,
-};
+use crate::library_db::AliasInsert;
+#[cfg(test)]
+use crate::library_db::GameEntry;
+use replay_control_core::title_utils::{fuzzy_match_key, resolve_to_library_title};
 
 /// Build TGDB alternate name alias tuples for a system.
 ///
@@ -91,158 +88,7 @@ pub async fn build_tgdb_alias_tuples(
     aliases
 }
 
-/// Build Wikidata series tuples for a system.
-///
-/// Matches embedded Wikidata entries to library games by normalized title,
-/// returning series membership tuples ready for DB insertion.
-///
-/// Returns `(system, base_title, series_name, series_order, source, follows_base_title, followed_by_base_title)` tuples.
-/// The follows/followed_by values are resolved to library base_titles when possible,
-/// or stored as raw Wikidata titles when the linked game isn't in the library.
-///
-/// # Arguments
-/// * `system` - The system folder name.
-/// * `library_entries` - All `GameEntry` rows from `game_library` for this system.
-pub async fn build_wikidata_series_tuples(
-    system: &str,
-    library_entries: &[GameEntry],
-) -> Vec<SeriesInsert> {
-    use crate::series_db;
-    use replay_control_core::title_utils;
-
-    // Match against ALL Wikidata entries regardless of system.
-    // A game's Wikidata entry may list a different platform than the ROM's actual system
-    // (e.g., Metal Slug X tagged as sony_psx but ROM is on arcade_fbneo).
-    // Series data is platform-independent, so cross-system matching is correct.
-    let wikidata_entries = series_db::all_entries().await;
-    if wikidata_entries.is_empty() {
-        return Vec::new();
-    }
-
-    // Build a map of normalized_title -> set of base_titles for games in the library.
-    // Multiple normalized forms are added per ROM to maximize match chances:
-    // 1. base_title as-is (e.g., "dodonpachi ii - bee storm")
-    // 2. display_name derived base_title
-    // 3. Subtitle-stripped form (e.g., "dodonpachi ii") — catches cases where
-    //    Wikidata uses the short name and the ROM has a subtitle after " - " or " / "
-    //
-    // We collect ALL base_titles per normalized key (not just the first) because
-    // multiple ROMs can share the same normalized form but have different base_titles.
-    // E.g., ddp2j ("dodonpachi ii") and ddp2 ("dodonpachi ii - bee storm") both
-    // normalize to "dodonpachi ii" — we need game_series entries for BOTH.
-    let mut norm_to_bases: HashMap<String, Vec<String>> = HashMap::new();
-    let mut seen: HashSet<(String, String)> = HashSet::new(); // (norm_key, base_title) dedup
-
-    for rom in library_entries {
-        if rom.base_title.is_empty() {
-            continue;
-        }
-        let normalized = normalize_for_wikidata(&rom.base_title);
-        if !normalized.is_empty() && seen.insert((normalized.clone(), rom.base_title.clone())) {
-            norm_to_bases
-                .entry(normalized.clone())
-                .or_default()
-                .push(rom.base_title.clone());
-        }
-        // Roman numeral variant: "streets of rage ii" -> "streets of rage 2"
-        if let Some(arabic) = roman_to_arabic_suffix(&normalized)
-            && seen.insert((arabic.clone(), rom.base_title.clone()))
-        {
-            norm_to_bases
-                .entry(arabic)
-                .or_default()
-                .push(rom.base_title.clone());
-        }
-        // Subtitle-stripped: "dodonpachi ii - bee storm" -> "dodonpachi ii"
-        for sep in [" - ", " / ", ": "] {
-            if let Some(prefix) = rom.base_title.split(sep).next() {
-                let norm_prefix = normalize_for_wikidata(prefix);
-                if norm_prefix.len() >= 4
-                    && norm_prefix != normalized
-                    && seen.insert((norm_prefix.clone(), rom.base_title.clone()))
-                {
-                    norm_to_bases
-                        .entry(norm_prefix)
-                        .or_default()
-                        .push(rom.base_title.clone());
-                }
-            }
-        }
-        // Also try with display_name for better matching
-        if let Some(ref dn) = rom.display_name {
-            let norm_dn = normalize_for_wikidata(&title_utils::base_title(dn));
-            if !norm_dn.is_empty() && seen.insert((norm_dn.clone(), rom.base_title.clone())) {
-                norm_to_bases
-                    .entry(norm_dn)
-                    .or_default()
-                    .push(rom.base_title.clone());
-            }
-        }
-    }
-
-    tracing::debug!(
-        "Wikidata series matching for {}: {} norm entries from {} library ROMs, {} wikidata entries",
-        system,
-        norm_to_bases.len(),
-        library_entries.len(),
-        wikidata_entries.len()
-    );
-
-    let mut series_entries: Vec<SeriesInsert> = Vec::new();
-
-    for entry in wikidata_entries {
-        if let Some(base_titles) = norm_to_bases.get(&entry.normalized_title)
-            && !entry.series_name.is_empty()
-        {
-            // Resolve follows/followed_by Wikidata titles to library base_titles.
-            // If the linked game is in the library, store its base_title for direct join.
-            // If not, store the raw Wikidata title for display purposes.
-            // Filter out unresolved QID references (e.g., "Q88759").
-            let follows = resolve_sequel_link(&entry.follows, &norm_to_bases);
-            let followed_by = resolve_sequel_link(&entry.followed_by, &norm_to_bases);
-
-            for base_title in base_titles {
-                series_entries.push(SeriesInsert {
-                    system: system.to_string(),
-                    base_title: base_title.clone(),
-                    series_name: entry.series_name.to_string(),
-                    series_order: entry.series_order,
-                    source: "wikidata".to_string(),
-                    follows_base_title: follows.clone(),
-                    followed_by_base_title: followed_by.clone(),
-                });
-            }
-        }
-    }
-
-    series_entries
-}
-
-/// Resolve a Wikidata sequel/prequel title to a library base_title.
-///
-/// Returns `Some(base_title)` if the title resolves to a library game,
-/// `Some(wikidata_title)` if it's a valid title but not in library,
-/// or `None` if the field is empty or an unresolved QID.
-fn resolve_sequel_link(
-    wikidata_title: &str,
-    norm_to_bases: &HashMap<String, Vec<String>>,
-) -> Option<String> {
-    if wikidata_title.is_empty() {
-        return None;
-    }
-    // Filter out unresolved Wikidata QID references (e.g., "Q88759").
-    if wikidata_title.starts_with('Q') && wikidata_title[1..].chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let normalized = normalize_for_wikidata(wikidata_title);
-    // Try to resolve to a library base_title.
-    if let Some(base_titles) = norm_to_bases.get(&normalized) {
-        Some(base_titles[0].clone())
-    } else {
-        // Not in library — store raw Wikidata title for display.
-        Some(wikidata_title.to_string())
-    }
-}
+pub use super::series::build_wikidata_series_tuples;
 
 /// Resolve LaunchBox alternate names into alias tuples.
 ///
@@ -328,6 +174,7 @@ pub fn resolve_launchbox_aliases(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog_pool::{init_test_catalog, using_stub_data};
 
     fn make_entry(system: &str, base_title: &str) -> GameEntry {
         GameEntry {
@@ -388,24 +235,28 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_works_for_arcade() {
-        // Arcade systems now have Wikidata series data (546 entries).
+        init_test_catalog().await;
         // "some game" won't match anything, but it shouldn't panic.
         let entries = vec![make_entry("arcade_fbneo", "some game")];
-        let result = build_wikidata_series_tuples("arcade_fbneo", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &entries)
+            .await
+            .unwrap();
         // No match expected for a fake game, but the function runs without skipping.
         assert!(result.is_empty());
     }
 
     #[tokio::test]
     async fn wikidata_series_empty_for_empty_library() {
-        let result = build_wikidata_series_tuples("nintendo_snes", &[]).await;
+        let result = build_wikidata_series_tuples("nintendo_snes", &[])
+            .await
+            .unwrap();
         assert!(result.is_empty());
     }
 
     #[tokio::test]
     async fn wikidata_series_subtitle_stripped_matching() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
         // ROM has "dodonpachi ii - bee storm" as base_title.
@@ -413,7 +264,9 @@ mod tests {
         // The subtitle-stripped fallback should match via "dodonpachi ii".
         let mut entry = make_entry("arcade_fbneo", "dodonpachi ii - bee storm");
         entry.display_name = Some("DoDonPachi II - Bee Storm (World, ver. 102)".to_string());
-        let result = build_wikidata_series_tuples("arcade_fbneo", &[entry]).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &[entry])
+            .await
+            .unwrap();
         let has_donpachi = result.iter().any(|s| s.series_name == "DonPachi");
         assert!(
             has_donpachi,
@@ -430,8 +283,8 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_multi_base_title_per_norm_key() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
         // Bug fix: when multiple ROMs normalize to the same Wikidata key,
@@ -444,7 +297,9 @@ mod tests {
             make_entry("arcade_fbneo", "dodonpachi ii"),
             make_entry("arcade_fbneo", "dodonpachi ii - bee storm"),
         ];
-        let result = build_wikidata_series_tuples("arcade_fbneo", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &entries)
+            .await
+            .unwrap();
         let donpachi_bts: Vec<&str> = result
             .iter()
             .filter(|s| s.series_name == "DonPachi")
@@ -464,8 +319,11 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_skips_entries_without_base_title() {
+        init_test_catalog().await;
         let entries = vec![make_entry("nintendo_snes", "")];
-        let result = build_wikidata_series_tuples("nintendo_snes", &entries).await;
+        let result = build_wikidata_series_tuples("nintendo_snes", &entries)
+            .await
+            .unwrap();
         // Even if there's a wikidata match, entries with empty base_title are skipped
         assert!(result.is_empty());
     }
@@ -487,8 +345,8 @@ mod tests {
 
     #[tokio::test]
     async fn tgdb_aliases_uses_catalog_ids_not_vec_indexes() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
 
@@ -595,12 +453,15 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_source_is_wikidata() {
+        init_test_catalog().await;
         // Build entries for games that might be in wikidata
         let entries = vec![
             make_entry("nintendo_snes", "super mario world"),
             make_entry("nintendo_snes", "the legend of zelda"),
         ];
-        let result = build_wikidata_series_tuples("nintendo_snes", &entries).await;
+        let result = build_wikidata_series_tuples("nintendo_snes", &entries)
+            .await
+            .unwrap();
         for s in &result {
             assert_eq!(s.source, "wikidata");
             assert_eq!(s.system, "nintendo_snes");
@@ -609,8 +470,8 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_donpachi_direct_match() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
         // These base_titles should match Wikidata entries directly (no subtitle stripping needed).
@@ -620,7 +481,9 @@ mod tests {
             make_entry("arcade_fbneo", "dodonpachi dai-ou-jou"),
             make_entry("arcade_fbneo", "dodonpachi saidaioujou"),
         ];
-        let result = build_wikidata_series_tuples("arcade_fbneo", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &entries)
+            .await
+            .unwrap();
         // All 4 should match the DonPachi series
         let donpachi_count = result
             .iter()
@@ -635,8 +498,8 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_donpachi_sequel_links() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
         // Verify that sequel chain data is resolved for DonPachi entries.
@@ -645,7 +508,9 @@ mod tests {
             make_entry("arcade_fbneo", "dodonpachi"),
             make_entry("arcade_fbneo", "dodonpachi ii - bee storm"),
         ];
-        let result = build_wikidata_series_tuples("arcade_fbneo", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &entries)
+            .await
+            .unwrap();
 
         // DonPachi should have followed_by pointing to "dodonpachi" (resolved library base_title).
         let donpachi = result
@@ -678,13 +543,15 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_cross_system_matching() {
-        crate::catalog_pool::init_test_catalog().await;
-        if crate::catalog_pool::using_stub_data() {
+        init_test_catalog().await;
+        if using_stub_data() {
             return;
         }
         // Metal Slug 6 is on Atomiswave (arcade_dc) but Wikidata maps it to arcade_fbneo.
         let entries = vec![make_entry("arcade_dc", "metal slug 6")];
-        let result = build_wikidata_series_tuples("arcade_dc", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_dc", &entries)
+            .await
+            .unwrap();
         let ms6 = result.iter().find(|s| s.base_title == "metal slug 6");
         assert!(
             ms6.is_some(),
@@ -694,12 +561,14 @@ mod tests {
         assert_eq!(ms6.unwrap().series_name, "Metal Slug");
         assert_eq!(ms6.unwrap().system, "arcade_dc");
 
-        // Metal Slug X is on arcade but Wikidata only maps it to sony_psx.
+        // Metal Slug X has console entries but no explicit arcade platform.
         let entries = vec![make_entry(
             "arcade_fbneo",
             "metal slug x - super vehicle-001",
         )];
-        let result = build_wikidata_series_tuples("arcade_fbneo", &entries).await;
+        let result = build_wikidata_series_tuples("arcade_fbneo", &entries)
+            .await
+            .unwrap();
         let msx = result
             .iter()
             .find(|s| s.base_title == "metal slug x - super vehicle-001");
@@ -713,10 +582,12 @@ mod tests {
 
     #[tokio::test]
     async fn wikidata_series_roman_numeral_matching() {
-        crate::catalog_pool::init_test_catalog().await;
+        init_test_catalog().await;
         // "Streets of Rage II" (roman) should match Wikidata "Streets of Rage 2" (arabic)
         let entries = vec![make_entry("sega_smd", "streets of rage ii")];
-        let result = build_wikidata_series_tuples("sega_smd", &entries).await;
+        let result = build_wikidata_series_tuples("sega_smd", &entries)
+            .await
+            .unwrap();
         let sor = result.iter().find(|s| s.base_title == "streets of rage ii");
         assert!(
             sor.is_some(),
@@ -724,5 +595,92 @@ mod tests {
             result
         );
         assert_eq!(sor.unwrap().series_name, "Streets of Rage");
+    }
+    #[tokio::test]
+    async fn series_game_gear_sequel_has_both_regional_names() {
+        init_test_catalog().await;
+        if using_stub_data() {
+            return;
+        }
+        let system = "sega_gg";
+        let games = [
+            "ecco the dolphin",
+            "ecco - the tides of time",
+            "ecco the dolphin ii",
+        ]
+        .map(|name| make_entry(system, name));
+        let rows = build_wikidata_series_tuples(system, &games).await.unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].followed_by_id, "Q1967427");
+        for sequel in &rows[1..] {
+            assert_eq!(sequel.series_id, rows[0].series_id);
+            assert_eq!(sequel.game_id.as_deref(), Some("Q1967427"));
+            assert_eq!(sequel.follows_id, "Q1971610");
+        }
+    }
+
+    #[tokio::test]
+    async fn series_arcade_editions_and_ambiguous_aliases() {
+        init_test_catalog().await;
+        if using_stub_data() {
+            return;
+        }
+        let holiday = make_entry("ibm_pc", "lemmings - holiday lemmings");
+        let rows = build_wikidata_series_tuples("ibm_pc", &[holiday])
+            .await
+            .unwrap();
+        assert!(rows.iter().any(|row| row.series_name == "Lemmings"
+            && row.game_id.is_none()
+            && row.series_order.is_none()
+            && row.follows_id.is_empty()
+            && row.followed_by_id.is_empty()));
+        for (system, file, title, game) in [
+            (
+                "arcade_mame",
+                "dfkbl.zip",
+                "dodonpachi dai-fukkatsu black label",
+                Some("Q2066431"),
+            ),
+            (
+                "arcade_mame",
+                "ddpdfk.zip",
+                "dodonpachi dai-fukkatsu ver 1.5",
+                Some("Q2066431"),
+            ),
+            ("arcade_mame", "ddp3.zip", "dodonpachi iii", Some("Q936011")),
+            (
+                "arcade_fbneo",
+                "ddp2100c.zip",
+                "dodonpachi - feng bao",
+                Some("Q5285906"),
+            ),
+            ("commodore_ami", "seek.adf", "seek & destroy", None),
+            (
+                "nintendo_snes",
+                "pocky.sfc",
+                "pocky and rocky 2",
+                Some("Q7206480"),
+            ),
+            ("sega_cd", "sonic cd.chd", "sonic cd", Some("Q579708")),
+            (
+                "arcade_fbneo",
+                "gunbird2.zip",
+                "gunbird 2",
+                Some("Q3086680"),
+            ),
+            ("arcade_fbneo", "treahunt.zip", "treasure hunt", None),
+            ("arcade_fbneo", "quantum.zip", "quantum", None),
+            ("atari_2600", "football.a26", "football", None),
+        ] {
+            let mut rom = make_entry(system, title);
+            rom.rom_filename = file.into();
+
+            let rows = build_wikidata_series_tuples(system, &[rom]).await.unwrap();
+            assert_eq!(
+                rows.first().and_then(|row| row.game_id.as_deref()),
+                game,
+                "{file}"
+            );
+        }
     }
 }
