@@ -7,6 +7,7 @@ pub mod community;
 pub mod manifest;
 pub mod matching;
 pub mod resolution;
+pub use matching::ThumbnailDirectories;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -257,12 +258,16 @@ pub fn strip_image_ext(name: &str) -> Option<&str> {
         .find_map(|ext| name.strip_suffix(*ext))
 }
 
+const MIN_IMAGE_BYTES: u64 = 200;
+
 /// Quick check that a file is likely a real image (not a git fake-symlink text
 /// file), by size. Follows symlinks (uses `metadata`); for classifying a
 /// directory entry as a servable image use [`is_real_image_file`], which does
 /// not, so serve and the scanner agree.
 pub(crate) fn is_valid_image_sync(path: &Path) -> bool {
-    path.metadata().map(|m| m.len() >= 200).unwrap_or(false)
+    path.metadata()
+        .map(|m| m.len() >= MIN_IMAGE_BYTES)
+        .unwrap_or(false)
 }
 
 /// True when `path` is a real, non-symlink regular file holding image bytes.
@@ -275,7 +280,7 @@ pub(crate) fn is_valid_image_sync(path: &Path) -> bool {
 /// so runtime serve and orphan cleanup classify every file identically.
 pub(crate) fn is_real_image_file(path: &Path) -> bool {
     std::fs::symlink_metadata(path)
-        .map(|meta| meta.is_file() && meta.len() >= 200)
+        .map(|meta| meta.is_file() && meta.len() >= MIN_IMAGE_BYTES)
         .unwrap_or(false)
 }
 
@@ -309,6 +314,7 @@ pub(crate) fn try_resolve_fake_symlink_sync(path: &Path, parent_dir: &Path) -> O
 /// (the MAME display name, e.g. `Golden Axe: The Revenge of Death Adder`), tried
 /// first, then the ROM filename stem; for non-arcade systems, pass `None`.
 pub(crate) fn resolve_image_on_disk_sync(
+    directories: &ThumbnailDirectories,
     arcade_display: Option<&str>,
     media_base: &Path,
     kind: &str,
@@ -327,7 +333,8 @@ pub(crate) fn resolve_image_on_disk_sync(
     if let Some(hit) = exact_image_on_disk(&kind_dir, kind, arcade_display, rom_filename) {
         return Some(hit);
     }
-    let index = matching::build_dir_index_with_symlinks(&kind_dir, kind);
+    let index =
+        matching::single_rom_index(directories, &kind_dir, kind, rom_filename, arcade_display);
     matching::resolve_thumbnail(&index, rom_filename, arcade_display)
 }
 
@@ -372,13 +379,21 @@ pub async fn is_valid_image(path: PathBuf) -> bool {
 /// Resolve an image file on disk for a ROM, with arcade name translation.
 /// Runs the `read_dir` + per-entry `metadata` scan on the blocking pool.
 pub async fn resolve_image_on_disk(
+    directories: &ThumbnailDirectories,
     arcade_display: Option<String>,
     media_base: PathBuf,
     kind: &'static str,
     rom_filename: String,
 ) -> Option<String> {
+    let directories = directories.clone();
     tokio::task::spawn_blocking(move || {
-        resolve_image_on_disk_sync(arcade_display.as_deref(), &media_base, kind, &rom_filename)
+        resolve_image_on_disk_sync(
+            &directories,
+            arcade_display.as_deref(),
+            &media_base,
+            kind,
+            &rom_filename,
+        )
     })
     .await
     .unwrap_or_else(|e| {
@@ -423,12 +438,11 @@ fn collect_rom_filenames(dir: &Path, filenames: &mut Vec<String>, extensions: Op
 /// Scan downloaded thumbnail media once and return materializable counters.
 /// This is maintenance work; request-time handlers should read the persisted
 /// values from `library.db` instead of calling this.
-pub fn scan_media_stats(storage_root: &Path) -> Vec<ThumbnailMediaStats> {
+pub fn scan_media_stats(
+    storage_root: &Path,
+    directories: &ThumbnailDirectories,
+) -> Vec<ThumbnailMediaStats> {
     let media_dir = media_root(storage_root);
-    scan_media_stats_dir(&media_dir)
-}
-
-fn scan_media_stats_dir(media_dir: &Path) -> Vec<ThumbnailMediaStats> {
     let mut stats_by_system = Vec::new();
     let Ok(systems) = std::fs::read_dir(media_dir) else {
         return stats_by_system;
@@ -444,7 +458,12 @@ fn scan_media_stats_dir(media_dir: &Path) -> Vec<ThumbnailMediaStats> {
             ..ThumbnailMediaStats::default()
         };
         for kind in ALL_THUMBNAIL_KINDS {
-            scan_kind_media_dir(&system_path.join(kind.media_dir()), *kind, &mut stats);
+            scan_kind_media_dir(
+                directories,
+                &system_path.join(kind.media_dir()),
+                *kind,
+                &mut stats,
+            );
         }
         if stats.file_count > 0 {
             stats_by_system.push(stats);
@@ -454,16 +473,34 @@ fn scan_media_stats_dir(media_dir: &Path) -> Vec<ThumbnailMediaStats> {
     stats_by_system
 }
 
-fn scan_kind_media_dir(kind_dir: &Path, kind: ThumbnailKind, stats: &mut ThumbnailMediaStats) {
+fn scan_kind_media_dir(
+    directories: &ThumbnailDirectories,
+    kind_dir: &Path,
+    kind: ThumbnailKind,
+    stats: &mut ThumbnailMediaStats,
+) {
+    let mut modified = kind_dir.metadata().and_then(|m| m.modified()).ok();
     let Ok(files) = std::fs::read_dir(kind_dir) else {
         return;
     };
-    for file in files.flatten() {
-        let path = file.path();
-        if !path.is_file() || !is_valid_image_sync(&path) {
+    let mut names = Vec::new();
+    for file in files {
+        let Ok(file) = file else {
+            modified = None;
+            continue;
+        };
+        let name = file.file_name();
+        let name = name.to_string_lossy();
+        if strip_image_ext(&name).is_some() {
+            names.push(name.into_owned().into_boxed_str());
+        }
+        let Ok(metadata) = file.metadata() else {
+            continue;
+        };
+        let size = metadata.len();
+        if !metadata.is_file() || size < MIN_IMAGE_BYTES {
             continue;
         }
-        let size = path.metadata().map(|m| m.len()).unwrap_or(0);
         stats.total_size_bytes = stats.total_size_bytes.saturating_add(size);
         stats.file_count += 1;
         match kind {
@@ -471,6 +508,9 @@ fn scan_kind_media_dir(kind_dir: &Path, kind: ThumbnailKind, stats: &mut Thumbna
             ThumbnailKind::Snap => stats.snap_file_count += 1,
             ThumbnailKind::Title => stats.title_file_count += 1,
         }
+    }
+    if let Some(modified) = modified {
+        directories.remember(kind_dir, modified, names);
     }
 }
 
@@ -853,7 +893,10 @@ mod tests {
         std::fs::write(snap_dir.join("B.jpg"), vec![2u8; 250]).unwrap();
         std::fs::write(title_dir.join("fake.png"), vec![3u8; 50]).unwrap();
 
-        let stats = scan_media_stats(tmp.path());
+        std::fs::create_dir(title_dir.join("directory.png")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(boxart_dir.join("A.png"), title_dir.join("alias.png")).unwrap();
+        let stats = scan_media_stats(tmp.path(), &ThumbnailDirectories::default());
         assert_eq!(stats.len(), 1);
         assert_eq!(stats[0].system, "snes");
         assert_eq!(stats[0].file_count, 2);
@@ -907,6 +950,7 @@ mod tests {
             let arcade_display = cleanup_arcade_display(is_arcade, entry.display_name.as_deref());
             for kind in ALL_THUMBNAIL_KINDS {
                 if let Some(relative) = resolve_image_on_disk_sync(
+                    &ThumbnailDirectories::default(),
                     arcade_display,
                     media_base,
                     kind.media_dir(),
@@ -1172,7 +1216,14 @@ mod tests {
             "Mario.jpg",
         ));
         assert_eq!(
-            resolve_image_on_disk_sync(None, &media_base, "boxart", "Mario.sfc").as_deref(),
+            resolve_image_on_disk_sync(
+                &ThumbnailDirectories::default(),
+                None,
+                &media_base,
+                "boxart",
+                "Mario.sfc"
+            )
+            .as_deref(),
             Some("boxart/Mario.jpg"),
         );
 
@@ -1183,7 +1234,14 @@ mod tests {
             "Mario.png",
         ));
         assert_eq!(
-            resolve_image_on_disk_sync(None, &media_base, "boxart", "Mario.sfc").as_deref(),
+            resolve_image_on_disk_sync(
+                &ThumbnailDirectories::default(),
+                None,
+                &media_base,
+                "boxart",
+                "Mario.sfc"
+            )
+            .as_deref(),
             Some("boxart/Mario.png"),
         );
     }
@@ -1807,6 +1865,7 @@ mod tests {
 
         // Parent: MAME 2003+ display.
         let result = resolve_image_on_disk_sync(
+            &ThumbnailDirectories::default(),
             Some("Galaga '88 (set 1)"),
             tmp.path(),
             "boxart",
@@ -1816,6 +1875,7 @@ mod tests {
 
         // Clone: FBNeo display.
         let result = resolve_image_on_disk_sync(
+            &ThumbnailDirectories::default(),
             Some("Galaga '88 (02-03-88)"),
             tmp.path(),
             "boxart",

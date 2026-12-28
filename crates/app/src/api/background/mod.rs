@@ -9,6 +9,7 @@ use replay_control_core_server::library_db::{LibraryDb, library_meta};
 use replay_control_core_server::roms::{RomEntry, StorageProbe};
 use replay_control_core_server::storage::StorageLocation;
 use replay_control_core_server::thumbnail_manifest;
+use replay_control_core_server::thumbnails::scan_media_stats;
 use replay_control_core_server::{game_db, game_entry_builder, rc_hash_disc, rom_hash};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1142,16 +1143,16 @@ async fn refresh_thumbnail_media_stats(
     state.ensure_storage_generation(generation)?;
     let root = storage.root.clone();
     let started = Instant::now();
-    let stats = tokio::task::spawn_blocking(move || {
-        replay_control_core_server::thumbnails::scan_media_stats(&root)
-    })
-    .await
-    .map_err(|e| {
-        replay_control_core::error::Error::Other(format!(
-            "{phase}: thumbnail media stat scan task panicked: {e}"
-        ))
-    })?;
+    let directories = state.thumbnail_directories.clone();
+    let stats = tokio::task::spawn_blocking(move || scan_media_stats(&root, &directories))
+        .await
+        .map_err(|e| {
+            CoreError::Other(format!(
+                "{phase}: thumbnail media stat scan task panicked: {e}"
+            ))
+        })?;
     state.ensure_storage_generation(generation)?;
+    let scan_ms = started.elapsed().as_millis();
     let system_count = stats.len();
     let file_count: usize = stats.iter().map(|s| s.file_count).sum();
     let total_size_bytes: u64 = stats.iter().map(|s| s.total_size_bytes).sum();
@@ -1161,7 +1162,7 @@ async fn refresh_thumbnail_media_stats(
         .await;
     match write {
         Ok(Ok(())) => tracing::info!(
-            "{phase}: thumbnail media stats refreshed systems={system_count} files={file_count} bytes={total_size_bytes} in {}ms",
+            "{phase}: thumbnail media stats refreshed systems={system_count} files={file_count} bytes={total_size_bytes} scan_ms={scan_ms} in {}ms",
             started.elapsed().as_millis()
         ),
         Ok(Err(e)) => tracing::warn!("{phase}: thumbnail media stats SQL failed: {e}"),

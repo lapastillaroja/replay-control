@@ -20,7 +20,7 @@ Measured on Pi 5 (2GB) with a 23K game library: idle RSS is ~44MB (binary + embe
 
 ### 1. Box art resolution: DB source of truth
 
-Box art URLs are stored in `game_library.box_art_url` during background enrichment. The request path reads from DB only — no filesystem access, no in-memory image index. See the "In-memory ImageIndex cache" entry in Rejected Alternatives for the previous approach and why it was replaced.
+Background enrichment stores box art URLs in `game_library.box_art_url` for library lists. Game details can also need screenshots, title images or fallback artwork. For those lookups, the [startup scan](startup-pipeline.md#phase-2-startup-library-scan) retains filenames. Checking one directory timestamp avoids listing thousands of files on each fuzzy match. File validation still happens on disk for matching candidates.
 
 **Files**: `crates/app/src/api/library/enrichment.rs`, `crates/core-server/src/library/enrichment.rs`
 

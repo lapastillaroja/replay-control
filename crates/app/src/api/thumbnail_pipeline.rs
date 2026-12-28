@@ -5,6 +5,7 @@ use super::AppState;
 use super::activity::{Activity, ActivityGuard, ThumbnailPhase, ThumbnailProgress};
 use replay_control_core::systems::system_thumbnail_repos;
 use replay_control_core_server::library_db::LibraryDb;
+use replay_control_core_server::thumbnails::scan_media_stats;
 
 /// Acquire a write lock, panicking on poison with a standard message.
 fn write_lock<'a, T>(
@@ -437,10 +438,10 @@ impl ThumbnailPipeline {
         }
 
         let media_stats_root = storage_root.clone();
-        let media_stats = tokio::task::spawn_blocking(move || {
-            replay_control_core_server::thumbnails::scan_media_stats(&media_stats_root)
-        })
-        .await;
+        let directories = state.thumbnail_directories.clone();
+        let media_stats =
+            tokio::task::spawn_blocking(move || scan_media_stats(&media_stats_root, &directories))
+                .await;
         match media_stats {
             Ok(stats) => {
                 let write = state

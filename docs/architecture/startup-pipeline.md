@@ -119,7 +119,9 @@ Long startup, rescan, rebuild, and watcher scans capture a storage generation to
 
 ROM file changes made by the user while a scan, rebuild, or identity pass is already running are not treated as a consistency guarantee for that same pass. The supported recovery is a later manual rescan after file changes settle.
 
-After all systems are reconciled, the pipeline continues directly into thumbnail-index recovery. WAL databases rely on SQLite's automatic checkpointing, so startup no longer forces a broad post-scan `library_pool.checkpoint()`.
+The media count also records filenames in each thumbnail directory. When an exact filename misses, game details reuse that list and check only plausible matches on disk. This avoids repeated directory walks on exFAT. The list refreshes when the directory modification time changes. A storage switch clears the lists, and a rescan rebuilds them even if timestamps stayed the same. Orphan cleanup always walks the live directories.
+
+The pipeline then continues into thumbnail-index recovery. WAL databases rely on SQLite's automatic checkpointing, so startup no longer forces a broad post-scan `library_pool.checkpoint()`.
 
 ## Phase 3: Thumbnail Index Rebuild
 

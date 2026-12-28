@@ -547,6 +547,7 @@ async fn enrich_detail_fields(
     ] {
         if target.is_none() {
             *target = resolve_image_on_disk(
+                &state.thumbnail_directories,
                 arcade_display.map(str::to_owned),
                 base.clone(),
                 kind.media_dir(),
@@ -661,6 +662,7 @@ pub(crate) async fn resolve_box_art_url(
 ) -> Option<String> {
     let override_path = read_boxart_override(state, system, rom_filename).await;
     resolve_effective_box_art_url(
+        &state.thumbnail_directories,
         &state.storage().rc_dir(),
         system,
         rom_filename,

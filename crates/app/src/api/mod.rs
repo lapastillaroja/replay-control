@@ -121,6 +121,7 @@ use replay_control_core_server::insiders::Insiders;
 use replay_control_core_server::roms::{StorageProbe, probe_storage_ready};
 use replay_control_core_server::settings::{UserPreferences, repositories};
 use replay_control_core_server::storage::{StorageKind, StorageLocation};
+use replay_control_core_server::thumbnails::ThumbnailDirectories;
 use replay_control_core_server::update::read_available_update;
 use replay_control_core_server::{
     library_db::LibraryDb, user_data::location, user_data_db::UserDataDb,
@@ -179,6 +180,7 @@ pub struct AppState {
     pub library: Arc<LibraryService>,
     /// Response-level cache for assembled recommendation payloads.
     pub response_cache: Arc<response_cache::ResponseCache>,
+    pub thumbnail_directories: ThumbnailDirectories,
     pub host: HostKind,
     standalone_root: Option<PathBuf>,
     /// Resolved settings store (owns the directory path for settings.cfg).
@@ -847,6 +849,7 @@ impl AppState {
             rom_watcher_status,
             replay_config: Arc::new(std::sync::RwLock::new(config)),
             library: Arc::new(LibraryService::new()),
+            thumbnail_directories: ThumbnailDirectories::default(),
             response_cache: Arc::new(response_cache::ResponseCache::new()),
             settings,
             insiders: Arc::new(Insiders::open(private_root.then_some(data_dir.root()))),
@@ -967,6 +970,7 @@ impl AppState {
     }
 
     fn bump_storage_generation(&self) {
+        self.thumbnail_directories.clear();
         self.storage_generation
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }

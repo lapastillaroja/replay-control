@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use super::thumbnails::{ThumbnailKind, is_valid_image, resolve_image_on_disk};
+use super::thumbnails::{
+    ThumbnailDirectories, ThumbnailKind, is_valid_image, resolve_image_on_disk,
+};
 
 /// Resolve the effective box art URL for a ROM.
 ///
@@ -8,6 +10,7 @@ use super::thumbnails::{ThumbnailKind, is_valid_image, resolve_image_on_disk};
 /// now-playing surfaces: valid user override, library-enriched URL, then
 /// filesystem fallback.
 pub async fn resolve_effective_box_art_url(
+    directories: &ThumbnailDirectories,
     rc_dir: &Path,
     system: &str,
     rom_filename: &str,
@@ -29,6 +32,7 @@ pub async fn resolve_effective_box_art_url(
     }
 
     resolve_image_on_disk(
+        directories,
         arcade_display.map(str::to_owned),
         media_base,
         ThumbnailKind::Boxart.media_dir(),

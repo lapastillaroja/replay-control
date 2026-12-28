@@ -3,8 +3,10 @@
 //! Used by both the thumbnail import pipeline (import.rs) and the runtime image
 //! cache (cache/images.rs) to avoid duplicating the multi-tier fuzzy matching logic.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+use std::time::SystemTime;
 
 use crate::thumbnails::{
     IMAGE_EXTENSIONS, base_title, is_real_image_file, is_valid_image_sync, strip_image_ext,
@@ -179,35 +181,136 @@ pub fn build_dir_index(dir: &Path, kind: &str) -> DirIndex {
     index
 }
 
+// Only cache names. The matcher must still validate file sizes and follow
+// Libretro redirects, which can change without touching the directory.
+#[derive(Default, Clone)]
+pub struct ThumbnailDirectories {
+    listings: Arc<RwLock<HashMap<PathBuf, Listing>>>,
+}
+
+struct Listing {
+    modified: SystemTime,
+    names: Arc<[Box<str>]>,
+}
+
+impl ThumbnailDirectories {
+    pub fn clear(&self) {
+        self.listings.write().unwrap().clear();
+    }
+
+    pub(super) fn remember(
+        &self,
+        dir: &Path,
+        modified: SystemTime,
+        names: Vec<Box<str>>,
+    ) -> Arc<[Box<str>]> {
+        let names: Arc<[Box<str>]> = names.into();
+        if dir.metadata().and_then(|m| m.modified()).ok() == Some(modified) {
+            let listing = Listing {
+                modified,
+                names: names.clone(),
+            };
+            self.listings
+                .write()
+                .unwrap()
+                .insert(dir.to_owned(), listing);
+        }
+        names
+    }
+
+    fn names(&self, dir: &Path) -> Option<Arc<[Box<str>]>> {
+        let modified = dir.metadata().and_then(|m| m.modified()).ok()?;
+        if let Some(listing) = self.listings.read().unwrap().get(dir)
+            && listing.modified == modified
+        {
+            return Some(listing.names.clone());
+        }
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(dir).ok()? {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            if strip_image_ext(&name).is_some() {
+                names.push(name.into_boxed_str());
+            }
+        }
+        Some(self.remember(dir, modified, names))
+    }
+}
+
+/// For one ROM, only stat names reachable through the resolver. A fake
+/// symlink can change the winner within a tier, so keep all matching names.
+pub(super) fn single_rom_index(
+    directories: &ThumbnailDirectories,
+    dir: &Path,
+    kind: &str,
+    rom: &str,
+    display: Option<&str>,
+) -> DirIndex {
+    let mut keys = HashMap::<Tier, HashSet<String>>::new();
+    for source in display.into_iter().map(Some).chain([None]) {
+        lookup_keys(rom, source, |tier, key| {
+            keys.entry(tier).or_default().insert(key.to_owned());
+            None::<()>
+        });
+    }
+    let has = |tier, key: &str| keys.get(&tier).is_some_and(|set| set.contains(key));
+    scan_dir(dir, kind, false, directories.names(dir), |stem| {
+        if has(Tier::Exact, stem) || has(Tier::CaseInsensitive, &stem.to_lowercase()) {
+            return true;
+        }
+        let base = base_title(stem);
+        has(Tier::Fuzzy, &base)
+            || has(Tier::Version, strip_version(&base))
+            || has(Tier::Aggressive, &normalize_aggressive(&base))
+            || keys
+                .get(&Tier::Compact)
+                .is_some_and(|set| set.contains(&normalize_aggressive_compact(&base)))
+    })
+    .index
+}
+
 /// Scan `dir` once, always building the resolver index; when `collect_files`,
 /// also gather the real image files from the same snapshot as the deletion-
 /// candidate set. Libretro fake-symlink stubs resolve into the index so matching
 /// can find their targets, but only real image files are candidates — never a
 /// directory whose metadata length happens to reach the validity threshold.
-fn scan_dir(dir: &Path, kind: &str, collect_files: bool) -> DirScan {
+fn scan_dir(
+    dir: &Path,
+    kind: &str,
+    collect_files: bool,
+    names: Option<Arc<[Box<str>]>>,
+    include: impl Fn(&str) -> bool,
+) -> DirScan {
     let mut scan = DirScan::default();
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            let Some(stem) = strip_image_ext(&name) else {
-                continue;
-            };
-            let path = entry.path();
-            // Real image files only (is_real_image_file: non-symlink regular file
-            // >= 200 bytes) — never a directory, an OS symlink, or a fake-symlink
-            // stub (a tiny text file, handled by the else branch). The on-disk
-            // fast path uses the SAME predicate, so serve and cleanup classify
-            // every entry identically.
-            if is_real_image_file(&path) {
-                let relative = format!("{kind}/{name}");
-                scan.index.insert(stem, relative.clone());
-                if collect_files {
-                    scan.valid_files.push((relative, path));
-                }
-            } else if let Some(target) = try_resolve_fake_symlink_sync(&path, dir) {
-                scan.index.insert(stem, format!("{kind}/{target}"));
+    let mut visit = |name: &str| {
+        let Some(stem) = strip_image_ext(name) else {
+            return;
+        };
+        if !include(stem) {
+            return;
+        }
+        let path = dir.join(name);
+        // Real image files only (is_real_image_file: non-symlink regular file
+        // >= 200 bytes) — never a directory, an OS symlink, or a fake-symlink
+        // stub (a tiny text file, handled by the else branch). The on-disk
+        // fast path uses the SAME predicate, so serve and cleanup classify
+        // every entry identically.
+        if is_real_image_file(&path) {
+            let relative = format!("{kind}/{name}");
+            scan.index.insert(stem, relative.clone());
+            if collect_files {
+                scan.valid_files.push((relative, path));
             }
+        } else if let Some(target) = try_resolve_fake_symlink_sync(&path, dir) {
+            scan.index.insert(stem, format!("{kind}/{target}"));
+        }
+    };
+    if let Some(names) = names {
+        for name in names.iter() {
+            visit(name);
+        }
+    } else if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            visit(&entry.file_name().to_string_lossy());
         }
     }
     if collect_files {
@@ -222,7 +325,7 @@ fn scan_dir(dir: &Path, kind: &str, collect_files: bool) -> DirScan {
 /// Libretro fake-symlink stubs are resolved into the index so matching can find
 /// their targets, but only real image files are included in `valid_files`.
 pub fn scan_dir_with_symlinks(dir: &Path, kind: &str) -> DirScan {
-    scan_dir(dir, kind, true)
+    scan_dir(dir, kind, true, None, |_| true)
 }
 
 /// Build a `DirIndex` and additionally resolve libretro fake-symlink stubs
@@ -232,7 +335,7 @@ pub fn scan_dir_with_symlinks(dir: &Path, kind: &str) -> DirScan {
 /// resolver and enrichment; it skips collecting the deletion-candidate set that
 /// only orphan cleanup needs (via [`scan_dir_with_symlinks`]).
 pub fn build_dir_index_with_symlinks(dir: &Path, kind: &str) -> DirIndex {
-    scan_dir(dir, kind, false).index
+    scan_dir(dir, kind, false, None, |_| true).index
 }
 
 /// Resolve one ROM to its image in `index` — the single resolution entry point
@@ -289,36 +392,69 @@ pub fn find_best_match(
     rom_filename: &str,
     arcade_display: Option<&str>,
 ) -> Option<String> {
+    lookup_keys(rom_filename, arcade_display, |tier, key| {
+        tier.get(index).get(key).cloned()
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Tier {
+    Exact,
+    CaseInsensitive,
+    Fuzzy,
+    Version,
+    Aggressive,
+    Compact,
+}
+
+impl Tier {
+    fn get(self, index: &DirIndex) -> &HashMap<String, String> {
+        match self {
+            Self::Exact => &index.exact,
+            Self::CaseInsensitive => &index.exact_ci,
+            Self::Fuzzy => &index.fuzzy,
+            Self::Version => &index.version,
+            Self::Aggressive => &index.aggressive,
+            Self::Compact => &index.aggressive_compact,
+        }
+    }
+}
+
+fn lookup_keys<T>(
+    rom_filename: &str,
+    arcade_display: Option<&str>,
+    mut lookup: impl FnMut(Tier, &str) -> Option<T>,
+) -> Option<T> {
     let stem = match_stem(rom_filename);
     let source = arcade_display.unwrap_or(stem);
     let thumb_name = thumbnail_filename(source);
 
     // exact
-    if let Some(path) = index.exact.get(&thumb_name) {
-        return Some(path.clone());
+    if let Some(path) = lookup(Tier::Exact, &thumb_name) {
+        return Some(path);
     }
 
     // Colon variants for arcade games.
     if source.contains(':') {
         let dash = thumbnail_filename(&source.replace(": ", " - ").replace(':', " -"));
-        if let Some(path) = index.exact.get(&dash) {
-            return Some(path.clone());
+        if let Some(path) = lookup(Tier::Exact, &dash) {
+            return Some(path);
         }
         let drop = thumbnail_filename(&source.replace(": ", " ").replace(':', ""));
-        if let Some(path) = index.exact.get(&drop) {
-            return Some(path.clone());
+        if let Some(path) = lookup(Tier::Exact, &drop) {
+            return Some(path);
         }
     }
 
     // case-insensitive exact (preserves region tags)
-    if let Some(path) = index.exact_ci.get(&thumb_name.to_lowercase()) {
-        return Some(path.clone());
+    if let Some(path) = lookup(Tier::CaseInsensitive, &thumb_name.to_lowercase()) {
+        return Some(path);
     }
 
     // base title (strip tags)
     let base = base_title(&thumb_name);
-    if let Some(path) = index.fuzzy.get(&base) {
-        return Some(path.clone());
+    if let Some(path) = lookup(Tier::Fuzzy, &base) {
+        return Some(path);
     }
 
     // tilde dual-title split — try each half through exact + fuzzy.
@@ -330,12 +466,12 @@ pub fn find_best_match(
         for half in source.split(" ~ ") {
             let half = half.trim();
             let half_thumb = thumbnail_filename(half);
-            if let Some(path) = index.exact.get(&half_thumb) {
-                return Some(path.clone());
+            if let Some(path) = lookup(Tier::Exact, &half_thumb) {
+                return Some(path);
             }
             let half_base = base_title(&half_thumb);
-            if let Some(path) = index.fuzzy.get(&half_base) {
-                return Some(path.clone());
+            if let Some(path) = lookup(Tier::Fuzzy, &half_base) {
+                return Some(path);
             }
         }
     }
@@ -343,9 +479,9 @@ pub fn find_best_match(
     // version-stripped
     let vs = strip_version(&base);
     if vs.len() < base.len()
-        && let Some(path) = index.fuzzy.get(vs).or_else(|| index.version.get(vs))
+        && let Some(path) = lookup(Tier::Fuzzy, vs).or_else(|| lookup(Tier::Version, vs))
     {
-        return Some(path.clone());
+        return Some(path);
     }
 
     // slash/underscore dual-title split — for "A / B" or "A _ B" names,
@@ -368,12 +504,12 @@ pub fn find_best_match(
                 continue;
             }
             let half_thumb = thumbnail_filename(half);
-            if let Some(path) = index.exact.get(&half_thumb) {
-                return Some(path.clone());
+            if let Some(path) = lookup(Tier::Exact, &half_thumb) {
+                return Some(path);
             }
             let half_base = base_title(&half_thumb);
-            if let Some(path) = index.fuzzy.get(&half_base) {
-                return Some(path.clone());
+            if let Some(path) = lookup(Tier::Fuzzy, &half_base) {
+                return Some(path);
             }
         }
     }
@@ -381,9 +517,9 @@ pub fn find_best_match(
     // aggressive normalization (strip all punctuation, keep spaces)
     let agg = normalize_aggressive(&base);
     if !agg.is_empty()
-        && let Some(path) = index.aggressive.get(&agg)
+        && let Some(path) = lookup(Tier::Aggressive, &agg)
     {
-        return Some(path.clone());
+        return Some(path);
     }
 
     // compact-aggressive (also strips spaces). Mirror of
@@ -393,9 +529,9 @@ pub fn find_best_match(
     if !agg.contains(' ') {
         let agg_compact = normalize_aggressive_compact(&base);
         if !agg_compact.is_empty()
-            && let Some(path) = index.aggressive_compact.get(&agg_compact)
+            && let Some(path) = lookup(Tier::Compact, &agg_compact)
         {
-            return Some(path.clone());
+            return Some(path);
         }
     }
 
@@ -494,6 +630,43 @@ fn collect_tag_words(filename: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::thumbnails::{scan_media_stats, system_media_dir};
+    use std::fs::{self, File};
+
+    #[test]
+    fn media_count_primes_fuzzy_lookups_and_directory_changes_refresh_them() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = system_media_dir(root.path(), "arcade_fbneo").join("snap");
+        fs::create_dir_all(&dir).unwrap();
+        let original = "DoDonPachi SaiDaiOuJou (2012_ 4_20).png";
+        fs::write(dir.join(original), [0; 201]).unwrap();
+        let directories = ThumbnailDirectories::default();
+        let stats = scan_media_stats(root.path(), &directories);
+        assert_eq!(stats[0].file_count, 1);
+        let first = directories.listings.read().unwrap()[&dir].names.clone();
+        let resolve = || {
+            let display = Some("DoDonPachi SaiDaiOuJou (Japan, 2012/ 4/20)");
+            let index = single_rom_index(&directories, &dir, "snap", "ddpsdoj.zip", display);
+            resolve_thumbnail(&index, "ddpsdoj.zip", display)
+        };
+        assert_eq!(resolve(), Some(format!("snap/{original}")));
+        assert!(Arc::ptr_eq(&first, &directories.names(&dir).unwrap()));
+
+        fs::write(dir.join(original), []).unwrap();
+        assert_eq!(resolve(), None);
+        fs::write(dir.join("DoDonPachi SaiDaiOuJou.png"), [0; 201]).unwrap();
+        File::open(&dir)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert_eq!(
+            resolve().as_deref(),
+            Some("snap/DoDonPachi SaiDaiOuJou.png")
+        );
+        assert!(!Arc::ptr_eq(&first, &directories.names(&dir).unwrap()));
+        directories.clear();
+        assert!(directories.listings.read().unwrap().is_empty());
+    }
 
     /// Helper to build a DirIndex from a list of (stem, relative_path) pairs.
     fn index_from(entries: &[(&str, &str)]) -> DirIndex {
@@ -502,6 +675,52 @@ mod tests {
             index.insert(stem, path.to_string());
         }
         index
+    }
+
+    #[test]
+    fn single_rom_scan_agrees_with_cleanup_including_redirects_and_ties() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "Target.png",
+            "Game (Europe).jpg",
+            "Game (USA).png",
+            "set.png",
+            "Street Fighter 2.png",
+            "First.png",
+            "Galaga '88.png",
+            "Another - Title.png",
+        ] {
+            std::fs::write(root.join(name), [0u8; 201]).unwrap();
+        }
+        std::fs::write(root.join("Redirect.png"), "Target.png").unwrap();
+        std::fs::write(root.join("Invalid.png"), "missing.png").unwrap();
+        let full = scan_dir_with_symlinks(root, "snap").index;
+        for display in [
+            "Game (World)",
+            "Street Fighter II",
+            "First ~ Other",
+            "Galaga88",
+            "Another: Title",
+            "Redirect",
+            "Invalid",
+            "First / Second",
+            "GAME (USA)",
+        ] {
+            let index = single_rom_index(
+                &ThumbnailDirectories::default(),
+                root,
+                "snap",
+                "set.zip",
+                Some(display),
+            );
+            assert_eq!(
+                resolve_thumbnail(&index, "set.zip", Some(display)),
+                resolve_thumbnail(&full, "set.zip", Some(display)),
+                "{display}"
+            );
+            assert!(!index.exact.contains_key("Target"));
+        }
     }
 
     #[test]
