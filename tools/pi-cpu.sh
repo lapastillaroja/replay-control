@@ -27,12 +27,14 @@
 # is intentionally light — under heavy load use load-test.sh instead.
 
 set -euo pipefail
+source "$(dirname "$0")/bench-paths.sh"
 
 PI_USER="${PI_USER:-root}"
 PI_PASSWORD="${PI_PASS:-replayos}"
 PI_IP="${PI_IP:-replay.local}"
 PI_PORT="${PI_PORT:-8080}"
-SERVICE="replay-control"
+SERVICE=${PI_SERVICE:-replay-control}
+[[ $SERVICE =~ ^[a-zA-Z0-9_.@-]+$ ]] || { echo "Invalid PI_SERVICE" >&2; exit 2; }
 SSH_OPTS=(-o LogLevel=ERROR -o ConnectTimeout=10)
 if [[ -n ${PI_KNOWN_HOSTS:-} ]]; then
     SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PI_KNOWN_HOSTS")
@@ -95,12 +97,12 @@ fi
 if [[ $MODE == browse ]]; then
     BROWSE_PATHS=(
         "/"
-        "/search?system=nintendo_nes"
-        "/search?system=sega_smd"
+        "${system_prefix}nintendo_nes"
+        "${system_prefix}sega_smd"
         "/search?q=mario"
         "${BENCH_GAME_PATH:-/favorites}"
-        "/playlists"
     )
+    if $playlists; then BROWSE_PATHS+=("/playlists"); else BROWSE_PATHS+=("/favorites"); fi
     BASE="${PI_SCHEME}://${PI_IP}:${PI_PORT}"
     for path in "${BROWSE_PATHS[@]}"; do
         status=$(curl -sS -o /dev/null --compressed --max-time 30 -w '%{http_code}' "$BASE$path")

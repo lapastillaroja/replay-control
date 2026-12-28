@@ -22,7 +22,8 @@ set -euo pipefail
 PI_USER="${PI_USER:-root}"
 PI_PASSWORD="${PI_PASS:-replayos}"
 PI_IP="${PI_IP:-replay.local}"
-SERVICE="replay-control"
+SERVICE=${PI_SERVICE:-replay-control}
+[[ $SERVICE =~ ^[a-zA-Z0-9_.@-]+$ ]] || { echo "Invalid PI_SERVICE" >&2; exit 2; }
 SSH_OPTS=(-o LogLevel=ERROR -o ConnectTimeout=10)
 if [[ -n ${PI_KNOWN_HOSTS:-} ]]; then
     SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PI_KNOWN_HOSTS")

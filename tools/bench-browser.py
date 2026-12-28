@@ -7,6 +7,7 @@ import os
 import statistics
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -27,6 +28,9 @@ def measure(page, url):
         raise RuntimeError(f"Unexpected response for {url}")
     page.locator(".initial-loading-shell").wait_for(state="hidden")
     page.wait_for_function("window.hydratedAt !== undefined")
+    path = urlsplit(url).path.rstrip("/")
+    if path.startswith("/games/") and path.count("/") >= 3:
+        page.locator(".game-detail-title-wrap").first.wait_for(state="visible")
     return round(page.evaluate("window.hydratedAt"))
 
 

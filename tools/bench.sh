@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/bench-paths.sh"
 
 # Performance benchmark suite for Replay Control App.
 # Measures TTFB, total time, response sizes, asset sizes,
@@ -10,6 +11,7 @@ TAG=""
 SKIP_LIGHTHOUSE=false
 SKIP_AB=false
 BROWSER=false
+GAME_PATHS=()
 export LC_ALL=C
 RUNS=3
 RESULTS_DIR="$(cd "$(dirname "$0")" && pwd)/bench-results"
@@ -24,6 +26,7 @@ Options:
   --skip-lighthouse   Skip Lighthouse headless tests
   --skip-ab           Skip Apache Bench load tests
   --browser           Measure time to hydration in Chromium with Playwright
+  --game <path>       Include a URL-encoded /games/ path (repeatable)
   --runs <n>          Number of runs per endpoint (default: 3)
   -h, --help          Show this help
 EOF
@@ -37,6 +40,10 @@ while [[ $# -gt 0 ]]; do
         --skip-lighthouse) SKIP_LIGHTHOUSE=true; shift ;;
         --skip-ab)   SKIP_AB=true; shift ;;
         --browser)   BROWSER=true; shift ;;
+        --game)
+            [[ ${2:-} == /games/*/* ]] || { echo 'Expected /games/system/filename' >&2; exit 1; }
+            GAME_PATHS+=("$2")
+            shift 2 ;;
         --runs)      RUNS="$2"; shift 2 ;;
         -h|--help)   usage ;;
         *) echo "Unknown option: $1"; usage ;;
@@ -176,25 +183,32 @@ bench_endpoint "Home /" \
     "${TARGET}/"
 
 bench_endpoint "Games NES" \
-    "${TARGET}/search?system=nintendo_nes"
+    "${TARGET}${system_prefix}nintendo_nes"
 
 bench_endpoint "Games Arcade" \
-    "${TARGET}/search?system=${BENCH_ARCADE_SYSTEM:-arcade_mame}"
+    "${TARGET}${system_prefix}${BENCH_ARCADE_SYSTEM:-arcade_mame}"
 
-bench_endpoint "Games SNES" "$TARGET/search?system=nintendo_snes"
-bench_endpoint "Games Mega Drive" "$TARGET/search?system=sega_smd"
+bench_endpoint "Games SNES" "$TARGET${system_prefix}nintendo_snes"
+bench_endpoint "Games Mega Drive" "$TARGET${system_prefix}sega_smd"
 bench_endpoint "Search sonic" "$TARGET/search?q=sonic"
 bench_endpoint "Favourites" "$TARGET/favorites"
-bench_endpoint "Playlists" "$TARGET/playlists"
+if $playlists; then
+    bench_endpoint "Playlists" "$TARGET/playlists"
+fi
 bench_endpoint "Search mario" "$TARGET/search?q=mario"
 bench_endpoint "Search street fighter" "$TARGET/search?q=street%20fighter"
 bench_endpoint "Search an" "$TARGET/search?q=an"
 for key in GAME PLAYLIST SMART_PLAYLIST; do
+    if ! $playlists && [[ $key != GAME ]]; then continue; fi
     var="BENCH_${key}_PATH"
     if [[ -n ${!var:-} ]]; then
         [[ ${!var} == /* ]] || { echo "Expected a relative path for $var" >&2; exit 1; }
         bench_endpoint "${key//_/ } detail" "$TARGET${!var}"
     fi
+done
+
+for i in "${!GAME_PATHS[@]}"; do
+    bench_endpoint "Game $((i+1))" "$TARGET${GAME_PATHS[$i]}"
 done
 
 echo ""
@@ -236,7 +250,7 @@ WASM_URL_PATH=$(grep -oEm1 'href="/static/pkg/replay_control_app(\.[a-f0-9]+)?\.
 measure_asset "WASM bundle" "$WASM_URL_PATH"
 measure_asset "CSS" "/static/style.css"
 measure_asset "Home HTML" "/"
-measure_asset "Games NES HTML" "/search?system=nintendo_nes"
+measure_asset "Games NES HTML" "${system_prefix}nintendo_nes"
 echo ""
 
 BROWSER_RESULTS='[]'
@@ -304,7 +318,7 @@ if [[ "$SKIP_LIGHTHOUSE" == "false" ]] && [[ -n "$LIGHTHOUSE_CMD" ]]; then
     }
 
     run_lighthouse "Home /" "${TARGET}/"
-    run_lighthouse "Games NES" "${TARGET}/search?system=nintendo_nes"
+    run_lighthouse "Games NES" "${TARGET}${system_prefix}nintendo_nes"
     echo ""
 elif [[ "$SKIP_LIGHTHOUSE" == "false" ]]; then
     echo "(Skipping Lighthouse — not installed)"
@@ -346,7 +360,7 @@ if [[ "$SKIP_AB" == "false" ]] && command -v ab &>/dev/null; then
     }
 
     run_ab "Home /" "${TARGET}/"
-    run_ab "Games NES" "${TARGET}/search?system=nintendo_nes"
+    run_ab "Games NES" "${TARGET}${system_prefix}nintendo_nes"
     echo ""
 elif [[ "$SKIP_AB" == "false" ]]; then
     echo "(Skipping load test — ab not installed)"

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source "$(dirname "$0")/bench-paths.sh"
 
 # Load test script for Replay Control App using Apache Bench (ab).
 # Tests multiple endpoints at increasing concurrency levels, runs a mixed
@@ -54,21 +55,25 @@ declare -a EP_PATHS=(
     "/search?q=sonic"
     "/search?q=street%20fighter"
     "/search?q=an"
-    "/search?system=nintendo_snes"
-    "/search?system=sega_smd"
+    "${system_prefix}nintendo_snes"
+    "${system_prefix}sega_smd"
     "${BENCH_GAME_PATH:-/games/nintendo_snes/Super%20Mario%20World%20(USA).sfc}"
 )
 
-EP_LABELS+=("Favourites" "Playlists")
-EP_PATHS+=("/favorites" "/playlists")
-for key in PLAYLIST SMART_PLAYLIST; do
-    var="BENCH_${key}_PATH"
-    if [[ -n ${!var:-} ]]; then
-        [[ ${!var} == /* ]] || { echo "Expected a relative path for $var" >&2; exit 1; }
-        EP_LABELS+=("${key//_/ } detail")
-        EP_PATHS+=("${!var}")
-    fi
-done
+EP_LABELS+=("Favourites")
+EP_PATHS+=("/favorites")
+if $playlists; then
+    EP_LABELS+=("Playlists")
+    EP_PATHS+=("/playlists")
+    for key in PLAYLIST SMART_PLAYLIST; do
+        var="BENCH_${key}_PATH"
+        if [[ -n ${!var:-} ]]; then
+            [[ ${!var} == /* ]] || { echo "Expected a relative path for $var" >&2; exit 1; }
+            EP_LABELS+=("${key//_/ } detail")
+            EP_PATHS+=("${!var}")
+        fi
+    done
+fi
 
 # Limit expensive queries to the levels used in the published measurements.
 levels() {

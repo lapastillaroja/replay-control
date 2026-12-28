@@ -47,6 +47,10 @@ unset BENCH_COOKIE
 
 Sign out of the test session afterwards. The default sweep sends 50 requests per page at concurrency 1, 5 and 10. Home also runs at 20 and 30. The mixed test runs Home and three searches together with five concurrent requests each. Use `BENCH_FULL_SWEEP=1` only for dedicated stress testing to extend every page to 20 and 30.
 
+For an artwork regression check, add `--game /games/arcade_fbneo/ddpsdoj.zip --game /games/arcade_mame/dfkbl.zip` to the `bench.sh` command if both games are installed. Each extra page appears as Game 1, Game 2 and so on, in argument order. The browser check verifies that each game opened successfully.
+
+For paired tests, export `BENCH_COMPARE=1.x` on 1.3.2 and `BENCH_COMPARE=modern` on RC2. Both runs omit playlists and use the appropriate system pages. Keep the same game paths, storage and client. If testing a temporary service, set `PI_SERVICE` to its systemd unit name for CPU and memory sampling. Leave both variables unset for the usual RC2 suite.
+
 For a separate startup memory run, `tools/pi-memory.sh --restart --series --json` restarts the service and starts sampling after five seconds. This interrupts any active sessions.
 
 ## Assets
