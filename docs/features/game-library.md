@@ -27,6 +27,8 @@ On Raspberry Pi 4 and 5, RePlayOS 2.2.19 adds a **Native Games** collection for 
 - ScummVM games can also stay in the separate **ScummVM** collection on all supported Pi models. Use a `.svm` or `.scummvm` launcher beside the game data, or a `.zsvm` archive. RePlayOS 2.2.19 loads these directly and no longer uses ScummVM playlists. Keep archive names stable so RePlayOS can find changes saved alongside each game.
 - Duke Nukem II (`.zdkn`), Castle of Illusion (`.zcoi`) and Alone in the Dark – Derceto Redux (`.zaitd`) require a compatible RePlayOS build. Replay Control asks for Insider access only when RePlayOS lists native ports as an Insider feature.
 
+Replay Control shows full ScummVM titles offline in both collections, Favourites and Recently Played. Use the **Filename ID** from the [RePlayOS ScummVM list](https://www.replayos.com/scummvm_db/), for example `scumm_monkey.zsvm`. Short IDs such as `monkey.zsvm` also work when the list marks them **Unique**. If multiple engines share an ID, include the engine prefix. Unknown IDs keep their filename-based title.
+
 See the [RePlayOS Native Games setup guide](https://www.replayos.com/native_games/) for package formats and installation instructions.
 
 ## System Game List

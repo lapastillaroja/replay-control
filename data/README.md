@@ -26,6 +26,7 @@ After cloning the repo, run the download scripts before building:
 | `upstream/no-intro/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | No-Intro DAT files (ROM identification by CRC32) |
 | `upstream/libretro-meta/genre/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | Genre classification by CRC32 |
 | `upstream/libretro-meta/maxusers/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | Player count by CRC32 |
+| `upstream/scummvm-names.json` | [RePlayOS ScummVM Game IDs](https://www.replayos.com/scummvm_db/) | Engine-qualified filename IDs and unambiguous short IDs mapped to display titles |
 | `upstream/thegamesdb-latest.json` | [TheGamesDB](https://thegamesdb.net) | Rich metadata (year, genre, developer, players) |
 
 ### Arcade metadata (`download-arcade-data.sh`)

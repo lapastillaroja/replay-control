@@ -1,13 +1,15 @@
-"""Exercise the optional name import with synthetic IDs."""
+"""Exercise the RePlayOS name import with synthetic IDs."""
 
+import json
 import runpy
 from pathlib import Path
 
 import pytest
 
-read_names = runpy.run_path(
-    str(Path(__file__).resolve().parents[2] / "scripts/import-scummvm-names.py")
-)["read_names"]
+extract = runpy.run_path(
+    str(Path(__file__).resolve().parents[2] / "scripts/extract-scummvm-names.py")
+)
+read_names = extract["read_names"]
 
 
 def row(game, engine, title, mode="Unique"):
@@ -35,3 +37,15 @@ def test_unique_and_ambiguous_ids():
 def test_rejects_missing_or_inconsistent_data(html):
     with pytest.raises(ValueError):
         read_names(html)
+
+
+def test_refresh_rejects_truncated_table_without_losing_existing_data(tmp_path):
+    snapshot = tmp_path / "names.json"
+    page = "<table>" + row("SomeID", "Engine", "Último &amp; 最後")
+    extract["write_snapshot"](page + "</table>", snapshot)
+    with pytest.raises(ValueError):
+        extract["write_snapshot"](page, snapshot)
+    assert json.loads(snapshot.read_text()) == {
+        "someid": "Último & 最後",
+        "engine_someid": "Último & 最後",
+    }

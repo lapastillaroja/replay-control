@@ -1,6 +1,6 @@
 //! Build catalog.sqlite from metadata sources or bundled fixtures.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -166,6 +166,11 @@ fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
             alternate_name TEXT NOT NULL
         );
         CREATE INDEX idx_ra_game ON rom_alternate(canonical_game_id, system);
+
+        CREATE TABLE scummvm_name (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL
+        ) WITHOUT ROWID;
 
         CREATE TABLE series_entry (
             id INTEGER PRIMARY KEY,
@@ -858,6 +863,30 @@ fn status_str(status: &str) -> &'static str {
 /// source-of-truth file. Populated by the download scripts under `data/upstream`.
 fn upstream(sources_dir: &Path) -> PathBuf {
     sources_dir.join("upstream")
+}
+
+fn insert_scummvm_names(
+    conn: &Connection,
+    sources_dir: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = upstream(sources_dir).join("scummvm-names.json");
+    if !path.exists() {
+        return Ok(()); // --allow-partial
+    }
+    let names: BTreeMap<String, String> =
+        serde_json::from_reader(BufReader::new(File::open(path)?))?;
+    if names.is_empty() {
+        return Err("Empty ScummVM snapshot".into());
+    }
+    let tx = conn.unchecked_transaction()?;
+    let mut stmt = tx.prepare("INSERT INTO scummvm_name (id, title) VALUES (?1, ?2)")?;
+    for (id, title) in &names {
+        stmt.execute([id, title])?;
+    }
+    drop(stmt);
+    tx.commit()?;
+    eprintln!("ScummVM: loaded {} filename IDs", names.len());
+    Ok(())
 }
 
 fn insert_arcade_games(conn: &Connection, sources_dir: &Path) -> rusqlite::Result<()> {
@@ -3140,6 +3169,7 @@ const REQUIRED_SOURCES: &[RequiredSource] = &[
         path: "upstream/no-intro",
         suffix: ".dat",
     },
+    RequiredSource::File("upstream/scummvm-names.json"),
     RequiredSource::File("upstream/thegamesdb-latest.json"),
     RequiredSource::File("arcade/flycast_games.csv"),
     // ── Arcade overlays (categories, player counts) ──
@@ -3337,6 +3367,7 @@ fn main() {
     create_schema(&conn).expect("Failed to create schema");
 
     let tgdb_data = load_tgdb_data(&sources_dir);
+    insert_scummvm_names(&conn, &sources_dir).expect("Failed to insert ScummVM names");
     insert_arcade_games(&conn, &sources_dir).expect("Failed to insert arcade games");
     insert_console_games(&conn, &sources_dir, &tgdb_data).expect("Failed to insert console games");
     insert_amiga_games(&conn, &sources_dir, &tgdb_data).expect("Failed to insert Amiga games");
@@ -3414,7 +3445,33 @@ mod tests {
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use rusqlite::OptionalExtension;
+
     use super::*;
+
+    #[test]
+    fn scummvm_snapshot_resolves_only_unambiguous_bare_ids() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/fixtures");
+        insert_scummvm_names(&conn, &fixtures).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT title FROM scummvm_name WHERE id = ?1")
+            .unwrap();
+        let mut title = |id: &str| {
+            stmt.query_row([id], |row| row.get::<_, String>(0))
+                .optional()
+                .unwrap()
+        };
+        assert_eq!(
+            title("monkey").as_deref(),
+            Some("The Secret of Monkey Island")
+        );
+        assert_eq!(title("scumm_monkey"), title("monkey"));
+        assert_eq!(title("abduction"), None);
+        assert_eq!(title("ags_abduction").as_deref(), Some("Abduction"));
+        assert_ne!(title("glk_abduction"), title("ags_abduction"));
+    }
 
     fn temp_sources_dir() -> PathBuf {
         let unique = SystemTime::now()

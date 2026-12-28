@@ -119,6 +119,10 @@ Alternate names for canonical console games. Used to seed `library.db.game_alias
 
 **Sample usage**: catalog matching loads aliases for a matched `canonical_game_id` and inserts them into `library.db.game_alias` for search/detail enrichment.
 
+### scummvm_name
+
+A shared lookup for ScummVM and Native Games launchers and archives. The primary key `id` stores the lowercase filename ID without its extension. Each alias maps directly to a display `title`. Ambiguous short IDs are omitted.
+
 ### series_entry
 
 Wikidata-derived series/franchise relationships.

@@ -1,9 +1,11 @@
-"""Import a saved RePlayOS ScummVM Game IDs page into a local catalog."""
+"""Convert the RePlayOS ScummVM Game IDs page into an offline catalog input."""
 import argparse
-import sqlite3
+import json
+import sys
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 class GameTable(HTMLParser):
@@ -51,19 +53,22 @@ def read_names(source):
     return names
 
 
+def write_snapshot(source, destination):
+    if "</table>" not in source:
+        raise ValueError("Incomplete ScummVM game table")
+    names = read_names(source)
+    with NamedTemporaryFile("w", encoding="utf8", dir=destination.parent, delete=False) as out:
+        json.dump(names, out, ensure_ascii=False, sort_keys=True, indent=2)
+        out.write("\n")
+    Path(out.name).replace(destination)
+    print(f"Imported {len(names)} ScummVM names")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("page", type=Path)
-    parser.add_argument("catalog", type=Path)
+    parser.add_argument("snapshot", type=Path)
     args = parser.parse_args()
-    names = read_names(args.page.read_text(encoding="utf8"))
-    with sqlite3.connect(args.catalog.resolve().as_uri() + "?mode=rw", uri=True) as db:
-        db.execute("SELECT key FROM db_meta LIMIT 1")
-        db.execute("BEGIN")
-        db.execute("DROP TABLE IF EXISTS scummvm_name")
-        db.execute("CREATE TABLE scummvm_name (id TEXT PRIMARY KEY, title TEXT NOT NULL) WITHOUT ROWID")
-        db.executemany("INSERT INTO scummvm_name VALUES (?, ?)", names.items())
-    print(f"Imported {len(names)} ScummVM names")
+    write_snapshot(sys.stdin.buffer.read().decode("utf8"), args.snapshot)
 
 
 if __name__ == "__main__":

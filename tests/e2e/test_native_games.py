@@ -24,6 +24,7 @@ def native_library():
         seed_rom("native_games", "Alone in the Dark - Derceto Redux.zaitd")
         seed_rom("native_games", "hidden.zip")
         seed_rom("scummvm", "another.zsvm")
+        seed_rom("scummvm", "MONKEY.zsvm")
         restart_app_and_scan(expect_systems=("scummvm", "native_games"))
         yield
     finally:
@@ -41,7 +42,9 @@ def test_native_formats_and_archive_detail(page, native_library):
     assert icon.evaluate("(img) => img.naturalWidth") > 0
 
     page.evaluate("window.nativeNavigation = true")
-    page.locator('a[href$="scumm_monkey.zsvm"]').click()
+    monkey = page.locator('a[href$="scumm_monkey.zsvm"]')
+    expect(monkey).to_contain_text("The Secret of Monkey Island")
+    monkey.click()
     expect(page.get_by_text("Renaming a ScummVM archive")).to_be_visible()
     assert page.evaluate("window.nativeNavigation === true")
     page.go_back()
@@ -50,3 +53,4 @@ def test_native_formats_and_archive_detail(page, native_library):
 
     goto_hydrated(page, "/search?system=scummvm")
     expect(page.locator('a[href$="another.zsvm"]')).to_have_count(1)
+    expect(page.locator('a[href$="MONKEY.zsvm"]')).to_contain_text("The Secret of Monkey Island")

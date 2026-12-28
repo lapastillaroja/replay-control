@@ -78,6 +78,7 @@ else
             upstream/mame2003plus.xml \
             upstream/mame0289-arcade.xml \
             upstream/no-intro \
+            upstream/scummvm-names.json \
             upstream/thegamesdb-latest.json \
             upstream/catver.ini \
             upstream/catver-mame-current.ini \

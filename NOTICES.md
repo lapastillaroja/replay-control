@@ -7,6 +7,9 @@ ROM identification databases.
 Source: [libretro-database](https://github.com/libretro/libretro-database)
 License: MIT
 
+### RePlayOS ScummVM Game IDs
+Game identifiers and display names from [RePlayOS](https://www.replayos.com/scummvm_db/), by Rubén Tomás Alonso (RTA). The catalog includes the lookup mappings only.
+
 ### TheGamesDB
 Game metadata (year, genre, developer, publisher, players, coop, rating).
 Source: [TheGamesDB](https://thegamesdb.net/)
