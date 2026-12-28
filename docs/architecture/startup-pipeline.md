@@ -74,7 +74,9 @@ The download-then-refresh path (`spawn_external_metadata_download_and_refresh`) 
 
 Claims `Activity::Startup { phase: Scanning }`. Works directly with the DB and filesystem (no request-time cache layer) to avoid circular dependencies.
 
-Startup runs a full recursive walk over every `visible_systems()` platform,
+Startup checks the stored enrichment version before walking the library. A new catalog or matcher forces discovery and enrichment in that same pass, reusing stored hashes. Only a complete pass records the new version. Startup counts downloaded media once after all systems finish.
+
+With unchanged inputs, startup runs a full recursive walk over every `visible_systems()` platform,
 then reconciles only systems whose durable scan fingerprint changed or whose
 previous pipeline state was incomplete:
 

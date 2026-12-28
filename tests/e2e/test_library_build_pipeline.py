@@ -16,6 +16,7 @@ from conftest import (
     container_logs,
     exec_checked,
     library_db_path,
+    new_logs_since,
     seed_rom,
     wait_for_activity_idle,
     wait_for_app,
@@ -134,10 +135,14 @@ def test_rebuild_streams_identity_progress_and_blocks_rescan(
 def test_startup_verification_skips_unchanged_systems_but_reconciles_touched_rom(
     isolated_container_library,
 ):
-    def restart_and_read_scan_token():
+    def restart_and_read_scan_token(*, expect_hashing=False):
+        before = container_logs()
         exec_checked("systemctl start replay-control")
         wait_for_app()
         wait_for_library_ready(["nintendo_nes"])
+        # Identity claims the activity slot asynchronously after startup goes idle.
+        if expect_hashing:
+            wait_for_new_log(before, "Identity phase: queued work finished", timeout=30)
         wait_for_activity_idle()
         return int(exec_checked(f"""python3 - <<'PYTHON'
 import sqlite3
@@ -150,11 +155,26 @@ PYTHON"""))
     seed_rom("nintendo_nes", "Startup.nes")
     # Initial identity matching can invalidate enrichment. Let the next
     # startup reconcile that change before comparing clean scans.
-    restart_and_read_scan_token()
+    restart_and_read_scan_token(expect_hashing=True)
     exec_checked("systemctl stop replay-control")
     first = restart_and_read_scan_token()
     exec_checked("systemctl stop replay-control")
     assert restart_and_read_scan_token() == first
     exec_checked("systemctl stop replay-control")
     exec_checked(f"touch -d '1 hour ago' '{rom}'")
-    assert restart_and_read_scan_token() > first
+    changed = restart_and_read_scan_token(expect_hashing=True)
+    assert changed > first
+
+    exec_checked("systemctl stop replay-control")
+    exec_checked(f"""python3 - <<'PYTHON'
+import sqlite3
+with sqlite3.connect("{library_db_path()}") as db:
+    changed = db.execute("UPDATE library_meta SET value='older' WHERE key='enrichment_inputs_version'")
+    assert changed.rowcount == 1
+PYTHON""")
+    logs = container_logs()
+    assert restart_and_read_scan_token() > changed
+    startup = new_logs_since(logs)
+    assert startup.count("library populate: done") == 1
+    assert startup.count("thumbnail media stats refreshed") == 1
+    assert "Enrichment reconcile stamped inputs version" in startup

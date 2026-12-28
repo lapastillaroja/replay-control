@@ -1,8 +1,11 @@
+use replay_control_core::error::Error as CoreError;
+use replay_control_core::rom_tags::RegionPreference;
 use replay_control_core::systems::system_thumbnail_repos;
 use replay_control_core_server::db_pool::rusqlite;
 use replay_control_core_server::game_entry_builder::HashIdentificationMethod;
+use replay_control_core_server::library::enrichment;
 use replay_control_core_server::library::manuals::legacy_layout;
-use replay_control_core_server::library_db::LibraryDb;
+use replay_control_core_server::library_db::{LibraryDb, library_meta};
 use replay_control_core_server::roms::{RomEntry, StorageProbe};
 use replay_control_core_server::storage::StorageLocation;
 use replay_control_core_server::thumbnail_manifest;
@@ -141,11 +144,12 @@ fn report_system(
     match progress {
         PopulateProgress::Startup => state.update_activity(|act| {
             if let Activity::Startup {
+                phase,
                 system,
                 enriching: e,
-                ..
             } = act
             {
+                *phase = StartupPhase::Scanning;
                 *system = display_name.to_string();
                 *e = enriching;
             }
@@ -288,7 +292,6 @@ pub(crate) async fn run_pipeline(state: &AppState) -> bool {
         };
 
         phase_library_verification(state).await;
-        phase_enrichment_inputs_reconcile(state).await;
         phase_reresolve_rc_hash_ra_ids(state).await;
 
         phase_auto_rebuild_thumbnail_index(state).await;
@@ -373,8 +376,6 @@ pub(crate) async fn scan_inputs_for_system(
         match state
             .library_reader
             .read(move |conn| {
-                use replay_control_core_server::library_db::library_meta;
-
                 let fingerprint =
                     LibraryDb::clean_startup_discovery_fingerprint(conn, &system_owned)?;
                 let stored_signature = library_meta::read_meta_result(
@@ -812,31 +813,46 @@ pub(crate) async fn reenrich_all_systems(state: &AppState) {
     state.invalidate_user_caches().await;
 }
 
-/// Phase 2: strict startup reconciliation across every visible system.
-///
-/// Works directly with the DB and filesystem — does NOT use UI summary
-/// views or stored ROM readers to avoid circular dependencies.
-async fn phase_library_verification(state: &AppState) {
-    let storage = state.storage();
-    let generation = state.storage_generation();
-    let region_pref = state.region_preference();
-    let region_secondary = state.region_preference_secondary();
+fn startup_scan_options(current: Option<&str>, stored: Option<&str>) -> ScanOptions {
+    ScanOptions {
+        force_rehash: false,
+        skip_unchanged_startup: current.is_none() || current == stored,
+    }
+}
 
+// A changed catalog affects discovery fields as well as enrichment. Decide before
+// walking the ROM tree so the same pass can update both and count media once.
+async fn phase_library_verification(state: &AppState) {
+    let generation = state.storage_generation();
+    let storage = state.storage();
+    let current = enrichment::enrichment_inputs_version().await;
+    let stored = state
+        .library_reader
+        .read(|conn| library_meta::read_meta(conn, library_meta::keys::ENRICHMENT_INPUTS_VERSION))
+        .await
+        .flatten();
+    let options = startup_scan_options(current.as_deref(), stored.as_deref());
+    if !options.skip_unchanged_startup {
+        tracing::info!("Enrichment inputs changed or missing, refreshing during startup scan");
+    }
     match populate_all_systems(
         state,
         &storage,
-        region_pref,
-        region_secondary,
+        state.region_preference(),
+        state.region_preference_secondary(),
         PopulateProgress::Startup,
-        ScanOptions {
-            force_rehash: false,
-            skip_unchanged_startup: true,
-        },
+        options,
         generation,
     )
     .await
     {
-        Ok(()) => {}
+        Ok(()) => {
+            if !options.skip_unchanged_startup
+                && let Some(version) = current
+            {
+                stamp_enrichment_inputs(state, generation, version).await;
+            }
+        }
         Err(e) if is_storage_changed(&e) => {
             tracing::info!("Startup library scan cancelled because storage changed");
         }
@@ -913,89 +929,13 @@ async fn phase_reresolve_rc_hash_ra_ids(state: &AppState) {
     }
 }
 
-/// Phase: detect changes in bundled enrichment inputs (catalog DB
-/// rows + Shmups Wiki page index + matcher) and rescan affected systems
-/// when the per-storage stamp is stale. The composite version comes from
-/// [`replay_control_core_server::library::enrichment::enrichment_inputs_version`]
-/// so every input that affects scan/enrichment output is rolled into one
-/// stamp.
-///
-/// A rescan (not just a re-enrich) is required because several catalog-
-/// derived per-ROM fields — `ra_id`, `board`, `developer`,
-/// normalized titles — are populated by the scan path, not enrichment, so
-/// re-enriching alone would leave them stale after a catalog refresh.
-async fn phase_enrichment_inputs_reconcile(state: &AppState) {
-    use replay_control_core_server::library::enrichment;
-    use replay_control_core_server::library_db::library_meta;
-
-    let Some(current_version) = enrichment::enrichment_inputs_version().await else {
-        return;
-    };
-
-    let stored_version = state
-        .library_reader
-        .read(|conn| library_meta::read_meta(conn, library_meta::keys::ENRICHMENT_INPUTS_VERSION))
-        .await
-        .unwrap_or_default();
-    if stored_version.as_deref() == Some(current_version.as_str()) {
-        return;
-    }
-
-    let with_games = super::library_systems::active_systems(
-        &state.library_reader,
-        "enrichment_inputs_reconcile",
-    )
-    .await;
-    if with_games.is_empty() {
-        return;
-    }
-
-    // The catalog's enrichment inputs changed (e.g. a refreshed
-    // RetroAchievements extract or detail metadata). Rescan every system
-    // rather than re-enrich: `force_rehash: false` reuses stored CRC32s
-    // (no ROM re-streaming on NFS), while `skip_unchanged_startup: false`
-    // rebuilds each system's `game_library` rows against the new catalog
-    // even when its ROMs are unchanged — the steady-state case for a
-    // catalog-only refresh.
-    tracing::info!(
-        "Enrichment inputs version changed; rescanning {} system(s)",
-        with_games.len()
-    );
-    let storage = state.storage();
-    let generation = state.storage_generation();
-    let region_pref = state.region_preference();
-    let region_secondary = state.region_preference_secondary();
-    match populate_all_systems(
-        state,
-        &storage,
-        region_pref,
-        region_secondary,
-        PopulateProgress::Startup,
-        ScanOptions {
-            force_rehash: false,
-            skip_unchanged_startup: false,
-        },
-        generation,
-    )
-    .await
-    {
-        Ok(()) => {}
-        Err(e) if is_storage_changed(&e) => {
-            tracing::info!("Enrichment reconcile rescan cancelled because storage changed");
-            return;
-        }
-        Err(e) => {
-            tracing::warn!(
-                "Enrichment reconcile rescan failed: {e}; inputs version not stamped, startup will retry"
-            );
-            return;
-        }
-    }
-
+async fn stamp_enrichment_inputs(state: &AppState, generation: u64, current_version: String) {
+    let cancellation = ScanCancellation::new(state.storage_generation.clone(), generation);
     let version = current_version.clone();
     let write_result = state
         .library_writer
         .try_write_with_timeout(LIBRARY_MAINTENANCE_WRITE_TIMEOUT, move |conn| {
+            cancellation.ensure_current()?;
             library_meta::write_meta(
                 conn,
                 library_meta::keys::ENRICHMENT_INPUTS_VERSION,
@@ -1198,7 +1138,7 @@ async fn refresh_thumbnail_media_stats(
     storage: &StorageLocation,
     generation: u64,
     phase: &'static str,
-) -> Result<(), replay_control_core::error::Error> {
+) -> Result<(), CoreError> {
     state.ensure_storage_generation(generation)?;
     let root = storage.root.clone();
     let started = Instant::now();
@@ -1234,13 +1174,13 @@ async fn refresh_thumbnail_media_stats(
 /// directories, hashes new files, and enriches box art / ratings.
 pub(crate) async fn populate_all_systems(
     state: &AppState,
-    storage: &replay_control_core_server::storage::StorageLocation,
-    region_pref: replay_control_core::rom_tags::RegionPreference,
-    region_secondary: Option<replay_control_core::rom_tags::RegionPreference>,
+    storage: &StorageLocation,
+    region_pref: RegionPreference,
+    region_secondary: Option<RegionPreference>,
     progress: PopulateProgress,
     options: ScanOptions,
     generation: u64,
-) -> Result<(), replay_control_core::error::Error> {
+) -> Result<(), CoreError> {
     // Iterate every visible_systems() platform — strict reconcile is
     // safe to call on systems we don't have on disk (it early-returns
     // cheaply via list_roms's missing-dir branch on local
@@ -1267,6 +1207,7 @@ pub(crate) async fn populate_all_systems(
 
     let mut total_roms = 0usize;
     let mut identity_jobs = Vec::new();
+    let mut incomplete = false;
     for (i, sys) in systems.iter().enumerate() {
         let system_started = Instant::now();
         state.ensure_storage_generation(generation)?;
@@ -1342,6 +1283,7 @@ pub(crate) async fn populate_all_systems(
                     if is_storage_changed(&e) {
                         return Err(e);
                     }
+                    incomplete = true;
                     tracing::warn!(
                         "library populate: {} enrichment skipped (preserving stored state): {e}",
                         sys.folder_name
@@ -1358,6 +1300,7 @@ pub(crate) async fn populate_all_systems(
             }
             Err(e) if is_storage_changed(&e) => return Err(e),
             Err(e) => {
+                incomplete = true;
                 tracing::warn!(
                     "library populate: {} skipped after {scan_ms}ms (preserving stored state): {e}",
                     sys.folder_name
@@ -1396,6 +1339,36 @@ pub(crate) async fn populate_all_systems(
         });
     }
     refresh_thumbnail_media_stats(state, storage, generation, "library populate").await?;
+    if matches!(progress, PopulateProgress::Startup) {
+        report_system(state, progress, total, "", true);
+    }
     spawn_identity_jobs(state.clone(), storage.clone(), identity_jobs, generation);
+    if incomplete
+        && matches!(progress, PopulateProgress::Startup)
+        && !options.skip_unchanged_startup
+    {
+        return Err(CoreError::Other(
+            "Incomplete catalog refresh, will retry at startup".into(),
+        ));
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::startup_scan_options;
+
+    #[test]
+    fn startup_refreshes_changed_catalog_without_forcing_rom_hashes() {
+        for (current, stored, skip) in [
+            (Some("new"), Some("old"), false),
+            (Some("new"), None, false),
+            (Some("new"), Some("new"), true),
+            (None, Some("old"), true),
+        ] {
+            let options = startup_scan_options(current, stored);
+            assert_eq!(options.skip_unchanged_startup, skip);
+            assert!(!options.force_rehash);
+        }
+    }
 }
