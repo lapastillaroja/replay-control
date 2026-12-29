@@ -1,6 +1,5 @@
 title = "Replay Control"
 description = "A companion web app for RePlayOS - manage your retro game library from any device"
-images = ["og-image.jpg"]
 mainSections = ["docs"]
 math = false
 mathEngine = "KaTeX"
@@ -79,15 +78,11 @@ mathEngine = "KaTeX"
     suffix = "Replay Control"
   [seo.description]
     summaryFallback = ""
-  [seo.favicons]
-    icon = "favicon.png"
-    svgIcon = ""
   [seo.schemas]
     type = "Organization"
-    logo = "favicon-512x512.png"
+    logo = "icon-512.png"
     name = "Replay Control"
     sameAs = []
-    images = ["og-image.jpg"]
     article = []
     newsArticle = []
     blogPosting = ["blog"]

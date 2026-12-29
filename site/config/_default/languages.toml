@@ -3,6 +3,8 @@
   contentDir = "content"
   weight = 10
   [en.params]
+    images = ["social/en.png"]
+    shareAlt = "Replay Control on a phone beside a CRT showing Sonic the Hedgehog 2. Pick a game. Play it on TV."
     languageISO = "EN"
     languageTag = "en-US"
     footer = 'Built with <a class="text-muted" href="https://getdoks.org/">Doks</a>'
@@ -13,9 +15,15 @@
   languageCode = "es"
   weight = 20
   disableKinds = ["taxonomy", "term", "RSS", "404"]
+  [es.params]
+    images = ["social/es.png"]
+    shareAlt = "Replay Control en un móvil junto a un televisor de tubo con Sonic the Hedgehog 2. Elige un juego. Juega en la tele."
 
 [ja]
   languageName = "日本語"
   languageCode = "ja"
   weight = 30
   disableKinds = ["taxonomy", "term", "RSS", "404"]
+  [ja.params]
+    images = ["social/ja.png"]
+    shareAlt = "スマホに表示された Replay Control と、ソニック・ザ・ヘッジホッグ2 が映るブラウン管テレビ。スマホで選ぶ。テレビで遊ぶ。"

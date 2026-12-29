@@ -57,7 +57,7 @@ params:
   close: Close
   systems: [arcade_fbneo, sega_smd, nintendo_snes, sony_psx, sony_ps2, sega_dc, nintendo_gba, native_games]
   previews: [games, detail, playlists, fav, discover, media]
-  images: [landing/preview-games-390.png, landing/preview-discover-390.png, landing/preview-fav-390.png, landing/tour-media.png]
+  tourImages: [landing/preview-games-390.png, landing/preview-discover-390.png, landing/preview-fav-390.png, landing/tour-media.png]
   tour:
     - title: Pick up where you left off
       description: Find your last game and recently played titles across systems, all in one place.

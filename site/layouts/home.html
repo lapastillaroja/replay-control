@@ -81,7 +81,7 @@
     <section class="wrap tour" id="tour">
       <div class="demo">
         <div class="halo"></div>
-        {{ with index $en.Params.images 0 }}
+        {{ with index $en.Params.tourImages 0 }}
           <div class="phone"><img loading="lazy" id="current" src="{{ . | relURL }}" alt="{{ (index $text.tour 0).title }}"></div>
         {{ end }}
       </div>
@@ -90,7 +90,7 @@
         <h2>{{ .Params.tourHeading }}</h2>
         <div id="steps">
           {{ range $i, $step := .Params.tour }}
-            <details name="tour" data-src="{{ index $en.Params.images $i | relURL }}" {{ if not $i }}open{{ end }}>
+            <details name="tour" data-src="{{ index $en.Params.tourImages $i | relURL }}" {{ if not $i }}open{{ end }}>
               <summary><b aria-hidden="true">{{ printf "%02d" (add $i 1) }}</b>{{ .title }}</summary>
               <p>{{ .description }}</p>
             </details>
