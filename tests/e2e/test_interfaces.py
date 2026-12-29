@@ -206,6 +206,7 @@ def test_modern_settings_overview_and_search(page):
     search.fill("")
     expect(search).to_have_value("")
     expect(page.locator("#settings-insiders")).to_be_visible()
+    expect(page.locator('#settings-insiders a[href="https://www.patreon.com/cw/ReplayControl"]')).to_be_visible()
     expect(page.locator("#settings-insiders .insider-benefits")).to_have_attribute(
         "href", "https://replaycontrol.com/#insiders"
     )

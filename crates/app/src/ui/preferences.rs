@@ -100,7 +100,12 @@ pub fn InsiderSection() -> impl IntoView {
             <div class="settings-section-body">
                 <p>{move || t(i18n.locale.get(), label())}</p>
                 <p class="form-hint">{move || t(i18n.locale.get(), Key::RcExplanation)}</p>
-                <p class="form-hint">{move || t(i18n.locale.get(), Key::RcPost)}</p>
+                <p class="form-hint">
+                    {move || t(i18n.locale.get(), Key::RcPost)}" "
+                    <a class="section-link" href="https://www.patreon.com/cw/ReplayControl" target="_blank" rel="noopener noreferrer">
+                        "Patreon ↗"
+                    </a>
+                </p>
                 <a class="section-link insider-benefits" href="https://replaycontrol.com/#insiders" target="_blank" rel="noopener noreferrer">
                     {move || format!("{} ↗", t(i18n.locale.get(), Key::RcBenefits))}
                 </a>
