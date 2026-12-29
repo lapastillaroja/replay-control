@@ -32,7 +32,7 @@ pulldown-cmark = { version = "0.13.4", default-features = false, features = ["ht
 chd = { version = "0.4.0", optional = true }
 nod = { version = "=1.4.4", optional = true }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"], optional = true }
-lz4_flex = { version = "0.14", optional = true }
+lz4_flex = { version = "1.0", optional = true }
 zip = { version = "9.0.3", default-features = false, features = [
     "deflate-flate2-zlib-rs",
 ], optional = true }
