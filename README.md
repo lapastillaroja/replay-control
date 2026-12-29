@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://lapastillaroja.github.io/replay-control/">Documentation</a>
+  <a href="https://replaycontrol.com/">Documentation</a>
 </p>
 
 <p align="center">
@@ -124,7 +124,7 @@ Your browser will show a security warning because Replay Control uses a local se
 
 If `replay.local` does not resolve, find the Pi's IP address in RePlayOS or your router's connected-devices list, then use it for both SSH and the browser: `ssh root@<ip>` and `https://<ip>:8443`.
 
-For setup help and what to do next, see the [Getting Started guide](https://lapastillaroja.github.io/replay-control/docs/features/getting-started/).
+For setup help and what to do next, see the [Getting Started guide](https://replaycontrol.com/docs/features/getting-started/).
 
 For a standalone server, see the experimental [Docker Compose setup](docs/features/install.md#docker-compose) for AMD64 and ARM64.
 
@@ -147,7 +147,7 @@ curl -fsSL \
   bash -s -- --uninstall
 ```
 
-For specific versions, remote installation, a complete data purge, and other options, see the [Installation guide](https://lapastillaroja.github.io/replay-control/docs/features/installation/).
+For specific versions, remote installation, a complete data purge, and other options, see the [Installation guide](https://replaycontrol.com/docs/features/installation/).
 
 ## About RePlayOS
 

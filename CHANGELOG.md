@@ -313,7 +313,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 > First stable release. Manage your RePlayOS game library, metadata, and device settings from any phone, tablet, or desktop on your network — nothing to install.
 >
-> Learn more and see screenshots at <https://lapastillaroja.github.io/replay-control/>, and learn more about RePlayOS, the libretro emulator frontend it pairs with, at <https://www.replayos.com/>.
+> Learn more and see screenshots at <https://replaycontrol.com/>, and learn more about RePlayOS, the libretro emulator frontend it pairs with, at <https://www.replayos.com/>.
 
 ### Highlights
 
