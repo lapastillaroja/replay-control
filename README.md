@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://replaycontrol.com/">Documentation</a>
+  <a href="https://replaycontrol.com/">Documentation</a> · <a href="https://www.patreon.com/cw/ReplayControl">Patreon</a>
 </p>
 
 <p align="center">

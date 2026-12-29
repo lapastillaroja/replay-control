@@ -45,7 +45,8 @@ params:
   enlarge: 拡大表示
   supportTitle: 開発を支援する
   supportHeading: 次のバージョンを一緒に作りませんか？
-  supportText: Patreon の会員募集はまだ始まっていません。月額3ユーロのメンバーシップと単発の寄付を準備中です。ご支援は、近日発表予定の Neti Control など、ほかのツールの開発にも役立てます。
+  patreon: Patreon で参加
+  supportText: Patreon で月額3ユーロの RC Insiders に参加できます。ご支援は Replay Control のほか、近日発表予定の Neti Control などの開発にも役立てます。
   github: GitHub で開発状況を見る
   insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更やお気に入りのバックアップと復元が可能になる予定です。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
   privacy: プライバシー（英語）
@@ -67,7 +68,7 @@ params:
     - question: Insiders の機能は後から一般公開されますか？
       answer: 一部の機能は先行提供後に一般公開します。高度なツールの一部を Insiders 限定にするかどうかは未定です。
     - question: Insiders の機能を有効にするには？
-      answer: メンバーシップ開始後、Patreon の会員限定投稿から最新のコードをコピーします。RePlayOS で 管理者としてログインし、設定 → RC Insiders で保存してください。期限が切れたら新しいコードに更新します。リストはそのまま利用できます。
+      answer: 2.0 ベータ版の公開後、Patreon の会員限定投稿から最新のコードをコピーします。RePlayOS で管理者としてログインし、設定 → RC Insiders で保存してください。期限が切れたら新しいコードに更新します。リストはそのまま利用できます。
     - question: RePlayOS Insiders と同じですか？
       answer: いいえ。RePlayOS が運営する別のプログラムです。RC Insiders に参加しても、RePlayOS Insiders 限定の機能は利用できません。
 ---

@@ -6,6 +6,7 @@ math = false
 mathEngine = "KaTeX"
 
 [social]
+  patreon = "https://www.patreon.com/cw/ReplayControl"
   twitter = ""
 
 [doks]

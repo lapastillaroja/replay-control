@@ -45,7 +45,8 @@ params:
   enlarge: Ampliar imagen
   supportTitle: Apoya el proyecto
   supportHeading: Ayúdanos a dar forma a la próxima versión.
-  supportText: Las suscripciones en Patreon aún no están abiertas. Estamos preparando una cuota de 3 € al mes y una opción para donaciones puntuales. Tu apoyo también ayudará a financiar otras herramientas como Neti Control, que anunciaremos próximamente.
+  patreon: Únete en Patreon
+  supportText: Únete a RC Insiders por 3 € al mes en Patreon. Tu apoyo nos ayuda a desarrollar Replay Control y otras herramientas como Neti Control, que anunciaremos próximamente.
   github: Sigue el desarrollo en GitHub
   insiderText: Con RC Insiders podrás crear listas ilimitadas, personalizar sus portadas y guardar o restaurar tus favoritos. También podrás probar antes algunas funciones y votar qué desarrollamos después.
   privacy: Privacidad (EN)
@@ -67,7 +68,7 @@ params:
     - question: ¿Las funciones de Insiders llegarán a todos?
       answer: Algunas llegarán primero a RC Insiders y más tarde a todos. Aún no hemos decidido si habrá herramientas avanzadas exclusivas para Insiders.
     - question: ¿Cómo activaré las funciones de Insiders?
-      answer: Cuando se abra la suscripción, copia el código de la publicación para miembros de Patreon. En RePlayOS, accede como administrador y guárdalo en Ajustes → RC Insiders. Cuando caduque, introduce el nuevo código. Conservarás tus listas.
+      answer: Cuando esté disponible la beta 2.0, copia el código de la publicación para miembros de Patreon. En RePlayOS, accede como administrador y guárdalo en Ajustes → RC Insiders. Cuando caduque, introduce el nuevo código. Conservarás tus listas.
     - question: ¿Es lo mismo que RePlayOS Insiders?
       answer: No. RePlayOS tiene su propio programa. Unirte a RC Insiders no desbloqueará las funciones de RePlayOS Insiders.
 ---

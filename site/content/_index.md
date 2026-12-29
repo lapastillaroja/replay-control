@@ -47,7 +47,8 @@ params:
   enlarge: View full screen
   supportTitle: Support the project
   supportHeading: Help shape the next release.
-  supportText: Patreon membership isn’t open yet. We’re preparing a €3 monthly tier and a one-time donation option. Your support will also help fund other tools, including Neti Control, which we’ll announce soon.
+  patreon: Join on Patreon
+  supportText: Join RC Insiders for €3 a month on Patreon. Your support helps us develop Replay Control and other tools, including Neti Control, which we’ll announce soon.
   github: Follow development on GitHub
   insiderText: RC Insiders will be able to create unlimited playlists, customise their covers and back up or restore favourites. Supporters will also get early access to selected features and a vote on what we build next.
   privacy: Privacy
@@ -72,7 +73,7 @@ params:
     - question: Will Insider features become public?
       answer: Some features will launch first for Insiders and open to everyone later. We’re still deciding whether any advanced tools will stay exclusive to Insiders.
     - question: How will I activate Insider features?
-      answer: When membership opens, copy the current code from the members-only Patreon post. On RePlayOS, sign in as an administrator and save it in Settings → RC Insiders. When the code expires, replace it with the latest one. Your playlists stay available.
+      answer: When the 2.0 beta is available, copy the current code from the members-only Patreon post. On RePlayOS, sign in as an administrator and save it in Settings → RC Insiders. When the code expires, replace it with the latest one. Your playlists stay available.
     - question: Is this RePlayOS Insiders?
       answer: No. RePlayOS runs its own Insider program. Joining RC Insiders won’t unlock RePlayOS Insider features.
 ---

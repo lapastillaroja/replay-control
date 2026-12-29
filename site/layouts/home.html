@@ -150,7 +150,10 @@
         <div class="label">{{ .Params.supportTitle }}</div>
         <h2>{{ .Params.supportHeading }}</h2>
         <p>{{ .Params.supportText }}</p>
-        <a class="link" href="{{ $repo }}">{{ .Params.github }} ↗</a>
+        <div class="actions">
+          <a class="btn ink" href="{{ site.Params.social.patreon }}">{{ .Params.patreon }} <span>↗</span></a>
+          <a class="link" href="{{ $repo }}">{{ .Params.github }} ↗</a>
+        </div>
       </div>
       <div id="insiders">
         <h3>RC Insiders</h3>

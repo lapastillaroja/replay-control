@@ -52,12 +52,14 @@ def test_home_language(browser, locale, language, width):
     for img in page.locator(".hero img").all():
         img.evaluate("image => image.decode()")
     expect(page.locator("#support")).to_contain_text({"en": "€3", "es": "3 €", "ja": "3ユーロ"}[language])
+    patreon = page.locator("#support .btn")
+    expect(patreon).to_have_attribute("href", "https://www.patreon.com/cw/ReplayControl")
+    expect(patreon).to_contain_text(
+        {"en": "Join on Patreon", "es": "Únete en Patreon", "ja": "Patreon で参加"}[language]
+    )
     assert "HTTPS" not in page.locator("#insiders").text_content()
     expect(page.locator("#preview .label")).to_contain_text(
         {"en": "Beta in preparation", "es": "Beta en preparación", "ja": "ベータ版を準備中"}[language]
-    )
-    expect(page.locator("#support")).to_contain_text(
-        {"en": "isn’t open yet", "es": "aún no están abiertas", "ja": "まだ始まっていません"}[language]
     )
     steps = page.locator("#steps details")
     for index, screen in enumerate(("preview-games-390", "preview-discover-390", "preview-fav-390", "tour-media")):
