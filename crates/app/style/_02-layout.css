@@ -42,6 +42,7 @@
 }
 
 .top-bar-icon {
+    border-radius: 0;
     width: var(--icon-size-topbar-default);
     height: var(--icon-size-topbar-default);
     flex-shrink: 0;

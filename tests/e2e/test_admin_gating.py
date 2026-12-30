@@ -74,6 +74,21 @@ def test_health_endpoint_stays_open():
     assert status == 200
 
 
+def test_login_mascot_has_transparent_background(page):
+    goto_hydrated(page, "/login", timeout=60000)
+    mascot = page.locator(".login-character")
+    expect(mascot).to_be_visible()
+    assert mascot.evaluate("""async image => {
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, 32, 32);
+        const alpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+        return alpha(16, 16) > 240 && alpha(2, 2) === 0 && alpha(29, 2) === 0;
+    }""")
+
+
 # ── Positive login path (needs python3 + a known root password) ───────────
 
 

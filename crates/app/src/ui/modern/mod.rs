@@ -15,7 +15,7 @@ pub fn Layout(children: Children) -> impl IntoView {
         <div class="app modern">
             <header class="modern-header">
                 <A href="/" attr:class="app-title-link">
-                    <img class="top-bar-icon" src="/static/branding/app-icon.png" alt="" />
+                    <img class="top-bar-icon" src="/static/branding/rc-arcade-knight-transparent.png" alt="" />
                     <span class="app-logo" aria-label="Replay Control"></span>
                 </A>
                 <MainNav illustrated=true />

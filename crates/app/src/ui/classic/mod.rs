@@ -14,7 +14,7 @@ pub fn Layout(children: Children) -> impl IntoView {
                         <A href="/" attr:class="app-title-link">
                             <img
                                 class="top-bar-icon"
-                                src="/static/branding/app-icon.png"
+                                src="/static/branding/rc-arcade-knight-transparent.png"
                                 alt=""
                                 aria-hidden="true"
                             />

@@ -61,7 +61,7 @@ pub fn FirstSetupPage() -> impl IntoView {
                 />
                 <img
                     class="login-character"
-                    src="/static/branding/login-character.png"
+                    src="/static/branding/rc-arcade-knight-transparent.png"
                     alt=""
                     aria-hidden="true"
                 />
