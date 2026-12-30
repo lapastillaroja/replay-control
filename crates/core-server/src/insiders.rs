@@ -67,8 +67,8 @@ impl Insiders {
         let key = option_env!("RC_INSIDER_PUBLIC_KEY")
             .and_then(|s| URL_SAFE_NO_PAD.decode(s).ok())
             .unwrap_or_default();
-        let development =
-            cfg!(debug_assertions) && std::env::var_os("REPLAY_CONTROL_DEV_ROOT").is_some();
+        let development = cfg!(debug_assertions)
+            && std::env::var("REPLAY_CONTROL_TEST_INSIDERS").as_deref() == Ok("1");
         Self::load(root, key, development)
     }
 

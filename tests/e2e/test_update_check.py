@@ -17,7 +17,8 @@ from conftest import (
     SEL_BETA,
     click_check,
     confirm_in_app_dialog,
-    exec_cmd,
+    CONTAINER,
+    debug_insider_access,
     get_pi_version,
     goto_settings,
     set_channel,
@@ -153,10 +154,9 @@ class TestUpdatePreferences:
         expect(page.locator(".update-early")).to_be_disabled()
         expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.")
 
-    @pytest.mark.skipif(os.getenv("BUILD_PROFILE") != "debug", reason="Uses development Insider access")
+    @pytest.mark.skipif(not CONTAINER or os.getenv("BUILD_PROFILE") != "debug", reason="Uses development Insider access")
     def test_early_access_and_beta_are_independent(self, clean_pi, page):
-        exec_cmd("echo 'export REPLAY_CONTROL_DEV_ROOT=/tmp/rc-dev' >> /etc/default/replay-control")
-        try:
+        with debug_insider_access():
             set_channel("stable")
             goto_settings(page)
             page.locator(".update-early").check()
@@ -164,8 +164,6 @@ class TestUpdatePreferences:
             page.locator(SEL_BETA).check()
             wait_for_banner_text(page, "9.8.1-beta.1")
             expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.2")
-        finally:
-            exec_cmd("sed -i '/REPLAY_CONTROL_DEV_ROOT/d' /etc/default/replay-control")
         set_channel("insiders-beta")
         goto_settings(page)
         expect(page.locator(".update-early")).to_be_disabled()

@@ -216,7 +216,7 @@ bash install.sh --package "replay-control_$(bash scripts/app-version.sh)_arm64.d
 
 Release builds read the GitHub Actions repository variable `RC_INSIDER_PUBLIC_KEY`. Without a public key, signed codes cannot activate Insider access. The private signing key stays offline.
 
-A replacement post does not revoke an earlier code. Each device verifies its code offline until expiry. Debug fixtures using `REPLAY_CONTROL_DEV_ROOT` enable Insider features for testing.
+A replacement post does not revoke an earlier code. Each device verifies its code offline until expiry. Development deployments use public access by default. Debug test fixtures can opt into Insider access with `REPLAY_CONTROL_TEST_INSIDERS=1`.
 
 ## Project Structure
 

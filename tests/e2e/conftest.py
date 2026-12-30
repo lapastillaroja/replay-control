@@ -139,6 +139,17 @@ def get_pi_version() -> dict:
     return json.loads(raw)
 
 
+@contextmanager
+def debug_insider_access():
+    """Enable access for the next restart in a disposable debug container."""
+    assert CONTAINER and os.getenv("BUILD_PROFILE") == "debug"
+    exec_cmd("echo 'export REPLAY_CONTROL_TEST_INSIDERS=1' >> /etc/default/replay-control")
+    try:
+        yield
+    finally:
+        exec_cmd("sed -i '/REPLAY_CONTROL_TEST_INSIDERS/d' /etc/default/replay-control")
+
+
 def set_channel(channel: str):
     exec_cmd(
         f'sed -i "/^update_channel/d" /media/usb/.replay-control/settings.cfg 2>/dev/null; '
