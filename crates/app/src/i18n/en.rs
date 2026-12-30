@@ -24,9 +24,12 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlAdd => "Add to playlist",
         Key::PlName => "Playlist name",
         Key::PlManage => "Manage",
+        Key::PlUnlimited => "Unlimited with RC Insiders",
         Key::PlLimit => {
-            "You’ve reached the free limit for this type. RC Insiders can create unlimited playlists."
+            "You can create up to {0} playlists of each type. You can still edit your existing playlists."
         }
+        Key::RcSettings => "RC Insiders settings",
+        Key::PlCustomArt => "Custom artwork · RC Insiders",
         Key::PlMissing => "Playlist unavailable in this library.",
         Key::PlUnavailable => "Unavailable",
         Key::PlScan => "Changed files on the network? Rescan your library after transfers finish.",

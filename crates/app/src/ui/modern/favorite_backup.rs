@@ -1,17 +1,43 @@
 use crate::i18n::{Key, t, tf, use_i18n};
 use leptos::prelude::*;
+use leptos_router::components::A;
 use replay_control_core::insiders::Access;
 
 #[component]
 pub fn FavoriteBackup() -> impl IntoView {
     let access = expect_context::<RwSignal<Access>>();
     let locale = use_i18n().locale;
+    let insider = move || access.get().is_insider();
+    view! {
+        <details class="pl-panel fav-backup">
+            <summary>
+                {move || t(locale.get(), Key::FavBackup)}
+                <Show when=move || !insider()>
+                    <span class="form-hint">{move || t(locale.get(), Key::RcInsiders)}</span>
+                </Show>
+            </summary>
+            <p class="form-hint">{move || t(locale.get(), Key::FavHint)}</p>
+            <Show when=insider fallback=move || view! {
+                <A href="/settings#settings-insiders" attr:class="insider-link">
+                    {move || t(locale.get(), Key::RcSettings)}
+                </A>
+            }>
+                <BackupControls/>
+            </Show>
+        </details>
+    }
+}
+
+#[component]
+fn BackupControls() -> impl IntoView {
+    let locale = use_i18n().locale;
+    let selected = RwSignal::new(false);
     let input = NodeRef::<leptos::html::Input>::new();
     let summary = RwSignal::new(None::<[usize; 4]>);
     let pending = RwSignal::new(false);
     let error = RwSignal::new(false);
-    let transfer = move |_event: leptos::ev::SubmitEvent| {
-        _event.prevent_default();
+    let transfer = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
         #[cfg(feature = "hydrate")]
         if let Some(file) = input
             .get_untracked()
@@ -37,22 +63,49 @@ pub fn FavoriteBackup() -> impl IntoView {
             });
         }
     };
+    let choose = move |event: leptos::ev::Event| {
+        selected.set(!event_target_value(&event).is_empty());
+        summary.set(None);
+        error.set(false);
+    };
+    let disabled =
+        move || !selected.get() || pending.get() || summary.get().is_some_and(|s| s[0] == 0);
+    let submit = move || {
+        t(
+            locale.get(),
+            if summary.get().is_some() {
+                Key::FavImport
+            } else {
+                Key::FavPreview
+            },
+        )
+    };
+    let counts = move || {
+        summary.get().map(|s| {
+            tf(
+                locale.get(),
+                Key::FavSummary,
+                &[
+                    &s[0].to_string(),
+                    &s[1].to_string(),
+                    &s[2].to_string(),
+                    &s[3].to_string(),
+                ],
+            )
+        })
+    };
     view! {
-        <Show when=move||access.get().is_insider()>
-            <details class="pl-panel fav-backup">
-                <summary>"✦ "{move||t(locale.get(),Key::FavBackup)}</summary>
-                <p class="form-hint">{move||t(locale.get(),Key::FavHint)}</p>
-                <form class="pl-tools" on:submit=transfer>
-                    <a href="/api/favorites/export.zip" class="pl-link" download="replay-favourites.zip">{move||t(locale.get(),Key::FavExport)}</a>
-                    <input type="file" node_ref=input required accept=".zip" aria-label=move||t(locale.get(),Key::FavImport)
-                        disabled=move||pending.get() on:change=move |_|{summary.set(None);error.set(false);}/>
-                    <button class="pl-primary" disabled=move||pending.get()||summary.get().is_some_and(|s|s[0]==0)>
-                        {move||t(locale.get(),if summary.get().is_some(){Key::FavImport}else{Key::FavPreview})}
-                    </button>
-                </form>
-                {move||summary.get().map(|s|tf(locale.get(),Key::FavSummary,&[&s[0].to_string(),&s[1].to_string(),&s[2].to_string(),&s[3].to_string()]))}
-                <Show when=move||error.get()><p role="alert">{move||t(locale.get(),Key::FavFail)}</p></Show>
-            </details>
+        <form class="pl-tools" on:submit=transfer>
+            <a href="/api/favorites/export.zip" class="form-btn form-btn-secondary" download="replay-favourites.zip">
+                {move || t(locale.get(), Key::FavExport)}
+            </a>
+            <input type="file" node_ref=input required accept=".zip" aria-label=move || t(locale.get(), Key::FavImport)
+                disabled=move || pending.get() on:change=choose/>
+            <button class="form-btn" disabled=disabled>{submit}</button>
+        </form>
+        <div role="status">{counts}</div>
+        <Show when=move || error.get()>
+            <p class="error" role="alert">{move || t(locale.get(), Key::FavFail)}</p>
         </Show>
     }
 }

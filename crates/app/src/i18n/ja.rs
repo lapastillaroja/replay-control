@@ -24,7 +24,12 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlAdd => "リストに追加",
         Key::PlName => "リスト名",
         Key::PlManage => "管理",
-        Key::PlLimit => "この種類の無料枠を使い切りました。RC Insiders では無制限に作成できます。",
+        Key::PlUnlimited => "RC Insiders なら作成数は無制限です",
+        Key::PlLimit => {
+            "各種類につき{0}件まで作成できます。既存のプレイリストは引き続き編集できます。"
+        }
+        Key::RcSettings => "RC Insiders の設定",
+        Key::PlCustomArt => "カバーのカスタマイズ · RC Insiders",
         Key::PlMissing => "このライブラリにはプレイリストがありません。",
         Key::PlUnavailable => "利用不可",
         Key::PlScan => "ネットワーク上の変更は転送終了後に再スキャンしてください。",

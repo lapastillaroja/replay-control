@@ -26,9 +26,12 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlAdd => "Añadir a una lista",
         Key::PlName => "Nombre de la lista",
         Key::PlManage => "Gestionar",
+        Key::PlUnlimited => "Sin límite con RC Insiders",
         Key::PlLimit => {
-            "Has alcanzado el límite gratuito para este tipo. RC Insiders permite crear listas ilimitadas."
+            "Puedes crear hasta {0} listas de cada tipo. Puedes seguir editando las que ya tienes."
         }
+        Key::RcSettings => "Ajustes de RC Insiders",
+        Key::PlCustomArt => "Portada personalizada · RC Insiders",
         Key::PlMissing => "Lista no disponible en esta biblioteca.",
         Key::PlUnavailable => "No disponible",
         Key::PlScan => {

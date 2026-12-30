@@ -19,7 +19,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use replay_control_core::{
     insiders::{Access, Interface},
-    playlist::{Artwork, Edit, GameKey, Playlist},
+    playlist::{Artwork, Edit, FREE_LIMIT, GameKey, Playlist},
 };
 
 #[derive(Clone, Copy)]
@@ -86,13 +86,26 @@ impl Editor {
     }
     fn message(self) -> impl IntoView {
         let locale = use_i18n().locale;
-        move || {
-            let key = match self.save.value().read().as_ref()? {
-                Ok(Some(_)) => return None,
-                Ok(None) => Key::PlLimit,
-                Err(_) => Key::PlaylistSaveError,
-            };
-            Some(view! {<p role="alert" class="error">{t(locale.get(),key)}</p>})
+        move || match self.save.value().read().as_ref()? {
+            Ok(Some(_)) => None,
+            Ok(None) => {
+                let message = tf(locale.get(), Key::PlLimit, &[&FREE_LIMIT.to_string()]);
+                Some(
+                    view! {
+                        <p role="status" class="form-hint pl-limit">
+                            {message}" "
+                            <A href="/settings#settings-insiders">{label(Key::PlUnlimited)}</A>
+                        </p>
+                    }
+                    .into_any(),
+                )
+            }
+            Err(_) => Some(
+                view! {
+                    <p role="alert" class="error">{t(locale.get(), Key::PlaylistSaveError)}</p>
+                }
+                .into_any(),
+            ),
         }
     }
 }

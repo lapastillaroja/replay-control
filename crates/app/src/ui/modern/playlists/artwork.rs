@@ -95,8 +95,11 @@ pub(super) fn ArtworkOptions(
             <strong>{label(Key::PlArt)}</strong>
             <Show when=move||insider.get().is_insider() fallback=move||view!{
                 <div class="pl-tools">
-                    <button class="form-btn form-btn-secondary" aria-pressed=move||saved.with_value(|v|(*v==Artwork::Automatic).to_string()) on:click=reset>{label(Key::PlAuto)}</button>
-                    <A href="/settings#settings-insiders" attr:class="form-btn form-btn-secondary pl-link">"✦ "{label(Key::RcInsiders)}</A>
+                    <Show when=move || saved.with_value(|art| *art != Artwork::Automatic)
+                        fallback=move || view! { <span class="form-hint">{label(Key::PlAuto)}</span> }>
+                        <button class="form-btn form-btn-secondary" on:click=reset>{label(Key::PlAuto)}</button>
+                    </Show>
+                    <A href="/settings#settings-insiders" attr:class="insider-link">{label(Key::PlCustomArt)}</A>
                 </div>
             }>
                 <div class="pl-art-editor">

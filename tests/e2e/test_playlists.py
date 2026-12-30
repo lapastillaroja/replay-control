@@ -10,7 +10,7 @@ import zipfile
 import pytest
 from playwright.sync_api import expect
 
-from conftest import CONTAINER, PI_URL, goto_hydrated, wait_hydrated
+from conftest import CONTAINER, PI_URL, debug_insider_access, goto_hydrated, restart_app_and_scan, wait_hydrated
 
 pytestmark = [pytest.mark.usefixtures("modern_library"), pytest.mark.skipif(
     not (CONTAINER or os.getenv("RC_DISPOSABLE_LIBRARY") == "1"),
@@ -21,6 +21,19 @@ pytestmark = [pytest.mark.usefixtures("modern_library"), pytest.mark.skipif(
 def insider_access(page):
     access = json.loads(page.locator("html").get_attribute("data-insiders"))
     return access == "Development" or isinstance(access, dict) and "Active" in access
+
+
+@pytest.fixture(params=["public", "insider"] if CONTAINER and os.getenv("BUILD_PROFILE") == "debug" else ["default"])
+def playlist_access(request):
+    if request.param != "insider":
+        yield request.param
+        return
+    try:
+        with debug_insider_access():
+            restart_app_and_scan()
+            yield request.param
+    finally:
+        restart_app_and_scan()
 
 
 def remove_list(page, name):
@@ -231,13 +244,41 @@ def test_public_playlist_limit(page):
         expect(page.locator(".pl-manager").filter(has_text=name)).to_be_visible()
     form.locator("input").fill("Night")
     form.locator("button").click()
-    expect(page.locator(".pl-page [role=alert]")).to_contain_text("free limit")
+    expect(page.locator(".pl-page .pl-limit[role=status]")).to_contain_text("up to 3 playlists of each type")
+    expect(page.locator(".pl-page [role=alert]")).to_have_count(0)
+    expect(form.locator("input")).to_have_value("Night")
     expect(page.locator(".pl-manager")).to_have_count(3)
+    link = page.locator(".pl-limit a")
+    expect(link).to_have_text("Unlimited with RC Insiders")
+    link.click()
+    expect(page.locator("#settings-insiders")).to_be_visible(timeout=15000)
     for name in names:
         remove_list(page, name)
 
 
-def test_playlist_artwork_survives_reload(page):
+def test_smart_playlist_limit_on_mobile(page):
+    page.set_viewport_size({"width": 375, "height": 812})
+    names = ["Arcade", "Puzzle", "Sports", "Racing"]
+    for name in names:
+        goto_hydrated(page, f"/search?q={name}", timeout=60000)
+        if insider_access(page):
+            pytest.skip("Requires public access")
+        page.locator("button.save-search").click()
+        page.locator(".search-name").fill(name)
+        page.locator("button.save-search").click()
+        if name != names[-1]:
+            expect(page.locator("a.save-search")).to_be_visible()
+    expect(page.locator(".search-name")).to_have_value(names[-1])
+    link = page.locator(".search-tools .pl-limit a")
+    expect(link).to_have_text("Unlimited with RC Insiders")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    link.click()
+    expect(page.locator("#settings-insiders")).to_be_visible(timeout=15000)
+    for name in names[:-1]:
+        remove_list(page, name)
+
+
+def test_playlist_artwork_survives_reload(page, playlist_access):
     goto_hydrated(page, "/playlists", timeout=60000)
     form = page.locator(".pl-page > .pl-panel form").first
     name = "Cover test"
@@ -246,8 +287,11 @@ def test_playlist_artwork_survives_reload(page):
     page.locator(".pl-title").filter(has_text=name).click()
     page.locator('.pl-summary a[href*="edit=true"]').click()
     expect(page.locator(".pl-art-options")).to_be_visible()
+    if playlist_access != "default":
+        assert insider_access(page) == (playlist_access == "insider")
     if not insider_access(page):
         expect(page.locator(".pl-art-editor")).to_have_count(0)
+        expect(page.locator(".pl-art-options")).to_contain_text("Custom artwork")
         expect(page.locator('.pl-art-options a[href="/settings#settings-insiders"]')).to_be_visible()
         remove_list(page, name)
         return
@@ -300,15 +344,21 @@ def test_playlist_artwork_survives_reload(page):
     remove_list(page, name)
 
 
-def test_favourites_backup_preview(page):
+def test_favourites_backup_preview(page, playlist_access):
     goto_hydrated(page, "/favorites", timeout=60000)
     backup = page.locator(".fav-backup")
+    expect(backup).to_be_visible()
+    expect(backup.locator("summary")).to_be_visible()
+    expect(backup).not_to_have_attribute("open", "")
+    backup.locator("summary").click()
+    if playlist_access != "default":
+        assert insider_access(page) == (playlist_access == "insider")
     if not insider_access(page):
-        expect(backup).to_have_count(0)
+        expect(backup.locator('a[href="/settings#settings-insiders"]')).to_be_visible()
+        expect(backup.locator("input, a[download]")).to_have_count(0)
         assert page.request.get(f"{PI_URL}/api/favorites/export.zip").status == 403
         return
-    expect(backup).to_be_visible()
-    backup.locator("summary").click()
+    expect(backup.locator("button")).to_be_disabled()
     with page.expect_download() as transfer:
         backup.locator("a[download]").click()
     backup.locator("input").set_input_files(transfer.value.path())

@@ -6,6 +6,8 @@
 pub enum Key {
     RcPost,
     RcBenefits,
+    RcSettings,
+    PlCustomArt,
     FavBackup,
     FavExport,
     FavPreview,
@@ -21,6 +23,7 @@ pub enum Key {
     PlName,
     PlManage,
     PlLimit,
+    PlUnlimited,
     PlMissing,
     PlUnavailable,
     PlScan,
