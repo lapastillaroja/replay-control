@@ -290,14 +290,15 @@ def _check_update_failures(container, package):
     assert "failed:Package update was interrupted" in container.read("/var/lib/replay-control/update-result")
 
 
-def test_stable_menu_to_beta(package, container_factory, replayos_image, tmp_path_factory):
+@pytest.mark.parametrize("version", ["1.3.0", "1.3.2"])
+def test_stable_menu_to_beta(package, container_factory, replayos_image, tmp_path_factory, version):
     if "-beta." not in package.app_version:
         pytest.skip("Requires a prerelease package")
     container = container_factory(image=replayos_image, replayos=True)
     _device_storage(container, mock_updates=True)
     prepare_release(container, package)
-    assets = _archive_assets(tmp_path_factory, "1.3.2")
-    container.copy(assets, "/root/v1.3.2")
+    assets = _archive_assets(tmp_path_factory, version)
+    container.copy(assets, f"/root/v{version}")
     # Keep the verified archive installer byte-for-byte intact.
     container.write("/usr/local/bin/curl", f"""#!/bin/bash
 origin={RELEASES}
@@ -314,9 +315,12 @@ exec /usr/bin/curl "${{args[@]}}"
     game = "/media/sd/roms/sega_smd/Example.md"
     container.write(game, "sample")
     installer = ["bash", "/root/install-new.sh"]
-    container.exec(*installer)
-    eventually(lambda: '"version":"1.3.2"' in container.http("/api/version", port=8080, secure=False)[1],
-               "1.3.2 archive startup")
+    if version == "1.3.2":
+        container.exec(*installer)
+    else:
+        container.exec("bash", f"/root/v{version}/install.sh", "--version", f"v{version}")
+    eventually(lambda: json.loads(container.http("/api/version", port=8080, secure=False)[1])["version"] == version,
+               f"{version} archive startup")
     assert container.exists("/usr/local/bin/replay-control-app")
     assert not container.exists("/etc/apt/sources.list.d/replay-control.sources")
     assert 'update_channel = "stable"' in container.read(settings)

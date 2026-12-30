@@ -13,7 +13,7 @@ tests/package/run-fedora.sh x86_64 replay-control-VERSION-1.x86_64.rpm
 tests/package/validate-pi.sh replay-control_VERSION_arm64.deb [pi-host]
 ```
 
-The arm64 beta scenario installs the published 1.3.2 archive through the default menu path, then migrates with `--version beta` against a local signed repository. Set `PACKAGE_TEST_NEXT_DEB` to a newer arm64 package to continue through the authenticated **Check for Updates** and **Update Now** actions. Both packages must report their own version at runtime.
+The arm64 beta tests start with separate clean installations of the published 1.3.0 and 1.3.2 archives. They use the original installer for 1.3.0 and the default menu path for 1.3.2. Both upgrade through the current `install.sh --version beta` against a local signed repository and verify settings, ROMs and saved links. Set `PACKAGE_TEST_NEXT_DEB` to a newer arm64 package to continue through the authenticated **Check for Updates** and **Update Now** actions. Both packages must report their own version at runtime.
 
 If Playwright's Chromium browser is installed, set `RUN_BROWSER_E2E=1` on the amd64 or Fedora command to check that the packaged HTTPS site hydrates, its server function routes match the native binary, and the standalone checklist shows storage followed by metadata. Fedora checks that the startup pipeline enters the automatic metadata fetch path. Debian uses a small local metadata source and checks that startup imports it into the host data directory. The amd64 run also checks that the post-reconnect update page displays both success and actionable failure results.
 
