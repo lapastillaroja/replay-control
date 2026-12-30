@@ -75,6 +75,7 @@ pub fn UpdatingPage() -> impl IntoView {
                 }
                 UpdateState::Checked(UpdateCheck {
                     installable: Some(available),
+                    ..
                 }) => {
                     let tag = available.tag.clone();
                     let expected_version = available.version.clone();

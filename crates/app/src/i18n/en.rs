@@ -1092,8 +1092,10 @@ pub fn translate(key: Key) -> &'static str {
         Key::ExternalUpdateChannel => {
             "This changes update notices. Your Flatpak remote or container image stays the same."
         }
-        Key::UpdateChannelStable => "Stable",
-        Key::UpdateChannelBeta => "Beta",
+        Key::UpdateEarlyAccess => "Early access",
+        Key::UpdateEarlyHint => "Get new releases before they’re public.",
+        Key::UpdateJoinBeta => "Join beta testing",
+        Key::UpdateBetaHint => "Try experimental changes and share feedback. Betas may have bugs.",
         Key::UpdateCurrentVersion => "Current version: v{0} ({1})",
         Key::UpdateUpToDate => "Up to date",
         Key::UpdateDownloading => "Downloading update...",

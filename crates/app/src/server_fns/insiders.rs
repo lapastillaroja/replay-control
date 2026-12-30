@@ -3,7 +3,7 @@ use replay_control_core::insiders::Access;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "ssr")]
-use crate::api::{ConfigEvent, interface};
+use crate::api::{interface, updates};
 #[cfg(feature = "ssr")]
 use replay_control_core::auth::AuthRole;
 
@@ -45,9 +45,7 @@ pub async fn change_rc_insider_code(code: Option<String>) -> Result<bool, Server
         .await
         .map_err(|_| ServerFnError::new("Cannot store RC Insider code"))?;
     if saved {
-        let _ = state.events_tx.send(ConfigEvent::InsiderChanged {
-            access: state.insiders.status(),
-        });
+        updates::refresh_access(&state);
     }
     Ok(saved)
 }

@@ -8,6 +8,7 @@ pub struct AvailableUpdate {
     pub version: String,
     pub tag: String,
     pub prerelease: bool,
+    pub insiders: bool,
     pub release_notes_url: String,
     pub published_at: String,
 }
@@ -21,6 +22,7 @@ pub struct ChangelogEntry {
     pub version: String,
     pub tag: String,
     pub prerelease: bool,
+    pub insiders: bool,
     pub published_at: String,
     pub notes_html: String,
     pub release_url: String,
@@ -41,6 +43,8 @@ pub struct UpdateChangelog {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UpdateCheck {
     pub installable: Option<AvailableUpdate>,
+    #[serde(default)]
+    pub beta_available: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -89,31 +93,63 @@ pub fn validate_version(version: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
-/// Release channel for update checks.
+/// Early access and beta testing are independent preferences.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UpdateChannel {
     #[default]
     Stable,
     Beta,
+    Insiders,
+    InsidersBeta,
 }
 
 impl UpdateChannel {
-    pub fn accepts(self, version: &Version, prerelease: bool) -> bool {
-        self == Self::Beta || (!prerelease && version.pre.is_empty())
+    pub fn early_access(self) -> bool {
+        matches!(self, Self::Insiders | Self::InsidersBeta)
     }
 
-    pub fn as_str(&self) -> &'static str {
+    pub fn betas(self) -> bool {
+        matches!(self, Self::Beta | Self::InsidersBeta)
+    }
+
+    pub fn preferences(early: bool, betas: bool) -> Self {
+        match (early, betas) {
+            (false, false) => Self::Stable,
+            (false, true) => Self::Beta,
+            (true, false) => Self::Insiders,
+            (true, true) => Self::InsidersBeta,
+        }
+    }
+
+    pub fn effective(self, active: bool) -> Self {
+        Self::preferences(self.early_access() && active, self.betas())
+    }
+
+    pub fn accepts(self, release: &AvailableUpdate) -> bool {
+        (!release.insiders || self.early_access()) && (!release.prerelease || self.betas())
+    }
+
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Stable => "stable",
             Self::Beta => "beta",
+            Self::Insiders => "insiders",
+            Self::InsidersBeta => "insiders-beta",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "stable" => Some(Self::Stable),
+            "beta" => Some(Self::Beta),
+            "insiders" => Some(Self::Insiders),
+            "insiders-beta" => Some(Self::InsidersBeta),
+            _ => None,
         }
     }
 
     pub fn from_str_value(s: &str) -> Self {
-        match s {
-            "beta" => Self::Beta,
-            _ => Self::Stable,
-        }
+        Self::parse(s).unwrap_or_default()
     }
 }
 
@@ -254,9 +290,11 @@ mod tests {
                     version: "0.3.0".to_string(),
                     tag: "v0.3.0".to_string(),
                     prerelease: false,
+                    insiders: false,
                     release_notes_url: String::new(),
                     published_at: String::new(),
                 }),
+                beta_available: false,
             }),
             UpdateState::Restarting {
                 expected_version: "0.3.0".to_string(),

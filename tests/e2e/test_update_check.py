@@ -5,15 +5,19 @@ Verifies the update banner, check button, channel switching,
 and skip functionality on the Settings page.
 """
 
+import os
+
+import pytest
 from playwright.sync_api import expect
 
 from conftest import (
     MOCK_BETA_VERSION,
     MOCK_STABLE_VERSION,
     SEL_BANNER,
-    SEL_CHANNEL_SELECT,
+    SEL_BETA,
     click_check,
     confirm_in_app_dialog,
+    exec_cmd,
     get_pi_version,
     goto_settings,
     set_channel,
@@ -75,7 +79,7 @@ class TestChannelSwitch:
         banner = wait_for_banner(page)
         assert MOCK_BETA_VERSION in banner.text_content()
 
-        page.locator(SEL_CHANNEL_SELECT).last.select_option("stable")
+        page.locator(SEL_BETA).last.uncheck()
 
         # Re-check should show stable version
         wait_for_banner_text(page, MOCK_STABLE_VERSION)
@@ -87,7 +91,7 @@ class TestChannelSwitch:
 
         wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
-        page.locator(SEL_CHANNEL_SELECT).last.select_option("beta")
+        page.locator(SEL_BETA).last.check()
 
         # Re-check should show higher beta version
         wait_for_banner_text(page, MOCK_BETA_VERSION)
@@ -141,21 +145,38 @@ class TestStableUpdate:
         wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
 
-class TestChannelDropdown:
+class TestUpdatePreferences:
 
-    def test_channel_dropdown_visible(self, clean_pi, page):
+    def test_independent_update_options(self, clean_pi, page):
         goto_settings(page)
+        expect(page.locator(SEL_BETA)).to_be_checked()
+        expect(page.locator(".update-early")).to_be_disabled()
+        expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.")
 
-        select = page.locator(SEL_CHANNEL_SELECT)
-        expect(select).to_be_visible(timeout=5000)
-        options = select.locator("option").all()
-        assert len(options) == 2
+    @pytest.mark.skipif(os.getenv("BUILD_PROFILE") != "debug", reason="Uses development Insider access")
+    def test_early_access_and_beta_are_independent(self, clean_pi, page):
+        exec_cmd("echo 'export REPLAY_CONTROL_DEV_ROOT=/tmp/rc-dev' >> /etc/default/replay-control")
+        try:
+            set_channel("stable")
+            goto_settings(page)
+            page.locator(".update-early").check()
+            wait_for_banner_text(page, "9.8.0")
+            page.locator(SEL_BETA).check()
+            wait_for_banner_text(page, "9.8.1-beta.1")
+            expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.2")
+        finally:
+            exec_cmd("sed -i '/REPLAY_CONTROL_DEV_ROOT/d' /etc/default/replay-control")
+        set_channel("insiders-beta")
+        goto_settings(page)
+        expect(page.locator(".update-early")).to_be_disabled()
+        wait_for_banner_text(page, MOCK_BETA_VERSION)
 
     def test_channel_switch_triggers_recheck(self, clean_pi, page):
         set_channel("stable")
         goto_settings(page)
 
-        page.locator(SEL_CHANNEL_SELECT).select_option("beta")
+        click_check(page)
+        page.locator(SEL_BETA).check()
 
         # Banner should appear or refresh after the channel change.
         wait_for_banner_text(page, MOCK_BETA_VERSION)

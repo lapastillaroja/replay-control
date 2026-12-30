@@ -795,15 +795,17 @@ impl AppState {
             settings.migrate_from_storage(&s.root)?;
         }
 
+        let insiders = Arc::new(Insiders::open(private_root.then_some(data_dir.root())));
+        let active = insiders.status().is_insider();
         if (std::env::var_os("REPLAY_CONTROL_PACKAGED").is_some() || crate::is_container())
-            && let Err(error) = repositories::initialize(&settings)
+            && let Err(error) = repositories::initialize(&settings, active)
         {
             tracing::warn!("Could not synchronize update channel: {error}");
         }
 
         // Load all user preferences from settings.cfg once at startup.
         let prefs = UserPreferences::load(&settings);
-        let installable = read_available_update(&settings);
+        let installable = read_available_update(&settings, active);
 
         // RePlayOS API integration: device-only by construction. The stored
         // Net Control code (if onboarding happened) seeds the client; the
@@ -852,7 +854,7 @@ impl AppState {
             thumbnail_directories: ThumbnailDirectories::default(),
             response_cache: Arc::new(response_cache::ResponseCache::new()),
             settings,
-            insiders: Arc::new(Insiders::open(private_root.then_some(data_dir.root()))),
+            insiders,
             data_dir,
             auth,
             prefs: Arc::new(std::sync::RwLock::new(prefs)),
@@ -871,7 +873,10 @@ impl AppState {
             activity,
             initial_populate_done,
             events_tx,
-            updates: Arc::new(std::sync::RwLock::new(UpdateCheck { installable })),
+            updates: Arc::new(std::sync::RwLock::new(UpdateCheck {
+                installable,
+                ..Default::default()
+            })),
             replay_api,
             activity_tx,
             now_playing: Arc::new(std::sync::RwLock::new(

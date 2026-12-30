@@ -60,7 +60,7 @@ from mock_github import MOCK_BETA_VERSION, MOCK_STABLE_VERSION  # noqa: E402
 SEL_BANNER = ".update-banner"
 SEL_UPDATING_PAGE = ".updating-page"
 SEL_HYDRATED_UPDATE_CONTROLS = ".update-controls-row.is-hydrated"
-SEL_CHANNEL_SELECT = ".update-controls-row select"
+SEL_BETA = ".update-controls-row .update-beta"
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -172,7 +172,7 @@ def goto_settings(page):
     goto_hydrated(page, "/settings?section=settings-updates")
     page.locator(".modern-settings #settings-updates").wait_for()
     page.locator(SEL_HYDRATED_UPDATE_CONTROLS).wait_for(timeout=15000)
-    page.locator(SEL_CHANNEL_SELECT).wait_for(timeout=10000)
+    page.locator(".update-controls-row .update-early").wait_for(timeout=10000)
 
 
 def click_check(page):

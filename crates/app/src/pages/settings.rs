@@ -1,7 +1,7 @@
 use crate::ui::{InterfacePicker, classic, modern};
 use leptos::prelude::*;
 use leptos_router::components::A;
-use replay_control_core::insiders::Interface;
+use replay_control_core::insiders::{Access, Interface};
 use serde::{Deserialize, Serialize};
 use server_fn::ServerFnError;
 
@@ -552,10 +552,13 @@ fn UpdatesSectionContent(
             if let Some(available) = state.installable() {
                 let locale = i18n.locale.get();
                 let version = available.version.clone();
+                let early = available.insiders;
                 let banner_text = t(locale, Key::UpdateAvailable).replace("{0}", &available.version);
                 Some(view! {
                     <div class="update-banner">
-                        <div class="update-banner-title">{banner_text}</div>
+                        <div class="update-banner-title">{banner_text}
+                            {early.then(||view!{<span class="changelog-beta-tag">"RC Insiders"</span>})}
+                        </div>
                         <Show when=move || admin_unlocked>
                             <div class="update-actions">
                                 <UpdateAction version=version.clone() />
@@ -590,13 +593,24 @@ fn UpdatesSectionContent(
 #[component]
 fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
     let i18n = use_i18n();
-    let channel_value = RwSignal::new(String::new());
-    let channel = Resource::new(|| (), |_| server_fns::get_update_channel());
+    let access = expect_context::<RwSignal<Access>>();
+    let channel_value = RwSignal::new(None::<UpdateChannel>);
+    let channel = Resource::new(move || access.get(), |_| server_fns::get_update_channel());
     Effect::new(move || {
         if let Some(Ok(val)) = channel.get() {
-            channel_value.set(val);
+            channel_value.set(UpdateChannel::parse(&val));
         }
     });
+    let current = move || {
+        channel_value
+            .get()
+            .unwrap_or_default()
+            .effective(access.get().is_insider())
+    };
+    let show_beta = move || {
+        current().betas()
+            || matches!(&*update_state.read(), UpdateState::Checked(check) if check.beta_available)
+    };
     let check_error = RwSignal::new(Option::<String>::None);
     let checking = RwSignal::new(false);
     let up_to_date = RwSignal::new(false);
@@ -631,15 +645,14 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
         run_check();
     };
 
-    let on_channel_change = move |ev: leptos::ev::Event| {
-        let value = leptos::prelude::event_target_value(&ev);
+    let on_channel_change = move |value: UpdateChannel| {
         let prev = channel_value.get_untracked();
         checking.set(true);
-        channel_value.set(value.clone());
+        channel_value.set(Some(value));
         check_error.set(None);
         up_to_date.set(false);
         leptos::task::spawn_local(async move {
-            match server_fns::save_update_channel(value).await {
+            match server_fns::save_update_channel(value.as_str().into()).await {
                 Ok(()) => run_check(),
                 Err(e) => {
                     checking.set(false);
@@ -650,6 +663,20 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
         });
     };
 
+    let disabled = move || checking.get() || channel_value.get().is_none();
+    let toggle_early = move |event| {
+        on_channel_change(UpdateChannel::preferences(
+            event_target_checked(&event),
+            current().betas(),
+        ))
+    };
+    let toggle_beta = move |event| {
+        on_channel_change(UpdateChannel::preferences(
+            current().early_access(),
+            event_target_checked(&event),
+        ))
+    };
+
     view! {
         <div class=move || {
             if controls_hydrated.get() {
@@ -658,15 +685,25 @@ fn AdminUpdateControls(update_state: RwSignal<UpdateState>) -> impl IntoView {
                 "update-controls-row"
             }
         }>
-            <select
-                class="form-input"
-                disabled=move || checking.get() || channel_value.read().is_empty()
-                on:change=on_channel_change
-                prop:value=move || channel_value.get()
-            >
-                <option value="stable">{move || t(i18n.locale.get(), Key::UpdateChannelStable)}</option>
-                <option value="beta">{move || t(i18n.locale.get(), Key::UpdateChannelBeta)}</option>
-            </select>
+            <div class="update-preferences">
+                <label class="form-field form-field-check">
+                    <span class="form-label">{move || t(i18n.locale.get(), Key::UpdateEarlyAccess)}
+                        " · RC Insiders"
+                    </span>
+                    <input type="checkbox" class="form-checkbox update-early"
+                        disabled=move || disabled() || !access.get().is_insider()
+                        prop:checked=move || current().early_access() on:change=toggle_early />
+                </label>
+                <p class="form-hint">{move || t(i18n.locale.get(), Key::UpdateEarlyHint)}</p>
+                <Show when=show_beta>
+                    <label class="form-field form-field-check">
+                        <span class="form-label">{move || t(i18n.locale.get(), Key::UpdateJoinBeta)}</span>
+                        <input type="checkbox" class="form-checkbox update-beta"
+                            disabled=disabled prop:checked=move || current().betas() on:change=toggle_beta />
+                    </label>
+                    <p class="form-hint">{move || t(i18n.locale.get(), Key::UpdateBetaHint)}</p>
+                </Show>
+            </div>
             <button
                 class="form-btn form-btn-secondary"
                 on:click=on_check
@@ -740,7 +777,7 @@ fn UpdateChangelogView(release_notes_url: String) -> impl IntoView {
                                 return changelog_error().into_any();
                             }
 
-                            let beta_channel = matches!(data.channel, UpdateChannel::Beta);
+                            let beta_channel = data.channel.betas();
                             let has_betas = data.entries.iter().any(|entry| entry.prerelease);
                             // Toggle only on stable channel, and only when there
                             // are betas to reveal.
@@ -802,6 +839,7 @@ fn ChangelogItem(entry: ChangelogEntry, open: bool) -> impl IntoView {
         <details class="changelog-item" open=open>
             <summary class="changelog-summary">
                 <span class="changelog-version">{entry.version}</span>
+                {entry.insiders.then(|| view! { <span class="changelog-beta-tag">"RC Insiders"</span> })}
                 {prerelease.then(|| view! {
                     <span class="changelog-beta-tag">
                         {move || t(i18n.locale.get(), Key::UpdateBetaTag)}

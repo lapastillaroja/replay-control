@@ -66,6 +66,9 @@ class MockGitHubHandler(BaseHTTPRequestHandler):
         path_no_query = self.path.split("?")[0]
         if path_no_query == f"/repos/{REPO}/releases":
             self._json_response([
+                dict(release_json("9.8.2-beta.1", True), name="[Testers] invited"),
+                dict(release_json("9.8.1-beta.1", True), name="[Insiders] preview"),
+                dict(release_json("9.8.0", True), name="[Insiders] early access"),
                 release_json(MOCK_BETA_VERSION, prerelease=True),
                 release_json(MOCK_STABLE_VERSION, prerelease=False),
             ])

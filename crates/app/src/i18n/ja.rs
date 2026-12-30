@@ -1094,8 +1094,12 @@ pub fn translate(key: Key) -> &'static str {
         Key::ExternalUpdateChannel => {
             "更新通知の対象を変更します。Flatpak のリモートやコンテナのイメージは変わりません。"
         }
-        Key::UpdateChannelStable => "安定版",
-        Key::UpdateChannelBeta => "ベータ版",
+        Key::UpdateEarlyAccess => "先行アクセス",
+        Key::UpdateEarlyHint => "一般公開前の新しいバージョンを受け取れます。",
+        Key::UpdateJoinBeta => "ベータテストに参加",
+        Key::UpdateBetaHint => {
+            "開発中の機能を試して感想をお寄せください。不具合がある場合があります。"
+        }
         Key::UpdateCurrentVersion => "現在のバージョン: v{0} ({1})",
         Key::UpdateUpToDate => "最新です",
         Key::UpdateDownloading => "アップデートをダウンロード中...",

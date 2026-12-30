@@ -49,16 +49,16 @@ impl<'a> Repository<'a> {
         let (section, key) = if apt {
             (original.as_str(), "Suites: ")
         } else {
-            let (stable, beta) = original
-                .split_once("\n[replay-control-beta]")
+            let (public, insiders) = original
+                .split_once("\n[replay-control-insiders]")
                 .ok_or_else(invalid)?;
-            if !stable.contains("\n[replay-control-stable]\n")
-                || !stable.lines().any(|line| line == "enabled=1")
-                || beta.contains("\n[")
+            if !public.contains("\n[replay-control-public]\n")
+                || !public.lines().any(|line| line == "enabled=1")
+                || insiders.contains("\n[")
             {
                 return Err(invalid());
             }
-            (beta, "enabled=")
+            (insiders, "enabled=")
         };
         let mut values = section.lines().filter_map(|line| line.strip_prefix(key));
         let value = values.next().ok_or_else(invalid)?;
@@ -70,8 +70,8 @@ impl<'a> Repository<'a> {
             return Err(invalid());
         }
         let channel = match (apt, value) {
-            (true, "stable") | (false, "0") => UpdateChannel::Stable,
-            (true, "stable beta" | "beta") | (false, "1") => UpdateChannel::Beta,
+            (true, "public") | (false, "0") => UpdateChannel::Stable,
+            (true, "public insiders") | (false, "1") => UpdateChannel::Insiders,
             _ => return Err(invalid()),
         };
         let field = offset..offset + value.len();
@@ -85,11 +85,11 @@ impl<'a> Repository<'a> {
     }
 
     fn apply(&self, channel: UpdateChannel) -> Result<bool> {
-        let replacement = match (self.apt, channel) {
-            (true, UpdateChannel::Stable) => "stable",
-            (true, UpdateChannel::Beta) => "stable beta",
-            (false, UpdateChannel::Stable) => "0",
-            (false, UpdateChannel::Beta) => "1",
+        let replacement = match (self.apt, channel.early_access()) {
+            (true, false) => "public",
+            (true, true) => "public insiders",
+            (false, false) => "0",
+            (false, true) => "1",
         };
         if &self.original[self.field.clone()] == replacement {
             return Ok(false);
@@ -115,22 +115,24 @@ fn managed(store: &SettingsStore) -> Result<Option<Repository<'static>>> {
     Ok(None)
 }
 
-pub fn initialize(store: &SettingsStore) -> Result<()> {
+pub fn initialize(store: &SettingsStore, active: bool) -> Result<()> {
+    let _guard = CHANNEL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let repo = managed(store)?;
     let settings = store.load();
-    if let Some(channel) = settings.configured_update_channel() {
-        if let Some(repo) = repo {
-            repo.apply(UpdateChannel::from_str_value(channel))?;
-        }
-    } else {
-        let channel = repo.as_ref().map(|r| r.channel).unwrap_or_else(|| {
-            if env!("CARGO_PKG_VERSION_PRE").starts_with("beta.") {
-                UpdateChannel::Beta
-            } else {
-                UpdateChannel::Stable
-            }
-        });
+    let configured = settings
+        .configured_update_channel()
+        .and_then(UpdateChannel::parse);
+    let requested = configured.unwrap_or_else(|| {
+        UpdateChannel::preferences(
+            repo.as_ref().is_some_and(|r| r.channel.early_access()),
+            env!("CARGO_PKG_VERSION_PRE").starts_with("beta."),
+        )
+    });
+    let channel = requested.effective(active);
+    if configured != Some(channel) {
         save_with_repository(store, channel, repo)?;
+    } else if let Some(repo) = repo {
+        repo.apply(channel)?;
     }
     Ok(())
 }
@@ -167,28 +169,31 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn switching_preserves_keys_and_keeps_stable_enabled() {
+    fn switching_preserves_keys_and_keeps_public_enabled() {
         let dir = tempdir().unwrap();
         let store = SettingsStore::new(dir.path());
-        for (ext, template, stable, beta) in [
+        for (ext, template, public, early) in [
             (
                 "sources",
                 "# Managed by Replay Control install.sh\nSuites: {}\nSigned-By:\n key\n",
-                "stable",
-                "stable beta",
+                "public",
+                "public insiders",
             ),
             (
                 "repo",
-                "# Managed by Replay Control\n[replay-control-stable]\nenabled=1\ngpgcheck=1\n[replay-control-beta]\nenabled={}\ngpgcheck=1\n",
+                "# Managed by Replay Control\n[replay-control-public]\nenabled=1\ngpgcheck=1\n[replay-control-insiders]\nenabled={}\ngpgcheck=1\n",
                 "0",
                 "1",
             ),
         ] {
             let path = dir.path().join(format!("replay-control.{ext}"));
-            fs::write(&path, template.replace("{}", stable)).unwrap();
-            for (channel, expected) in
-                [(UpdateChannel::Beta, beta), (UpdateChannel::Stable, stable)]
-            {
+            fs::write(&path, template.replace("{}", public)).unwrap();
+            for (channel, expected) in [
+                (UpdateChannel::Insiders, early),
+                (UpdateChannel::InsidersBeta, early),
+                (UpdateChannel::Beta, public),
+                (UpdateChannel::Stable, public),
+            ] {
                 save_with_repository(&store, channel, Repository::read(&path).unwrap()).unwrap();
                 assert_eq!(read_update_channel(&store), channel);
                 assert_eq!(
@@ -200,16 +205,32 @@ mod tests {
     }
 
     #[test]
+    fn expiry_preserves_explicit_beta_consent() {
+        let dir = tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for (before, after) in [
+            (UpdateChannel::Insiders, UpdateChannel::Stable),
+            (UpdateChannel::InsidersBeta, UpdateChannel::Beta),
+        ] {
+            write_update_channel(&store, before).unwrap();
+            initialize(&store, true).unwrap();
+            assert_eq!(read_update_channel(&store), before);
+            initialize(&store, false).unwrap();
+            assert_eq!(read_update_channel(&store), after);
+        }
+    }
+
+    #[test]
     fn failed_settings_write_restores_old_suite() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.sources");
-        let original = format!("{MARKER}\nSuites: beta\n");
+        let original = format!("{MARKER}\nSuites: public insiders\n");
         fs::write(&path, &original).unwrap();
         let store = SettingsStore::new(&path);
         assert!(
             save_with_repository(
                 &store,
-                UpdateChannel::Beta,
+                UpdateChannel::Insiders,
                 Repository::read(&path).unwrap()
             )
             .is_err()
@@ -221,9 +242,13 @@ mod tests {
     fn ignores_custom_and_linked_files_and_rejects_ambiguous_sources() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.sources");
-        fs::write(&path, "Suites: stable").unwrap();
+        fs::write(&path, "Suites: public").unwrap();
         assert!(Repository::read(&path).unwrap().is_none());
-        fs::write(&path, format!("{MARKER}\nSuites: stable\nSuites: beta\n")).unwrap();
+        fs::write(
+            &path,
+            format!("{MARKER}\nSuites: public\nSuites: public insiders\n"),
+        )
+        .unwrap();
         assert!(Repository::read(&path).is_err());
         let link = dir.path().join("link.sources");
         symlink(path, &link).unwrap();

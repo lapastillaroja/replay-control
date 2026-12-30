@@ -325,11 +325,18 @@
     margin-bottom: var(--panel-gap);
 }
 
-.update-controls-row .form-input {
-    min-width: 120px;
-    min-height: var(--control-height);
-    width: auto;
-    flex-shrink: 0;
+.update-preferences {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
+.update-preferences .form-field-check {
+    margin-bottom: 0;
+    justify-content: space-between;
+}
+
+.update-preferences .form-hint + label {
+    margin-top: var(--panel-gap);
 }
 
 .update-controls-row .form-btn {

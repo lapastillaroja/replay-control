@@ -188,6 +188,7 @@ pub fn spawn_boot_tasks(state: &AppState) {
     spawn_rom_watcher(state);
 
     // Update checker (independent of the pipeline, no activity lock needed).
+    tokio::spawn(crate::api::updates::watch_access(state.clone()));
     let update_state = state.clone();
     tokio::spawn(async move {
         crate::api::updates::update_check_loop(update_state).await;

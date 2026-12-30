@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use replay_control_core::update::{UPDATE_DIR, UPDATE_LOCK, UpdateChannel, UpdateCheck};
 use replay_control_core_server::http::shared_client;
-use replay_control_core_server::settings::{read_github_api_key, read_update_channel};
-use replay_control_core_server::update as update_io;
+use replay_control_core_server::settings::{
+    read_github_api_key, read_update_channel, repositories,
+};
+use replay_control_core_server::update::{self as update_io, PackageManager};
 
 use super::AppState;
 use super::background::env_duration_secs;
@@ -26,6 +28,37 @@ const PACKAGE_RESULT_LOCK: &str = "/var/lib/replay-control/update-result.lock";
 const PACKAGE_HELPER_START_GRACE: Duration = Duration::from_secs(30);
 /// Maximum time for the entire StartUpdate operation (5 minutes).
 const UPDATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
+pub fn effective_channel(state: &AppState) -> UpdateChannel {
+    read_update_channel(&state.settings).effective(state.insiders.status().is_insider())
+}
+
+pub fn refresh_access(state: &AppState) -> bool {
+    let mut synced = true;
+    let access = state.insiders.status();
+    if !access.is_insider() && read_update_channel(&state.settings).early_access() {
+        clear_available_update(state);
+        if let Err(error) = repositories::initialize(&state.settings, false) {
+            synced = false;
+            tracing::warn!("Cannot disable early access in managed repository: {error}");
+        }
+    }
+    let _ = state
+        .events_tx
+        .send(super::ConfigEvent::InsiderChanged { access });
+    synced
+}
+
+pub(super) async fn watch_access(state: AppState) {
+    let mut previous = None;
+    loop {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        let access = state.insiders.status();
+        if previous != Some(access) && refresh_access(&state) {
+            previous = Some(access);
+        }
+    }
+}
 
 /// Periodically checks GitHub for new releases.
 pub(crate) async fn update_check_loop(state: AppState) {
@@ -77,7 +110,8 @@ pub async fn perform_update_check(
     state: &AppState,
 ) -> Result<UpdateCheck, Box<dyn std::error::Error + Send + Sync>> {
     let settings = state.settings.load();
-    let channel = UpdateChannel::from_str_value(settings.update_channel());
+    let channel = UpdateChannel::from_str_value(settings.update_channel())
+        .effective(state.insiders.status().is_insider());
     let skipped = settings.skipped_version().map(|s| s.to_string());
     let github_key = settings.github_api_key().map(|s| s.to_string());
     drop(settings);
@@ -91,7 +125,7 @@ pub async fn perform_update_check(
         github_key.as_deref(),
     )
     .await?;
-    if read_update_channel(&state.settings) != channel || update_install_active(state) {
+    if effective_channel(state) != channel || update_install_active(state) {
         return Ok(state.updates.read().expect("updates lock").clone());
     }
     update_io::nuke_update_dir();
@@ -330,7 +364,7 @@ async fn start_update_download(
 
     // Nuke update dir before starting.
     update_io::nuke_update_dir();
-    tokio::fs::create_dir_all(&update_dir).await?;
+    tokio::fs::create_dir(&update_dir).await?;
 
     let manager = package_manager()?;
     let package_name = package_asset_name(manager, tag)?;
@@ -342,6 +376,9 @@ async fn start_update_download(
         github_key.as_deref(),
     )
     .await?;
+    if !effective_channel(state).accepts(&assets.release) {
+        return Err("This release is unavailable with the current update preferences.".into());
+    }
     start_package_update(
         tag,
         &assets,
@@ -352,12 +389,6 @@ async fn start_update_download(
         start_time,
     )
     .await
-}
-
-#[derive(Clone, Copy)]
-enum PackageManager {
-    Apt,
-    Dnf,
 }
 
 fn package_asset_name(manager: PackageManager, tag: &str) -> Result<String, &'static str> {
@@ -426,14 +457,11 @@ async fn start_package_update(
 
     let url = &assets.url;
     let name = url.rsplit('/').next().unwrap_or("");
-    let checksums = update_io::fetch_checksums(&assets.checksums_url).await?;
     let expected_version = tag.strip_prefix('v').unwrap_or(tag);
     if name != expected_name {
         return Err(format!("Unexpected package asset name: {name}").into());
     }
-    let checksum = checksums
-        .get(name)
-        .ok_or("Package missing from checksums.sha256")?;
+    let checksum = assets.verified_checksum(manager, name).await?;
     let package = update_dir.join(expected_name);
     update_io::download_asset(url, &package, &|bytes| {
         guard.update(|activity| {
@@ -446,7 +474,7 @@ async fn start_package_update(
         });
     })
     .await?;
-    update_io::verify_sha256(&package, checksum).await?;
+    update_io::verify_sha256(&package, &checksum).await?;
 
     let stat = nix::sys::statvfs::statvfs(update_dir)?;
     let available = stat.blocks_available() as u64 * stat.fragment_size() as u64;

@@ -22,7 +22,7 @@ use replay_control_core_server::security::tls::{
     TlsCertificateStatus, regenerate_self_signed_certificate, tls_certificate_status,
 };
 #[cfg(feature = "ssr")]
-use replay_control_core_server::settings::{read_update_channel, repositories};
+use replay_control_core_server::settings::repositories;
 
 #[cfg(feature = "ssr")]
 const STANDALONE_SAVE_SKIPPED: &str = "Save skipped (standalone mode)";
@@ -1099,18 +1099,20 @@ pub async fn check_for_updates() -> Result<UpdateCheck, ServerFnError> {
 #[server(prefix = "/sfn")]
 pub async fn get_update_channel() -> Result<String, ServerFnError> {
     let state = super::app_state()?;
-    Ok(read_update_channel(&state.settings).as_str().to_string())
+    Ok(crate::api::updates::effective_channel(&state)
+        .as_str()
+        .to_string())
 }
 
 /// The caller checks for updates once the change has been saved.
 #[server(prefix = "/sfn")]
 pub async fn save_update_channel(channel: String) -> Result<(), ServerFnError> {
-    let channel = match channel.as_str() {
-        "stable" => UpdateChannel::Stable,
-        "beta" => UpdateChannel::Beta,
-        _ => return Err(ServerFnError::new("Invalid update channel")),
-    };
+    let channel = UpdateChannel::parse(&channel)
+        .ok_or_else(|| ServerFnError::new("Invalid update channel"))?;
     let state = super::app_state()?;
+    if channel.early_access() && !state.insiders.status().is_insider() {
+        return Err(ServerFnError::new("RC Insider access required"));
+    }
     repositories::save(&state.settings, channel)
         .map_err(|error| ServerFnError::new(error.to_string()))?;
     crate::api::updates::clear_available_update(&state);
@@ -1154,7 +1156,8 @@ pub async fn get_update_changelog() -> Result<UpdateChangelog, ServerFnError> {
 
     let state = super::app_state()?;
     let settings = state.settings.load();
-    let channel = UpdateChannel::from_str_value(settings.update_channel());
+    let channel = UpdateChannel::from_str_value(settings.update_channel())
+        .effective(state.insiders.status().is_insider());
     let github_key = settings.github_api_key().map(|s| s.to_string());
     drop(settings);
 
@@ -1190,7 +1193,11 @@ pub async fn get_update_changelog() -> Result<UpdateChangelog, ServerFnError> {
 
     Ok(UpdateChangelog {
         channel,
-        entries: cached.entries,
+        entries: cached
+            .entries
+            .into_iter()
+            .filter(|entry| !entry.insiders || channel.early_access())
+            .collect(),
         load_failed: cached.load_failed,
     })
 }

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use semver::Version;
 use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
 use tokio_stream::StreamExt;
 
 pub use replay_control_core::update::{
@@ -22,9 +23,11 @@ use crate::settings::SettingsStore;
 
 #[derive(Debug)]
 pub struct PackageAssets {
+    pub release: AvailableUpdate,
     pub url: String,
     pub size: u64,
-    pub checksums_url: String,
+    checksums_url: String,
+    signature_url: String,
 }
 
 /// GitHub API base URL. Overridable via `REPLAY_GITHUB_API_URL` for testing.
@@ -38,10 +41,10 @@ pub fn nuke_update_dir() {
 }
 
 /// Read `available.json` from the update temp directory.
-pub fn read_available_update(store: &SettingsStore) -> Option<AvailableUpdate> {
+pub fn read_available_update(store: &SettingsStore, active: bool) -> Option<AvailableUpdate> {
     let update = read_available_in(Path::new(UPDATE_DIR))?;
     let settings = store.load();
-    let channel = UpdateChannel::from_str_value(settings.update_channel());
+    let channel = UpdateChannel::from_str_value(settings.update_channel()).effective(active);
     cached_update(update, channel, settings.skipped_version())
 }
 
@@ -51,7 +54,8 @@ fn cached_update(
     skipped: Option<&str>,
 ) -> Option<AvailableUpdate> {
     let version = newer_version(env!("CARGO_PKG_VERSION"), &update.version)?;
-    (channel.accepts(&version, update.prerelease)
+    (channel.accepts(&update)
+        && update.prerelease != version.pre.is_empty()
         && skipped != Some(update.version.as_str())
         && update.tag.strip_prefix('v').unwrap_or(&update.tag) == update.version)
         .then_some(update)
@@ -102,14 +106,14 @@ pub fn parse_release(json: &serde_json::Value) -> Option<AvailableUpdate> {
     let tag = json.get("tag_name")?.as_str()?;
     let version = tag.strip_prefix('v').unwrap_or(tag);
 
-    if Version::parse(version).is_err() {
+    let parsed = Version::parse(version).ok()?;
+    let prerelease = !parsed.pre.is_empty();
+    let flagged = json["prerelease"].as_bool().unwrap_or(false);
+    let title = json["name"].as_str().unwrap_or_default();
+    if title.starts_with("[Testers]") {
         return None;
     }
-
-    let prerelease = json
-        .get("prerelease")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    let insiders = title.starts_with("[Insiders]") || (flagged && !prerelease);
     let html_url = json
         .get("html_url")
         .and_then(|v| v.as_str())
@@ -125,6 +129,7 @@ pub fn parse_release(json: &serde_json::Value) -> Option<AvailableUpdate> {
         version: version.to_string(),
         tag: tag.to_string(),
         prerelease,
+        insiders,
         release_notes_url: html_url,
         published_at,
     })
@@ -235,40 +240,16 @@ fn parse_changelog_entry(
     json: &serde_json::Value,
     current_version: &str,
 ) -> Option<ChangelogEntry> {
-    let tag = json.get("tag_name")?.as_str()?;
-    let version = tag.strip_prefix('v').unwrap_or(tag);
-    newer_version(current_version, version)?;
-
-    // Skip GitHub draft releases: project policy publishes releases as draft
-    // until artifacts are attached, so a draft has nothing to offer the user.
-    // (Prereleases are intentionally NOT filtered — the beta channel shows them.)
-    if json.get("draft").and_then(|d| d.as_bool()).unwrap_or(false) {
-        return None;
-    }
-
-    let prerelease = json
-        .get("prerelease")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let published_at = json
-        .get("published_at")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let release_url = json
-        .get("html_url")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let body = json.get("body").and_then(|v| v.as_str()).unwrap_or("");
-
+    let release = parse_release(json)?;
+    newer_version(current_version, &release.version)?;
     Some(ChangelogEntry {
-        version: version.to_string(),
-        tag: tag.to_string(),
-        prerelease,
-        published_at,
-        notes_html: render_release_notes(body),
-        release_url,
+        version: release.version,
+        tag: release.tag,
+        prerelease: release.prerelease,
+        insiders: release.insiders,
+        published_at: release.published_at,
+        notes_html: render_release_notes(json["body"].as_str().unwrap_or_default()),
+        release_url: release.release_notes_url,
     })
 }
 
@@ -313,12 +294,19 @@ pub async fn check_github_update(
     let current = Version::parse(current_version)?;
     let releases = recent_releases(base_url, repo, github_api_key).await?;
     let mut best = None;
+    let mut newest_beta = None;
+    let mut newest_final = current.clone();
     for release in releases.iter().filter_map(parse_release) {
         let version = Version::parse(&release.version)?;
-        if version <= current {
+        if version <= current || (release.insiders && !channel.early_access()) {
             continue;
         }
-        if channel.accepts(&version, release.prerelease)
+        if release.prerelease {
+            newest_beta = newest_beta.max(Some(version.clone()));
+        } else {
+            newest_final = newest_final.max(version.clone());
+        }
+        if channel.accepts(&release)
             && best
                 .as_ref()
                 .is_none_or(|(previous, _)| version > *previous)
@@ -327,6 +315,7 @@ pub async fn check_github_update(
         }
     }
     Ok(UpdateCheck {
+        beta_available: newest_beta.is_some_and(|beta| beta > newest_final),
         installable: best
             .map(|(_, release)| release)
             .filter(|release| skipped_version != Some(release.version.as_str())),
@@ -342,6 +331,9 @@ pub async fn resolve_package_assets(
 ) -> Result<PackageAssets, Box<dyn std::error::Error + Send + Sync>> {
     let url = format!("{base_url}/repos/{repo}/releases/tags/{tag}");
     let release = github_get(&url, api_key).await?;
+    let metadata = parse_release(&release)
+        .filter(|r| r.tag == tag)
+        .ok_or("Unavailable release or mismatched tag")?;
     let assets = release["assets"]
         .as_array()
         .ok_or("No assets found in release")?;
@@ -354,28 +346,85 @@ pub async fn resolve_package_assets(
     let checksums_url = find("checksums.sha256")
         .and_then(|asset| asset["browser_download_url"].as_str())
         .ok_or("Release has no checksum manifest; package update cannot be verified")?;
+    let signature_url = find("checksums.sha256.asc")
+        .and_then(|asset| asset["browser_download_url"].as_str())
+        .ok_or("Release has no checksum signature; package update cannot be verified")?;
     Ok(PackageAssets {
+        release: metadata,
+        signature_url: signature_url.into(),
         url: url.into(),
         size: package["size"].as_u64().unwrap_or_default(),
         checksums_url: checksums_url.into(),
     })
 }
 
-/// Fetch and parse a `checksums.sha256` manifest into a `filename -> lowercase
-/// hex digest` map. The manifest is the standard `sha256sum` format: one
-/// `<hex>␠␠<filename>` per line.
-pub async fn fetch_checksums(
-    url: &str,
-) -> Result<std::collections::HashMap<String, String>, Box<dyn std::error::Error + Send + Sync>> {
-    let text = shared_client()
+#[derive(Clone, Copy)]
+pub enum PackageManager {
+    Apt,
+    Dnf,
+}
+
+async fn manifest_asset(url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut response = shared_client()
         .get(url)
         .timeout(Duration::from_secs(60))
         .send()
         .await?
-        .error_for_status()?
-        .text()
-        .await?;
-    Ok(parse_checksums(&text))
+        .error_for_status()?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if bytes.len() + chunk.len() > 64 * 1024 {
+            return Err("Release manifest or signature exceeds 64 KiB".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+impl PackageAssets {
+    pub async fn verified_checksum(
+        &self,
+        manager: PackageManager,
+        name: &str,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        const KEYRING: &str = "/usr/share/replay-control/replay-control.gpg";
+        if !Path::new(KEYRING).is_file() {
+            return Err("Update signing key missing. Reinstall the official package.".into());
+        }
+        let work = tempfile::tempdir()?;
+        let manifest = work.path().join("checksums.sha256");
+        let signature = work.path().join("checksums.sha256.asc");
+        let (bytes, sig) = tokio::try_join!(
+            manifest_asset(&self.checksums_url),
+            manifest_asset(&self.signature_url)
+        )?;
+        tokio::fs::write(&manifest, &bytes).await?;
+        tokio::fs::write(&signature, sig).await?;
+        let mut verifier = match manager {
+            PackageManager::Apt => {
+                let mut cmd = Command::new("/usr/bin/sqv");
+                cmd.args(["--keyring", KEYRING, "--signature-file"]);
+                cmd
+            }
+            PackageManager::Dnf => {
+                let mut cmd = Command::new("/usr/bin/gpgv");
+                cmd.args(["--keyring", KEYRING]);
+                cmd
+            }
+        };
+        let result = verifier
+            .arg(signature)
+            .arg(manifest)
+            .kill_on_drop(true)
+            .output()
+            .await?;
+        if !result.status.success() {
+            return Err("Release manifest signature verification failed".into());
+        }
+        parse_checksums(std::str::from_utf8(&bytes)?)
+            .remove(name)
+            .ok_or_else(|| "Package missing from checksums.sha256".into())
+    }
 }
 
 fn parse_checksums(text: &str) -> std::collections::HashMap<String, String> {
@@ -511,7 +560,8 @@ DEF456 *replay-control_2.0.0_amd64.deb
         AvailableUpdate {
             version: version.to_string(),
             tag: format!("v{version}"),
-            prerelease: false,
+            prerelease: version.contains('-'),
+            insiders: false,
             release_notes_url: format!("https://example.com/{version}"),
             published_at: "2026-04-01T00:00:00Z".to_string(),
         }
@@ -525,12 +575,13 @@ DEF456 *replay-control_2.0.0_amd64.deb
         assert!(cached_update(stable.clone(), UpdateChannel::Stable, None).is_some());
         assert!(cached_update(stable.clone(), UpdateChannel::Beta, Some(&next)).is_none());
 
-        let mut flagged = stable;
-        flagged.prerelease = true;
-        for beta in [flagged, sample_update(&format!("{next}-beta.1"))] {
-            assert!(cached_update(beta.clone(), UpdateChannel::Stable, None).is_none());
-            assert!(cached_update(beta, UpdateChannel::Beta, None).is_some());
-        }
+        let mut early = stable;
+        early.insiders = true;
+        assert!(cached_update(early.clone(), UpdateChannel::Beta, None).is_none());
+        assert!(cached_update(early, UpdateChannel::Insiders, None).is_some());
+        let beta = sample_update(&format!("{next}-beta.1"));
+        assert!(cached_update(beta.clone(), UpdateChannel::Stable, None).is_none());
+        assert!(cached_update(beta, UpdateChannel::Beta, None).is_some());
     }
 
     #[test]
@@ -678,7 +729,7 @@ DEF456 *replay-control_2.0.0_amd64.deb
         let mut release = make_release_json("v0.5.0", false);
         let deb = "replay-control_0.5.0_arm64.deb";
         let rpm = "replay-control-0.5.0-1.x86_64.rpm";
-        for name in [rpm, deb, "checksums.sha256"] {
+        for name in [rpm, deb, "checksums.sha256", "checksums.sha256.asc"] {
             release["assets"].as_array_mut().unwrap().push(serde_json::json!({
                 "name": name, "size": 321, "browser_download_url": format!("https://example.com/{name}")
             }));
@@ -699,6 +750,13 @@ DEF456 *replay-control_2.0.0_amd64.deb
         );
         release["assets"].as_array_mut().unwrap().pop();
         server.reset();
+        mock_release_endpoint(&mut server, release.clone());
+        let err = resolve_package_assets(&server.url(), REPO, "v0.5.0", deb, None)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("checksum signature"));
+        release["assets"].as_array_mut().unwrap().pop();
+        server.reset();
         mock_release_endpoint(&mut server, release);
         let err = resolve_package_assets(&server.url(), REPO, "v0.5.0", deb, None)
             .await
@@ -707,6 +765,90 @@ DEF456 *replay-control_2.0.0_amd64.deb
     }
 
     // ── check_github_update ─────────────────────────────────────────
+
+    #[tokio::test]
+    async fn audience_and_beta_participation_are_independent() {
+        let mut early_beta = make_release_json("v2.4.0-beta.1", true);
+        early_beta["name"] = "[Insiders] v2.4.0-beta.1".into();
+        let mut invite = make_release_json("v2.5.0-beta.1", true);
+        invite["name"] = "[Testers] v2.5.0-beta.1".into();
+        let gh = mock_github(serde_json::json!([
+            invite,
+            early_beta,
+            make_release_json("v2.3.0-beta.1", true),
+            make_release_json("v2.2.0", true),
+            make_release_json("v2.1.0", false),
+        ]))
+        .await;
+        for (channel, expected) in [
+            (UpdateChannel::Stable, "2.1.0"),
+            (UpdateChannel::Insiders, "2.2.0"),
+            (UpdateChannel::Beta, "2.3.0-beta.1"),
+            (UpdateChannel::InsidersBeta, "2.4.0-beta.1"),
+            (UpdateChannel::InsidersBeta.effective(false), "2.3.0-beta.1"),
+        ] {
+            let result = check_github_update("2.0.0", &gh.server.url(), REPO, &channel, None, None)
+                .await
+                .unwrap();
+            assert!(result.beta_available);
+            assert_eq!(result.installable.unwrap().version, expected);
+        }
+        let notes = fetch_changelog("2.0.0", &gh.server.url(), REPO, None)
+            .await
+            .unwrap();
+        assert_eq!(notes.len(), 4);
+        assert!(notes[2].insiders && !notes[2].prerelease);
+    }
+
+    #[tokio::test]
+    async fn promotion_ends_campaign_without_updating_same_version() {
+        let gh = mock_github(serde_json::json!([
+            make_release_json("v2.1.0-beta.2", true),
+            make_release_json("v2.1.0", false),
+        ]))
+        .await;
+        for (current, expected) in [("2.0.0", true), ("2.1.0", false), ("2.2.0", false)] {
+            let result = check_github_update(
+                current,
+                &gh.server.url(),
+                REPO,
+                &UpdateChannel::Stable,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+            assert!(!result.beta_available);
+            assert_eq!(result.installable.is_some(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn tester_build_can_leave_for_a_public_beta_or_finished_release() {
+        let mut invited = make_release_json("v2.0.0-beta.3", true);
+        invited["name"] = "[Testers] v2.0.0-beta.3".into();
+        let public_beta = make_release_json("v2.0.0-beta.2", true);
+        for (finished, channel, expected) in [
+            (false, UpdateChannel::Beta, Some("2.0.0-beta.2")),
+            (false, UpdateChannel::Stable, None),
+            (true, UpdateChannel::Beta, Some("2.0.0")),
+            (true, UpdateChannel::Stable, Some("2.0.0")),
+        ] {
+            let mut releases = vec![invited.clone(), public_beta.clone()];
+            if finished {
+                releases.push(make_release_json("v2.0.0", false));
+            }
+            let gh = mock_github(serde_json::json!(releases)).await;
+            let result =
+                check_github_update("2.0.0-beta.1", &gh.server.url(), REPO, &channel, None, None)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                result.installable.as_ref().map(|r| r.version.as_str()),
+                expected
+            );
+        }
+    }
 
     #[tokio::test]
     async fn highest_version_wins_across_major_releases_on_each_channel() {
