@@ -7,18 +7,20 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::RcSupport => "Support Replay Control on Patreon",
         Key::RcLearnMore => "Learn more about Replay Control",
-        Key::FavBackup => "Back up favourites",
+        Key::FavBackup => "Import and export favourites",
         Key::FavExport => "Export ZIP",
         Key::FavPreview => "Preview import",
         Key::FavImport => "Import favourites",
-        Key::FavSummary => "New {0} · Duplicates {1} · Missing games {2} · Conflicts {3}",
+        Key::FavSummary => {
+            "New {0} · Duplicates {1} · Missing games {2} · Conflicts {3} · Invalid {4}"
+        }
         Key::FavHint => {
-            "Only favourite markers and folders are included. Existing files are never replaced."
+            "Choose a ZIP backup or one or more .fav files. Preview changes before importing. Existing favourites are kept."
         }
         Key::FavExportFailed => {
             "Could not export all favourites. Check the favourite files and storage, then try again."
         }
-        Key::FavFail => "Check the ZIP file and storage, then try again.",
+        Key::FavFail => "Check the files and storage, then try again.",
         Key::PlManual => "Playlist",
         Key::PlSmart => "Smart Playlist",
         Key::PlCreate => "Create playlist",
@@ -29,7 +31,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlLimit => {
             "You can create up to {0} playlists of each type. You can still edit your existing playlists."
         }
-        Key::RcSettings => "RC Insiders settings",
         Key::PlCustomArt => "Custom artwork · RC Insiders",
         Key::PlMissing => "Playlist unavailable in this library.",
         Key::PlUnavailable => "Unavailable",
@@ -87,7 +88,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "This code isn’t active yet. Check the device clock.",
         Key::RcExpired => "Your RC Insiders code has expired.",
         Key::RcExplanation => {
-            "Everyone can create three playlists and three Smart Playlists. RC Insiders get unlimited lists, custom covers and favourites backups. RePlayOS codes are separate."
+            "Everyone can create three playlists and three Smart Playlists. RC Insiders get unlimited lists and custom covers. RePlayOS codes are separate."
         }
         Key::RcLocal => "Manage your code locally on the host.",
         Key::RcOwner => {

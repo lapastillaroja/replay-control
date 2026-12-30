@@ -7,18 +7,18 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::RcSupport => "Patreon で Replay Control を支援する",
         Key::RcLearnMore => "Replay Control について詳しく見る",
-        Key::FavBackup => "お気に入りのバックアップ",
+        Key::FavBackup => "お気に入りのインポートとエクスポート",
         Key::FavExport => "ZIP をエクスポート",
         Key::FavPreview => "インポートを確認",
         Key::FavImport => "お気に入りをインポート",
-        Key::FavSummary => "追加 {0} · 重複 {1} · ゲームなし {2} · 競合 {3}",
+        Key::FavSummary => "追加 {0} · 重複 {1} · ゲームなし {2} · 競合 {3} · 無効 {4}",
         Key::FavHint => {
-            "お気に入りの情報とフォルダーのみを含みます。既存のファイルは上書きしません。"
+            "ZIP バックアップまたは .fav ファイル（複数可）を選び、変更内容を確認してからインポートします。既存のお気に入りは保持されます。"
         }
         Key::FavExportFailed => {
             "すべてのお気に入りをエクスポートできませんでした。お気に入りのファイルとストレージを確認して、もう一度お試しください。"
         }
-        Key::FavFail => "ZIP ファイルとストレージを確認してください。",
+        Key::FavFail => "ファイルとストレージを確認して、もう一度お試しください。",
         Key::PlManual => "プレイリスト",
         Key::PlSmart => "スマートプレイリスト",
         Key::PlCreate => "リストを作成",
@@ -29,7 +29,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlLimit => {
             "各種類につき{0}件まで作成できます。既存のプレイリストは引き続き編集できます。"
         }
-        Key::RcSettings => "RC Insiders の設定",
         Key::PlCustomArt => "カバーのカスタマイズ · RC Insiders",
         Key::PlMissing => "このライブラリにはプレイリストがありません。",
         Key::PlUnavailable => "利用不可",
@@ -87,7 +86,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "このコードの有効期間はまだ始まっていません。端末の時刻をご確認ください。",
         Key::RcExpired => "RC Insiders コードの有効期限が切れました。",
         Key::RcExplanation => {
-            "通常のリストとスマートプレイリストを各3件作成できます。RC Insiders では作成数が無制限になり、カバーの変更やお気に入りのバックアップもできます。RePlayOS のコードとは別です。"
+            "通常のリストとスマートプレイリストを各3件作成できます。RC Insiders では作成数が無制限になり、カバーも変更できます。RePlayOS のコードとは別です。"
         }
         Key::RcLocal => "コードは Replay Control が動作している端末で管理してください。",
         Key::RcOwner => "コードの管理には管理者権限、HTTPS、対応バージョンが必要です。",

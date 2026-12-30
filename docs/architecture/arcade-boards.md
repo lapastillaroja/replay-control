@@ -6,7 +6,7 @@ How arcade games are attributed to a hardware board, stored, and surfaced.
 
 `ArcadeBoard` (in `replay-control-core::arcade_board`, wasm-safe core) is a `Copy` enum with one variant per tracked board (CPS-1/2/3, Neo Geo MVS, the Sega System / Model families, Psikyo, SSV, Kaneko Super Nova, Taito F2/F3/Z, IGS PGM, Cave, Midway, Namco System, Konami, Data East, Irem, Jaleco). Selection is **curated**: a board earns a variant only when it groups *several* games — single-game drivers, and per-maker gambling / mahjong driver families, are deliberately left out so a board page surfaces a family of titles rather than a lone game. Each variant exposes:
 
-- `as_tag()` — stable ASCII slug stored in the databases and used in `/board/:tag` URLs (e.g. `cps2`, `neogeo_mvs`).
+- `as_tag()` — stable ASCII slug stored in the databases and used in `/search?board=<tag>` URLs (e.g. `cps2`, `neogeo_mvs`).
 - `from_tag()` — inverse, for deserializing the stored slug.
 - `display_name()` — bare label (`CPS-2`), used as a recognizer search token.
 - `manufacturer()` — board maker (`Capcom`).
@@ -61,9 +61,10 @@ Because the board column is written during scan, **changing the attribution or t
 
 All board queries live on `LibraryDb` (no SQL in the app crate) and exclude clones / translations / hacks / specials so counts match the original release set.
 
-- **Board page** (`/board/:tag`, `pages/board.rs`) mirrors the developer page. Server fns `get_board_games` / `get_board_genres` drive it via `LibraryDb::board_systems`, `board_genre_groups`, and `search_game_library` with `SearchFilter::board` set.
+- **Board filter** (`/search?board=<tag>`) scopes the search results to a single hardware board. Legacy board URLs redirect to Search.
+- **Game list rows** carry the indexed board through `RomListEntry` and `FavoriteWithArt`. Search hides the shared `BoardBadge` in board previews and board-filtered results.
 - **Search** uses `replay-control-core-server::library::search_recognizer` two ways: `recognize()` strips a leading/trailing board phrase into `SearchFilter::board` (the per-system ROM-list pill), and `find_board_matches()` token-scores every board against the query for the `/search` discovery block (`search_by_board` → top match + others, reusing `games_by_board` and `board_game_counts`).
-- **Recommendations** (`server_fns/recommendations.rs`) add `LibraryDb::top_boards` as a Discover-pill candidate and as spotlight rotation type 6, both linking to `/board/:tag` and reusing the shared pill / `GameSection` rendering.
+- **Recommendations** (`server_fns/recommendations.rs`) add `LibraryDb::top_boards` as a Discover-pill candidate and as spotlight rotation type 6, both linking to `/search?board=<tag>` and reusing the shared pill / `GameSection` rendering.
 
 ## Notes
 

@@ -7,20 +7,20 @@ pub fn translate(key: Key) -> &'static str {
         }
         Key::RcSupport => "Apoya a Replay Control en Patreon",
         Key::RcLearnMore => "Más información sobre Replay Control",
-        Key::FavBackup => "Copia de favoritos",
+        Key::FavBackup => "Importar y exportar favoritos",
         Key::FavExport => "Exportar ZIP",
         Key::FavPreview => "Vista previa",
         Key::FavImport => "Importar favoritos",
         Key::FavSummary => {
-            "Nuevos {0} · Duplicados {1} · Juegos no disponibles {2} · Conflictos {3}"
+            "Nuevos {0} · Duplicados {1} · Juegos no disponibles {2} · Conflictos {3} · No válidos {4}"
         }
         Key::FavHint => {
-            "Solo se incluyen las marcas y carpetas de favoritos. Los archivos existentes se conservan."
+            "Elige una copia ZIP o uno o varios archivos .fav. Revisa los cambios antes de importar. Se conservarán tus favoritos."
         }
         Key::FavExportFailed => {
             "No se pudieron exportar todos los favoritos. Comprueba los archivos de favoritos y el almacenamiento e inténtalo de nuevo."
         }
-        Key::FavFail => "Comprueba el archivo ZIP y el almacenamiento e inténtalo de nuevo.",
+        Key::FavFail => "Comprueba los archivos y el almacenamiento e inténtalo de nuevo.",
         Key::PlManual => "Lista",
         Key::PlSmart => "Lista inteligente",
         Key::PlCreate => "Crear lista",
@@ -31,7 +31,6 @@ pub fn translate(key: Key) -> &'static str {
         Key::PlLimit => {
             "Puedes crear hasta {0} listas de cada tipo. Puedes seguir editando las que ya tienes."
         }
-        Key::RcSettings => "Ajustes de RC Insiders",
         Key::PlCustomArt => "Portada personalizada · RC Insiders",
         Key::PlMissing => "Lista no disponible en esta biblioteca.",
         Key::PlUnavailable => "No disponible",
@@ -91,7 +90,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "Este código aún no está activo. Comprueba el reloj del dispositivo.",
         Key::RcExpired => "Tu código de RC Insiders ha caducado.",
         Key::RcExplanation => {
-            "Puedes crear tres listas y tres listas inteligentes. RC Insiders ofrece listas ilimitadas, portadas personalizadas y copias de seguridad de favoritos. Los códigos de RePlayOS son independientes."
+            "Puedes crear tres listas y tres listas inteligentes. RC Insiders ofrece listas ilimitadas y portadas personalizadas. Los códigos de RePlayOS son independientes."
         }
         Key::RcLocal => "Gestiona el código en el equipo donde se ejecuta Replay Control.",
         Key::RcOwner => {

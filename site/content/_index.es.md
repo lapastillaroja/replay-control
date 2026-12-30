@@ -48,7 +48,7 @@ params:
   patreon: Únete en Patreon
   supportText: Únete a RC Insiders en Patreon para apoyar el desarrollo de Replay Control y ayudarnos a elegir las próximas funciones.
   github: Sigue el desarrollo en GitHub
-  insiderText: Con RC Insiders podrás crear listas ilimitadas, personalizar sus portadas y guardar o restaurar tus favoritos. También podrás probar antes algunas funciones y votar qué desarrollamos después.
+  insiderText: Con RC Insiders podrás crear listas ilimitadas y personalizar sus portadas. También podrás probar antes algunas funciones y votar qué desarrollamos después.
   privacy: Privacidad (EN)
   releases: Versiones
   top: Volver arriba

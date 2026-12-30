@@ -234,14 +234,13 @@
 .pl-upload small { flex: 1 0 100%; }
 .pl-tools input[type=file] { flex: 1 1 14rem; }
 .fav-backup summary { cursor: pointer; font-weight: 600; }
-.fav-backup summary .form-hint { margin-inline-start: .6rem; font-weight: 400; }
 .fav-backup > p, .fav-backup [role=status]:not(:empty), .pl-panel .pl-limit { margin: .75rem 0 0; }
 .fav-backup .pl-tools { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
-.fav-backup input[type=file] { width: 100%; }
+.fav-backup input[type=file] { width: 100%; min-width: 0; }
+.fav-backup [role=status] { overflow-wrap: anywhere; }
 .pl-limit a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .pl-panel .insider-link { color: var(--text-secondary); font-size: .9rem; text-underline-offset: .2em; }
 .pl-panel .insider-link:hover { color: var(--text); }
-.fav-backup .insider-link { display: inline-block; margin-top: .5rem; }
 .pl-art-options .form-hint { margin: 0; }
 .fav-backup { container-type: inline-size; }
 @container (max-width: 36rem) {

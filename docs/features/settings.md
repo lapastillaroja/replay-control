@@ -85,7 +85,7 @@ On RePlayOS 2.0 and newer, Wi-Fi security is selected automatically, so the olde
 
 Once the beta is available, sign in as an administrator on RePlayOS over HTTPS. Copy the current code from the members-only post into **Settings → RC Insiders** and save. The device checks the code offline. When it expires, use the replacement from Patreon. Your existing playlists stay available.
 
-RC Insiders adds unlimited [playlists](search.md#my-playlists), custom playlist artwork and favourites backups. To back up your shortlist, open **Favourites → Back up favourites → Export ZIP**. The backup contains favourite markers and their folders. It does not include games. To restore, select a ZIP and preview the import. Check the counts before importing. Existing files are preserved and entries for unavailable games are skipped.
+RC Insiders adds unlimited [playlists](search.md#my-playlists) and custom playlist artwork.
 
 ## RePlayOS Insider
 

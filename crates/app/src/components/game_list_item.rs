@@ -2,6 +2,7 @@ use crate::ui::modern::playlists::PlaylistButton;
 use leptos::either::Either;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use replay_control_core::arcade_board::ArcadeBoard;
 
 use crate::components::boxart_placeholder::BoxArtPlaceholder;
 use crate::components::confirm_dialog::use_confirm_dialog;
@@ -29,6 +30,7 @@ pub fn GameListItem(
     #[prop(default = true)] show_favorite: bool,
     #[prop(default = false)] is_favorite: bool,
     #[prop(default = None)] genre: Option<String>,
+    #[prop(default = None)] board: Option<ArcadeBoard>,
     #[prop(default = None)] rating: Option<f32>,
     #[prop(default = None)] driver_status: Option<String>,
     /// Pre-resolved system display name. When provided, avoids a server-side lookup.
@@ -147,7 +149,7 @@ pub fn GameListItem(
             })}
 
             <GameListContent system=system.get_value() display_name box_art_url system_label
-                genre rating driver_status />
+                genre board rating driver_status />
             {actions}
         </div>
     }
@@ -160,6 +162,7 @@ pub(crate) fn GameListContent(
     system_label: Option<String>,
     #[prop(default = None)] box_art_url: Option<String>,
     #[prop(default = None)] genre: Option<String>,
+    #[prop(default = None)] board: Option<ArcadeBoard>,
     #[prop(default = None)] rating: Option<f32>,
     #[prop(default = None)] driver_status: Option<String>,
     #[prop(default = None)] status: Option<AnyView>,
@@ -216,6 +219,7 @@ pub(crate) fn GameListContent(
             <div class="game-list-badges">
                 {system_label.map(|label| view! { <span class="game-list-system">{label}</span> })}
                 {status}
+                {board.map(|board| view! { <BoardBadge board/> })}
                 {genre.filter(|g| !g.is_empty()).map(|genre| view! {
                     <span class="search-badge search-badge-genre">{genre}</span>
                 })}
@@ -225,5 +229,20 @@ pub(crate) fn GameListContent(
                 })}
             </div>
         </div>
+    }
+}
+
+#[component]
+pub(crate) fn BoardBadge(board: ArcadeBoard) -> impl IntoView {
+    let locale = use_i18n().locale;
+    let title = move || {
+        format!(
+            "{}: {}",
+            t(locale.get(), Key::GameDetailBoard),
+            board.display_label()
+        )
+    };
+    view! {
+        <span class="search-badge search-badge-board" title=title>{board.display_label()}</span>
     }
 }

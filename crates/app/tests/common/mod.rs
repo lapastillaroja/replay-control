@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use replay_control_app::api::AppState;
+use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core::systems::visible_systems;
 use replay_control_core_server::library_db::{GameEntry, LibraryDb};
@@ -68,6 +69,26 @@ pub fn nes_entry(filename: &str, base_title: &str, genre: &str, is_mature: bool)
         base_title: base_title.to_string(),
         region: "usa".to_string(),
         is_mature,
+        ..Default::default()
+    }
+}
+
+pub fn arcade_entry(
+    filename: &str,
+    title: &str,
+    developer: &str,
+    board: Option<ArcadeBoard>,
+) -> GameEntry {
+    GameEntry {
+        system: "arcade_fbneo".to_string(),
+        rom_filename: filename.to_string(),
+        rom_path: format!("roms/arcade_fbneo/{filename}"),
+        display_name: Some(title.to_string()),
+        base_title: title.to_string(),
+        genre: Some("Fighting".to_string()),
+        genre_group: "Fighting".to_string(),
+        developer: developer.to_string(),
+        board,
         ..Default::default()
     }
 }

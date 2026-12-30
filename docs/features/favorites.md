@@ -21,6 +21,15 @@ The main Favorites view highlights the list from a few useful angles:
 
 {{< screenshot "favorites-grouped-mobile.png" "Favorites organized by system" >}}
 
+## Import and export favorites
+
+In Modern, open **Favourites → Import and export favourites** at the bottom of the page.
+
+- **Export ZIP** saves your RePlayOS favorites and their folders. Games are excluded.
+- Choose a backup ZIP to restore those folders, or select one or more `.fav` files to add individual favorites. For individual files, Replay Control matches the system and game filename even if the game is in a different folder.
+
+Select **Preview import** to check how many favorites will be added and which games are missing. Select **Import favourites** to confirm. Existing files are preserved. If a game is missing, add it to the library and scan again before retrying.
+
 ## Organization Preview
 
 {{< screenshot "favorites-organize-ui-mobile.png" "Organize favorites by developer" >}}

@@ -7,7 +7,6 @@ pub enum Key {
     RcPost,
     RcSupport,
     RcLearnMore,
-    RcSettings,
     PlCustomArt,
     FavBackup,
     FavExport,

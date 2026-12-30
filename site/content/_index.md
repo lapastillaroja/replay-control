@@ -50,7 +50,7 @@ params:
   patreon: Join on Patreon
   supportText: Join RC Insiders on Patreon to support Replay Control and help decide what we build next.
   github: Follow development on GitHub
-  insiderText: RC Insiders will be able to create unlimited playlists, customize their covers and back up or restore favorites. Supporters will also get early access to selected features and a vote on what we build next.
+  insiderText: RC Insiders will be able to create unlimited playlists and customize their covers. Supporters will also get early access to selected features and a vote on what we build next.
   privacy: Privacy
   releases: Releases
   top: Back to top

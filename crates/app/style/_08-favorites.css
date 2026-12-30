@@ -54,6 +54,7 @@
 
 .fav-badges {
     margin-top: var(--control-gap-tight);
+    flex-wrap: wrap;
 }
 
 .fav-star-btn {

@@ -348,7 +348,7 @@ fn Row(row: PlaylistRow, controls: Controls, position: usize, total: usize) -> A
                     <GameListItem system=g.system rom_filename=g.rom_filename display_name=g.display_name
                         rom_path=g.rom_path box_art_url=g.box_art_url show_system=true system_display
                         show_favorite=!controls.editing is_favorite=g.is_favorite genre=Some(g.genre)
-                        rating=g.rating driver_status=g.driver_status actions/>
+                        rating=g.rating board=g.board driver_status=g.driver_status actions/>
                 }.into_any()
             } else {
                 let system = game.get_value().system;

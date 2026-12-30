@@ -457,6 +457,7 @@ fn MatchPreview(
     more: Vec<(String, usize, SearchMatch)>,
 ) -> impl IntoView {
     let title = format!("{} {name} ({count})", t(locale, title));
+    let hide_board = matches!(filter, SearchMatch::Board(_));
     let heading = format!("{} “{query}”", t(locale, others));
     let button = t(locale, Key::SearchAddFilter);
     let alternatives = (!more.is_empty()).then(|| {
@@ -479,7 +480,7 @@ fn MatchPreview(
                 <button class="add-filter" on:click=move |_| apply.run(filter.clone())>{button}</button>
             </div>
             <div class="search-group-results">
-                {games.into_iter().take(3).map(|result|view!{<SearchResultItem result show_system=true />}).collect_view()}
+                {games.into_iter().take(3).map(|result|view!{<SearchResultItem result show_system=true hide_board />}).collect_view()}
             </div>
         </div>
         {alternatives}
@@ -543,6 +544,7 @@ fn ScopedGames(
     locale: Locale,
     modern: bool,
 ) -> impl IntoView {
+    let hide_board = !params.scope.board.is_empty() || data.recognized.board.is_some();
     let show_system = !modern || params.scope.systems.len() != 1;
     let total = data.total_results;
     let summary = tf(locale, Key::CountGames, &[&total.to_string()]);
@@ -574,7 +576,7 @@ fn ScopedGames(
         <p class="search-summary">{summary}</p>
         <div class="search-group-results scoped-games">
             <For each=move ||rows.get() key=|row|row.rom_path.clone() let:result>
-                <SearchResultItem result show_system />
+                <SearchResultItem result show_system hide_board />
             </For>
         </div>
         <Show when=move || !finished.get() && rows.read().len()<total>
@@ -587,13 +589,17 @@ fn ScopedGames(
 
 /// A single search result row — delegates to the shared `GameListItem`.
 #[component]
-fn SearchResultItem(result: RomListEntry, #[prop(optional)] show_system: bool) -> impl IntoView {
+fn SearchResultItem(
+    result: RomListEntry,
+    #[prop(optional)] show_system: bool,
+    #[prop(optional)] hide_board: bool,
+) -> impl IntoView {
     let genre = (!result.genre.is_empty()).then_some(result.genre);
     let system_display = show_system.then(|| system_display_name(&result.system));
     view! {
         <GameListItem system=result.system rom_filename=result.rom_filename
             display_name=result.display_name rom_path=result.rom_path box_art_url=result.box_art_url
-            is_favorite=result.is_favorite genre rating=result.rating driver_status=result.driver_status
+            is_favorite=result.is_favorite genre rating=result.rating driver_status=result.driver_status board=result.board.filter(|_| !hide_board)
             show_system system_display />
     }
 }

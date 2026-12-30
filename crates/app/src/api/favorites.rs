@@ -4,8 +4,12 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use replay_control_core::favorites::{
+    FavoriteImportSummary, parse_favorite_marker_filename, validate_favorite_marker_content,
+};
 use replay_control_core_server::favorites;
 use replay_control_core_server::library::favorite_archive;
+use replay_control_core_server::library_db::LibraryDb;
 use serde::Deserialize;
 
 use super::AppState;
@@ -136,7 +140,7 @@ pub fn routes() -> Router<AppState> {
         .route("/favorites/export.zip", get(export_zip))
         .route(
             "/favorites/import",
-            post(import_zip).layer(multipart_limit(favorite_archive::MAX_ZIP)),
+            post(import_favorites).layer(multipart_limit(favorite_archive::MAX_ZIP)),
         )
         .route("/favorites/flatten", put(flatten_all_favorites))
         .route("/favorites/{system}", get(list_system_favorites))
@@ -150,9 +154,6 @@ async fn export_zip(
     headers: HeaderMap,
     State(state): State<AppState>,
 ) -> Result<([(&'static str, &'static str); 3], Vec<u8>), (StatusCode, &'static str)> {
-    if !state.insiders.status().is_insider() {
-        return Err((StatusCode::FORBIDDEN, "Forbidden"));
-    }
     let storage = state.storage();
     let locale = state
         .prefs
@@ -184,13 +185,10 @@ async fn export_zip(
     ))
 }
 
-async fn import_zip(
+async fn import_favorites(
     State(state): State<AppState>,
     mut fields: Multipart,
-) -> Result<Json<[usize; 4]>, StatusCode> {
-    if !state.insiders.status().is_insider() {
-        return Err(StatusCode::FORBIDDEN);
-    }
+) -> Result<Json<FavoriteImportSummary>, StatusCode> {
     state
         .require_storage_ready_or_conflict("import favourites")
         .await?;
@@ -209,22 +207,78 @@ async fn import_zip(
         Some("import") => true,
         _ => return Err(bad),
     };
-    let data = read_field_capped(field, favorite_archive::MAX_ZIP).await?;
+    let error = StatusCode::INTERNAL_SERVER_ERROR;
+    let is_zip = |name: &str| {
+        name.rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("zip"))
+    };
+    enum Upload {
+        Archive(Vec<u8>),
+        Markers(Vec<(String, Option<String>)>, usize),
+    }
+    let upload = if is_zip(field.file_name().ok_or(bad)?) {
+        let archive = read_field_capped(field, favorite_archive::MAX_ZIP).await?;
+        if fields.next_field().await.map_err(|_| bad)?.is_some() {
+            return Err(bad);
+        }
+        Upload::Archive(archive)
+    } else {
+        let mut invalid = 0;
+        let mut keys = Vec::new();
+        let mut next = Some(field);
+        while let Some(field) = next {
+            if keys.len() + invalid >= favorite_archive::MAX_COUNT {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+            let filename = field.file_name().ok_or(bad)?;
+            if field.name() != Some(if commit { "import" } else { "preview" }) || is_zip(filename) {
+                return Err(bad);
+            }
+            let parsed = parse_favorite_marker_filename(filename);
+            let data = read_field_capped(field, 16 * 1024).await?;
+            if let Some(name) = parsed
+                && validate_favorite_marker_content(&data)
+            {
+                keys.push((name.system, name.rom_filename));
+            } else {
+                invalid += 1;
+            }
+            next = fields.next_field().await.map_err(|_| bad)?;
+        }
+        let markers = state
+            .library_reader
+            .try_read(move |conn| {
+                LibraryDb::lookup_game_entries(conn, &keys).map(|entries| {
+                    keys.into_iter()
+                        .map(|key| {
+                            let name = format!("{}@{}.fav", key.0, key.1);
+                            (name, entries.get(&key).map(|entry| entry.rom_path.clone()))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .await
+            .map_err(|_| error)?
+            .map_err(|_| error)?;
+        Upload::Markers(markers, invalid)
+    };
     state
         .ensure_storage_generation(generation)
         .map_err(|_| StatusCode::CONFLICT)?;
-    let result =
-        tokio::task::spawn_blocking(move || favorite_archive::import(&storage, data, commit))
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let result = tokio::task::spawn_blocking(move || match upload {
+        Upload::Archive(data) => favorite_archive::import(&storage, data, commit),
+        Upload::Markers(markers, invalid) => {
+            favorite_archive::import_markers(&storage, markers, invalid, commit)
+        }
+    })
+    .await
+    .map_err(|_| error)?;
     if commit {
         invalidate_favorites(&state).await;
     }
-    let summary = result.map_err(|_| bad)?;
-    Ok(Json([
-        summary.ready,
-        summary.duplicate,
-        summary.missing,
-        summary.conflict,
-    ]))
+    result.map(Json).map_err(|err| match err.kind() {
+        std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof => bad,
+        std::io::ErrorKind::AlreadyExists => StatusCode::CONFLICT,
+        _ => error,
+    })
 }

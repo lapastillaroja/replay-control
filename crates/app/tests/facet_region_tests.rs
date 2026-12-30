@@ -203,7 +203,9 @@ async fn board_facet_scopes_to_the_named_board() {
         data["total_results"], 2,
         "only the two CPS-2 games should count"
     );
-    assert_eq!(data["games"].as_array().unwrap().len(), 2);
+    let games = data["games"].as_array().unwrap();
+    assert_eq!(games.len(), 2);
+    assert!(games.iter().all(|row| row["board"] == "Cps2"));
 }
 
 // ── Region-preference ranking (the region-CTE) ─────────────────────────────

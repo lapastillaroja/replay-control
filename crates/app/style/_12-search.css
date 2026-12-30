@@ -97,6 +97,16 @@
     border: var(--border-width-default) solid color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
+.search-badge-board {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    color: var(--text);
+    background: var(--surface-hover);
+    border: var(--border-width-default) solid var(--border);
+}
+
 .search-badge-rating {
     color: var(--star);
     background: none;

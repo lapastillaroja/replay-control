@@ -1,5 +1,8 @@
 //! Only RePlayOS markers are portable. Never follow symlinks or extract arbitrary ZIP members.
 use crate::storage::StorageLocation;
+use replay_control_core::favorites::{
+    FavoriteImportSummary as Summary, MAX_FAVORITE_MARKER_CONTENT_BYTES,
+};
 use std::{
     collections::HashSet,
     fs,
@@ -9,9 +12,9 @@ use std::{
 use tempfile::NamedTempFile;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-const MAX_COUNT: usize = 10_000;
+pub const MAX_COUNT: usize = 10_000;
 const MAX_TOTAL: usize = 16 * 1024 * 1024;
-const MAX_MARKER: u64 = 4096;
+const MAX_MARKER: u64 = MAX_FAVORITE_MARKER_CONTENT_BYTES as u64;
 pub const MAX_ZIP: u64 = 12 * 1024 * 1024;
 
 fn invalid() -> io::Error {
@@ -47,14 +50,14 @@ fn marker(path: &str, bytes: &[u8]) -> io::Result<String> {
     Ok(rom.to_owned())
 }
 
-pub fn export(storage: &StorageLocation) -> io::Result<Vec<u8>> {
+fn visit_markers(
+    storage: &StorageLocation,
+    mut visit: impl FnMut(&Path, &str) -> io::Result<()>,
+) -> io::Result<()> {
     let root = storage.favorites_dir();
     if root.is_symlink() {
         return Err(invalid());
     }
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let mut total = 0;
-    let mut count = 0;
     let mut dirs = Vec::new();
     if root.try_exists()? {
         dirs.push(root.clone());
@@ -81,21 +84,32 @@ pub fn export(storage: &StorageLocation) -> io::Result<Vec<u8>> {
                 }
                 dirs.push(path);
             } else if kind.is_file() && rel.ends_with(".fav") {
-                let mut data = Vec::new();
-                fs::File::open(&path)?
-                    .take(MAX_MARKER + 1)
-                    .read_to_end(&mut data)?;
-                total += data.len();
-                count += 1;
-                if data.len() as u64 > MAX_MARKER || total > MAX_TOTAL || count > MAX_COUNT {
-                    return Err(invalid());
-                }
-                marker(rel, &data)?;
-                zip.start_file(rel, SimpleFileOptions::default())?;
-                zip.write_all(&data)?;
+                visit(&path, rel)?;
             }
         }
     }
+    Ok(())
+}
+
+pub fn export(storage: &StorageLocation) -> io::Result<Vec<u8>> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut total = 0;
+    let mut count = 0;
+    visit_markers(storage, |path, rel| {
+        let mut data = Vec::new();
+        fs::File::open(path)?
+            .take(MAX_MARKER + 1)
+            .read_to_end(&mut data)?;
+        total += data.len();
+        count += 1;
+        if data.len() as u64 > MAX_MARKER || total > MAX_TOTAL || count > MAX_COUNT {
+            return Err(invalid());
+        }
+        marker(rel, &data)?;
+        zip.start_file(rel, SimpleFileOptions::default())?;
+        zip.write_all(&data)?;
+        Ok(())
+    })?;
     let bytes = zip.finish()?.into_inner();
     if bytes.len() as u64 > MAX_ZIP {
         return Err(invalid());
@@ -103,12 +117,43 @@ pub fn export(storage: &StorageLocation) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[derive(Default, Debug, PartialEq)]
-pub struct Summary {
-    pub ready: usize,
-    pub duplicate: usize,
-    pub conflict: usize,
-    pub missing: usize,
+fn missing(summary: &mut Summary, name: &str) {
+    summary.missing += 1;
+    if summary.missing_games.len() < 10 {
+        summary.missing_games.push(name.to_owned());
+    }
+}
+
+/// Loose markers identify games by name. Only the local index supplies paths.
+pub fn import_markers(
+    storage: &StorageLocation,
+    markers: Vec<(String, Option<String>)>,
+    invalid_count: usize,
+    commit: bool,
+) -> io::Result<Summary> {
+    let mut seen = HashSet::new();
+    visit_markers(storage, |path, _| {
+        seen.insert(path.file_name().ok_or_else(invalid)?.to_owned());
+        Ok(())
+    })?;
+    let mut summary = Summary {
+        invalid: invalid_count,
+        ..Summary::default()
+    };
+    let mut files = Vec::new();
+    for (name, path) in markers {
+        if !seen.insert(name.clone().into()) {
+            summary.duplicate += 1;
+        } else if let Some(path) = path
+            && let Ok(rom) = marker(&name, path.as_bytes())
+            && storage.root.join(rom).is_file()
+        {
+            files.push((name, path.into_bytes()));
+        } else {
+            missing(&mut summary, &name);
+        }
+    }
+    finish(storage, files, summary, commit)
 }
 
 fn check_dirs(root: &Path, relative: &str, create: bool) -> io::Result<()> {
@@ -179,11 +224,21 @@ pub fn import(storage: &StorageLocation, data: Vec<u8>, commit: bool) -> io::Res
                 summary.conflict += 1;
             }
         } else if !storage.root.join(rom).is_file() {
-            summary.missing += 1;
+            missing(&mut summary, &name);
         } else {
             files.push((name, bytes));
         }
     }
+    finish(storage, files, summary, commit)
+}
+
+fn finish(
+    storage: &StorageLocation,
+    files: Vec<(String, Vec<u8>)>,
+    mut summary: Summary,
+    commit: bool,
+) -> io::Result<Summary> {
+    let root = storage.favorites_dir();
     summary.ready = files.len();
     if commit && !files.is_empty() {
         storage

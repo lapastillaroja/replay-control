@@ -1,3 +1,4 @@
+use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::runtime_env::HostKind;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::boxart::resolve_effective_box_art_url;
@@ -149,6 +150,10 @@ pub struct RomListEntry {
     /// Arcade driver emulation status (Working/Imperfect/Preliminary/Unknown).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver_status: Option<String>,
+    /// Curated arcade hardware board (e.g. `CPS-2 (Capcom)`), for arcade games
+    /// with a mapped board. None for console games and unmapped arcade ROMs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<ArcadeBoard>,
     /// Game rating (0.0-5.0 scale), from library DB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<f32>,
@@ -193,6 +198,7 @@ pub(crate) async fn enrich_game_entries(
             is_m3u: entry.is_m3u,
             box_art_url: entry.box_art_url,
             driver_status: entry.driver_status,
+            board: entry.board,
             rating: entry.rating,
             players: entry.players,
             genre: entry.genre_group,
