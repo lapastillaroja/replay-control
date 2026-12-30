@@ -19,7 +19,7 @@ params:
   install: Instalar 1.3.2
   takeTour: Ver funciones
   free: Gratis y de código abierto · Sin instalar nada en el móvil
-  screenshotNote: Las capturas muestran la beta de Replay Control 2.0, que estará disponible muy pronto.
+  screenshotNote: Vista previa de la beta de Replay Control 2.0 · Muy pronto
   tvAlt: Sonic the Hedgehog 2 en la pantalla del televisor
   phoneAlt: Ficha de Sonic the Hedgehog 2 con el botón para jugar en la tele
   systemsTitle: Tus sistemas
@@ -46,7 +46,7 @@ params:
   supportTitle: Apoya el proyecto
   supportHeading: Ayúdanos a dar forma a la próxima versión.
   patreon: Únete en Patreon
-  supportText: Únete a RC Insiders por 3 € al mes en Patreon. Tu apoyo nos ayuda a desarrollar Replay Control y otras herramientas como Neti Control, que anunciaremos próximamente.
+  supportText: Únete a RC Insiders en Patreon para apoyar el desarrollo de Replay Control y ayudarnos a elegir las próximas funciones.
   github: Sigue el desarrollo en GitHub
   insiderText: Con RC Insiders podrás crear listas ilimitadas, personalizar sus portadas y guardar o restaurar tus favoritos. También podrás probar antes algunas funciones y votar qué desarrollamos después.
   privacy: Privacidad (EN)

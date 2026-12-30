@@ -44,7 +44,9 @@ hugo --quiet --gc --baseURL "$BASE" --destination public-pagefind
 npx -y pagefind --site public-pagefind --output-path static/pagefind --quiet
 rm -rf public-pagefind
 
+# Keep LAN URLs and assets separate from production builds in public/.
 exec hugo server \
+    --renderToMemory \
     --port "$PORT" \
     --bind "$BIND" \
     --baseURL "$BASE" \

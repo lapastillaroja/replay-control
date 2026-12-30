@@ -21,7 +21,7 @@ params:
   install: Install 1.3.2
   takeTour: Take a tour
   free: Free and open source · No phone app required
-  screenshotNote: Screenshots show the Replay Control 2.0 beta, coming soon.
+  screenshotNote: Replay Control 2.0 beta preview · Coming soon
   tvAlt: Sonic the Hedgehog 2 running on a TV
   phoneAlt: Sonic the Hedgehog 2 with the Launch on TV button in Replay Control
   systemsTitle: Across your systems
@@ -43,14 +43,14 @@ params:
   wip: Replay Control 2.0 · Beta in preparation
   previewTitle: Your library, your playlists
   previewText: Build a weekend shortlist or save a search that grows with your library. Everyone will be able to try Modern and switch back to Classic during the beta.
-  previewNames: [Home, Game details, Playlists, Favourites, Discovery, Media]
+  previewNames: [Home, Game details, Playlists, Favorites, Discovery, Media]
   enlarge: View full screen
   supportTitle: Support the project
   supportHeading: Help shape the next release.
   patreon: Join on Patreon
-  supportText: Join RC Insiders for €3 a month on Patreon. Your support helps us develop Replay Control and other tools, including Neti Control, which we’ll announce soon.
+  supportText: Join RC Insiders on Patreon to support Replay Control and help decide what we build next.
   github: Follow development on GitHub
-  insiderText: RC Insiders will be able to create unlimited playlists, customise their covers and back up or restore favourites. Supporters will also get early access to selected features and a vote on what we build next.
+  insiderText: RC Insiders will be able to create unlimited playlists, customize their covers and back up or restore favorites. Supporters will also get early access to selected features and a vote on what we build next.
   privacy: Privacy
   releases: Releases
   top: Back to top

@@ -48,10 +48,15 @@ def test_home_language(browser, locale, language, width):
     note = page.locator(".hero .screenshot-note")
     expect(note).to_be_visible()
     expect(note).to_contain_text("Replay Control 2.0")
-    expect(note).to_contain_text({"en": "coming soon", "es": "muy pronto", "ja": "近日公開予定"}[language])
+    expect(note).to_contain_text({"en": "Coming soon", "es": "Muy pronto", "ja": "近日公開予定"}[language])
     for img in page.locator(".hero img").all():
         img.evaluate("image => image.decode()")
-    expect(page.locator("#support")).to_contain_text({"en": "€3", "es": "3 €", "ja": "3ユーロ"}[language])
+    support = page.locator("#support")
+    expect(support).to_contain_text("RC Insiders")
+    expect(support).not_to_contain_text(re.compile(r"Neti Control|€|ユーロ|\$|USD|EUR"))
+    if language == "en":
+        expect(page.locator("#preview .tabs")).to_contain_text("Favorites")
+        expect(support).to_contain_text("customize")
     patreon = page.locator("#support .btn")
     expect(patreon).to_have_attribute("href", "https://www.patreon.com/cw/ReplayControl")
     expect(patreon).to_contain_text(
@@ -74,6 +79,9 @@ def test_home_language(browser, locale, language, width):
         expect(tab).to_have_attribute("aria-current", "true")
         expect(page.locator("#study")).to_have_attribute("alt", tab.inner_text())
         page.locator("#study").evaluate("image => image.decode()")
+        assert page.locator("#study").evaluate("""image =>
+            Math.abs(image.height - image.width * image.naturalHeight / image.naturalWidth) < 2
+        """)
         size = 390 if width <= 600 else 1440
         assert page.locator("#study").evaluate("image => image.currentSrc").endswith(f"-{size}.png")
     expect(page.locator('#preview .tabs a[href*="playlists-"]')).to_have_count(1)
@@ -100,15 +108,21 @@ def test_home_language(browser, locale, language, width):
     expect(systems).to_have_count(8)
     for icon in ("sony_ps2", "native_games"):
         systems.locator(f'img[src$="/{icon}.png"]').evaluate("image => image.decode()")
-    guide = browser.new_page()
+    guide = browser.new_page(viewport={"width": width, "height": 900})
     guide.route("**/*", serve)
     docs = section.locator("div > a.link").evaluate("link => link.href")
     assert docs == base + "docs/features/installation/#stable-release"
     guide.goto(docs)
     expect(guide.locator("#stable-release")).to_be_visible()
     expect(guide.locator("pre").filter(has_text="--version v1.3.2").first).to_be_visible()
+    if width < 992:
+        menu = guide.locator('[aria-controls="offcanvasNavMain"]')
+        expect(menu).to_be_visible()
+        logo = guide.locator(".navbar-brand img").bounding_box()
+        button = menu.bounding_box()
+        assert button["y"] < logo["y"] + logo["height"]
+        assert logo["y"] < button["y"] + button["height"]
     guide.close()
-    expect(page.locator("#support")).to_contain_text("Neti Control")
 
     page.locator('.languages [lang="en"]').click()
     expect(page).to_have_url(base + "#preview")

@@ -19,7 +19,7 @@ params:
   install: 1.3.2 をインストール
   takeTour: 機能を見る
   free: 無料・オープンソース。スマホ用アプリは不要です。
-  screenshotNote: 画面は近日公開予定の Replay Control 2.0 ベータ版のものです。
+  screenshotNote: Replay Control 2.0 ベータ版のプレビュー（近日公開予定）
   tvAlt: テレビに映るソニック・ザ・ヘッジホッグ2のゲーム画面
   phoneAlt: テレビでゲームを起動するボタンがあるソニック・ザ・ヘッジホッグ2の詳細画面
   systemsTitle: 対応システム
@@ -46,7 +46,7 @@ params:
   supportTitle: 開発を支援する
   supportHeading: 次のバージョンを一緒に作りませんか？
   patreon: Patreon で参加
-  supportText: Patreon で月額3ユーロの RC Insiders に参加できます。ご支援は Replay Control のほか、近日発表予定の Neti Control などの開発にも役立てます。
+  supportText: Patreon で RC Insiders に参加して、Replay Control の開発を応援しませんか？次に追加する機能の投票にも参加できます。
   github: GitHub で開発状況を見る
   insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更やお気に入りのバックアップと復元が可能になる予定です。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
   privacy: プライバシー（英語）

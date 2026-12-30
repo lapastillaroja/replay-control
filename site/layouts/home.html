@@ -115,8 +115,8 @@
           {{ $large := printf "landing/preview-%s-1440.png" . | relURL }}
           <a class="window" href="{{ $large }}" aria-haspopup="dialog">
             <picture>
-              <source media="(max-width:600px)" srcset="{{ printf "landing/preview-%s-390.png" . | relURL }}">
-              <img loading="lazy" src="{{ $large }}" alt="{{ index $text.previewnames 0 }}" id="study">
+              <source media="(max-width:600px)" width="390" height="844" srcset="{{ printf "landing/preview-%s-390.png" . | relURL }}">
+              <img loading="lazy" src="{{ $large }}" alt="{{ index $text.previewnames 0 }}" id="study" width="1440" height="1000">
             </picture>
             <b>{{ $text.enlarge }} ⤢</b>
           </a>

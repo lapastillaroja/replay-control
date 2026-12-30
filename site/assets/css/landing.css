@@ -196,6 +196,8 @@ small {
 }
 .screenshot-note {
   grid-column: -2 / -1;
+  color: var(--blue);
+  font-weight: 600;
   margin-top: 1.5rem;
   text-align: center;
   text-wrap: balance;
@@ -518,9 +520,7 @@ footer {
 .window img {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
+  height: auto;
 }
 .window b {
   display: block;
@@ -770,15 +770,7 @@ body:has(dialog[open]) {
     transition: none !important;
   }
 }
-.window picture {
-  display: block;
-  aspect-ratio: 1440/1016;
-  overflow: hidden;
-}
 @media (max-width: 600px) {
-  .window picture {
-    aspect-ratio: 390/989;
-  }
   .window {
     max-width: 390px;
   }
