@@ -128,21 +128,11 @@ Reversing the order (ErrorBoundary outside Suspense) breaks hydration in streami
 
 **Files**: `crates/app/src/pages/home.rs`, `crates/app/src/pages/favorites.rs`, `crates/app/src/pages/game_detail.rs`
 
-### 9. Write gate (DELETE-mode only, pool-private)
+### 9. Protecting the rollback journal
 
-```rust
-// crates/core-server/src/db_pool.rs
-pub(crate) struct WriteGate(Arc<AtomicBool>);
-```
+On filesystems where SQLite locking is disabled, a reader can recover a live rollback journal and corrupt an ongoing write. The pool uses a shared reader-writer lock for DELETE mode. A boolean flag cannot drain existing readers or keep queued writers protected. The guard lives with the blocking SQLite operation because that operation can outlast its caller. WAL uses SQLite's own concurrency control.
 
-A pool-internal RAII guard that gates concurrent reads during a write. The pool itself decides whether to activate based on `journal_mode`:
-
-- **WAL pool** (library on ext4 SD): the gate is never activated. SQLite's MVCC means writers don't conflict with readers — gating would just block fan-out for nothing.
-- **DELETE pool** (user_data on exFAT/NFS): auto-activated inside every `try_write` for the duration of the closure. Concurrent `try_read` calls return `Err(DbError::Busy)` instead of racing the rollback journal. Releases on drop (panic-safe).
-
-`WriteGate` was previously public and manually wrapped around batch writes in `import.rs` / `background.rs` / `thumbnail_pipeline.rs`. That was a footgun on WAL pools (it blocked readers for nothing) and required every caller to remember to wrap. The gate is now `pub(crate)`, scoped to a single `try_write` call, with mode awareness baked in.
-
-**Files**: `crates/core-server/src/db_pool.rs`
+See [Rollback journal protection](connection-pooling.md#rollback-journal-protection).
 
 ### 10. Bundled `catalog.sqlite`
 

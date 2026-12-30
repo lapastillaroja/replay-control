@@ -62,7 +62,7 @@ For background see [Activity System](activity-system.md), [Connection Pooling](c
 | U6 | `restore_user_data_backup` (`replace_with_file`, fallback `reset_to_empty`) | none |
 | U7 | Storage-swap (`reopen_user_data_or_mark_corrupt`) | none — inside `redetect_storage` |
 
-`user_data.db` runs in DELETE mode on most storages (exFAT/NFS-friendly). Per-`try_write` `WriteGate` activation serializes readers vs the single-slot writer, so concurrency between U1–U4 is harmless serialization at the pool layer.
+`user_data.db` runs in DELETE mode on most storages (exFAT/NFS-friendly). The pool’s reader-writer lock serializes U1–U4 writes and prevents overlapping reads during a write.
 
 ## 2. Conflict matrix
 

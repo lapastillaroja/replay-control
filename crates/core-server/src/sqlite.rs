@@ -14,27 +14,19 @@ use rusqlite::{Connection, OpenFlags};
 
 use replay_control_core::error::{Error, Result};
 
-/// Actual journal mode of an open SQLite database.
-///
-/// Determined once at pool creation by querying `PRAGMA journal_mode` on a
-/// warmed connection. Used for WAL-specific PRAGMAs (autocheckpoint) and
-/// pool sizing (WAL allows concurrent readers; DELETE does not).
+/// The warmup connection chooses the locking policy for every connection in a pool.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[repr(u8)]
-pub enum JournalMode {
-    Wal = 0,
-    Delete = 1,
+pub(crate) enum JournalMode {
+    Wal,
+    Delete,
 }
 
 impl JournalMode {
-    pub fn from_u8(v: u8) -> Self {
-        match v {
-            0 => JournalMode::Wal,
-            _ => JournalMode::Delete,
+    pub(crate) fn open(self, path: &Path, label: &str) -> Result<Connection> {
+        match self {
+            Self::Wal => open_wal(path, label),
+            Self::Delete => open_nolock(path, label),
         }
-    }
-    pub fn as_u8(self) -> u8 {
-        self as u8
     }
 }
 

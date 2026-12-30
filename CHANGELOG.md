@@ -41,6 +41,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ### Fixed
 
+- Fixed a race that could corrupt saved data on NFS or exFAT when browsing during a large write.
 - Game pages find more installments across systems, including DonPachi arcade editions, and avoid showing the same game repeatedly under alternate names.
 - Recommendation arrows appear without resizing the window.
 - Catalog updates check the library and count downloaded images once. The startup banner shows which step is running.

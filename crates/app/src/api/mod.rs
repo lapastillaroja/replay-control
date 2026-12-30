@@ -42,7 +42,7 @@ const LIBRARY_WRITE_CACHE_KIB: i64 = 2048;
 
 /// Read pool size for the user_data DB. The DB lives on the ROM storage,
 /// which can be DELETE-mode (exFAT/NFS); extra readers don't help there
-/// and the WriteGate path still serializes against writers.
+/// and writers need exclusive access to the rollback journal.
 const USER_DATA_READ_POOL_SIZE: usize = 1;
 
 /// Read pool size for the host-global external_metadata DB. Metadata
@@ -459,6 +459,10 @@ async fn reopen_user_data_or_mark_corrupt(
     pool: &db_pools::UserDataWritePool,
     db_path: &Path,
 ) -> bool {
+    // A remount can point back to the live file. Drain before opening it for validation.
+    if !pool.close().await {
+        return false;
+    }
     let path = db_path.to_owned();
     let check =
         tokio::task::spawn_blocking(move || location::open_checked(&path).map(|db| db.is_none()))
@@ -1630,12 +1634,12 @@ impl AppState {
             .expect("mount signature lock poisoned") = new_mount_signature;
         if !self.user_data_writer.is_corrupt() {
             let path = paths.user_data;
-            if let Err(e) = tokio::task::spawn_blocking(move || {
-                location::backup(&path).map_err(|e| e.to_string())
-            })
-            .await
-            .map_err(|e| e.to_string())
-            .and_then(|result| result)
+            if let Err(e) = self
+                .user_data_reader
+                .try_read(move |_| location::backup(&path))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|result| result.map_err(|e| e.to_string()))
             {
                 tracing::warn!("Could not back up user data: {e}");
             }

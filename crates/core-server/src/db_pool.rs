@@ -16,19 +16,22 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use deadpool::Runtime;
 use deadpool::managed::{self, Metrics, RecycleError};
 use deadpool_sync::SyncWrapper;
 use thiserror::Error;
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+use tokio::time::timeout as with_timeout;
 
 pub use rusqlite;
 
 use crate::sqlite::{self, JournalMode};
+use replay_control_core::error::Error as CoreError;
 
-/// Custom deadpool Manager that uses `sqlite::open_connection()` for
-/// proper WAL/nolock/PRAGMA configuration instead of plain `Connection::open()`.
+/// Each connection uses the journal mode chosen by the pool's warmup.
 struct SqliteManager {
     db_path: PathBuf,
     label: String,
@@ -61,12 +64,13 @@ impl std::fmt::Debug for SqliteManager {
 async fn create_managed_connection(
     db_path: PathBuf,
     label: String,
+    journal_mode: JournalMode,
     is_write: bool,
     read_cache_kib: i64,
     write_cache_kib: i64,
 ) -> Result<SyncWrapper<rusqlite::Connection>, rusqlite::Error> {
     SyncWrapper::new(Runtime::Tokio1, move || {
-        let conn = sqlite::open_connection(&db_path, &label).map_err(|e| {
+        let conn = journal_mode.open(&db_path, &label).map_err(|e| {
             rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(1), Some(e.to_string()))
         })?;
 
@@ -98,7 +102,15 @@ impl managed::Manager for SqliteManager {
         let label = self.label.clone();
         let read_cache_kib = self.read_cache_kib;
         let write_cache_kib = self.write_cache_kib;
-        create_managed_connection(db_path, label, is_write, read_cache_kib, write_cache_kib).await
+        create_managed_connection(
+            db_path,
+            label,
+            self.journal_mode,
+            is_write,
+            read_cache_kib,
+            write_cache_kib,
+        )
+        .await
     }
 
     async fn recycle(
@@ -211,9 +223,7 @@ type CorruptionCallback = Arc<std::sync::RwLock<Option<Box<dyn Fn() + Send + Syn
 
 #[derive(Clone)]
 pub struct DbPool {
-    /// Read pool. WAL allows true concurrent reads, so multi-slot pools let
-    /// SSR fan-out and long enrichment / image-index passes overlap. Sized
-    /// per-pool at construction (library: 3, user_data: 1).
+    /// Multiple readers can run alongside enrichment and image indexing on WAL.
     read_pool: Arc<std::sync::RwLock<Option<SqlitePool>>>,
     /// Single write connection (SQLite serialises writes).
     write_pool: Arc<std::sync::RwLock<Option<SqlitePool>>>,
@@ -225,10 +235,6 @@ pub struct DbPool {
     read_cache_kib: i64,
     /// Write cache size in KiB, captured for `reopen()`.
     write_cache_kib: i64,
-    /// Journal mode. Atomic so `reopen()` can swap mode → pool slots in
-    /// that order; a `write()` arriving mid-reopen never sees stale mode
-    /// + new pool.
-    journal_mode: Arc<AtomicU8>,
     /// Opener function for creating additional connections (used by `reopen()`
     /// to verify the DB is accessible before rebuilding pools).
     opener: fn(&Path) -> replay_control_core::error::Result<rusqlite::Connection>,
@@ -241,10 +247,8 @@ pub struct DbPool {
     /// True once recovery has run for `db_path`. Reopen to a different
     /// path or to a freshly-unlinked file resets to false.
     recovered: Arc<AtomicBool>,
-    /// Auto-activated by `try_write` on DELETE-mode pools. Blocks reads
-    /// for the duration of a write so they don't race the rollback
-    /// journal. WAL pools never set it.
-    write_gate: Arc<AtomicBool>,
+    /// Shared across both pools and retained across close/reopen.
+    journal_gate: Arc<RwLock<()>>,
     /// Fires on every actual transition of the corruption flag — both
     /// false→true (`mark_corrupt`) and true→false (`reopen` success path).
     /// Lets the host crate broadcast a status event without each call site
@@ -295,39 +299,17 @@ impl PoolMetrics {
     }
 }
 
-/// Wall-clock cap on a single `interact()` closure. The closure runs on
-/// the blocking pool via `spawn_blocking`, which is **not cancellable** when
-/// the awaiting future drops — a stuck closure will hold the SyncWrapper
-/// inner mutex until it completes, blocking every subsequent `interact()` on
-/// the same connection. This timeout doesn't actually stop the closure (we
-/// can't), but it lets the awaiting caller bail with `None` instead of being
-/// dragged along, and surfaces the bug loudly via tracing::error so we know
-/// to find and fix the offending site.
-///
-/// 15 s matches the proposal in
-/// `2026-04-29-ssr-cache-snapshot-vs-pool-starvation.md`. SSR-style callers
-/// should layer a tighter `tokio::time::timeout` on top if they care about
-/// faster fall-back.
+/// A timeout stops the caller waiting. The blocking operation retains its checkout
+/// and journal guard until SQLite finishes.
 const INTERACT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 const SLOW_OP_LOG_THRESHOLD: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// RAII gate. While held, reads on the pool short-circuit to
-/// `Err(DbError::Busy)`. Auto-activated by `try_write` on DELETE-mode pools.
-pub(crate) struct WriteGate(Arc<AtomicBool>);
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
-impl WriteGate {
-    pub(crate) fn activate(flag: &Arc<AtomicBool>) -> Self {
-        flag.store(true, Ordering::Release);
-        tracing::debug!("WriteGate: activated");
-        Self(Arc::clone(flag))
-    }
-}
-
-impl Drop for WriteGate {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-        tracing::debug!("WriteGate: released");
-    }
+// An owned guard travels with the blocking operation, even if its caller goes away.
+enum JournalGuard {
+    Read { _guard: OwnedRwLockReadGuard<()> },
+    Write { _guard: OwnedRwLockWriteGuard<()> },
 }
 
 /// Close `pool` and wait for in-flight `Object`s to drop. Returns `true`
@@ -371,7 +353,7 @@ fn build_pool(
     };
     let pool = managed::Pool::builder(mgr)
         .max_size(max_size)
-        .wait_timeout(Some(std::time::Duration::from_secs(10)))
+        .wait_timeout(Some(ACQUIRE_TIMEOUT))
         .runtime(Runtime::Tokio1)
         .build()
         .map_err(|e| format!("{label}: failed to build pool: {e}"))?;
@@ -426,66 +408,55 @@ impl DbPool {
             .map_err(|e| format!("{label}: failed to open warmup connection: {e}"))?;
         let journal_mode = query_journal_mode(&warmup);
         drop(warmup);
+        let pool = Self::new_deferred(label, opener, read_size, read_cache_kib, write_cache_kib);
+        pool.install_pools(&db_path, journal_mode)?;
+        Ok(pool)
+    }
+
+    fn install_pools(
+        &self,
+        path: &Path,
+        journal_mode: JournalMode,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let label = self.label;
 
         let read_pool = build_pool(
-            &db_path,
+            path,
             journal_mode,
             false,
             &format!("{label}_read"),
-            read_size,
-            read_cache_kib,
-            write_cache_kib,
+            self.read_size,
+            self.read_cache_kib,
+            self.write_cache_kib,
         )?;
         let write_pool = build_pool(
-            &db_path,
+            path,
             journal_mode,
             true,
             &format!("{label}_write"),
             1,
-            read_cache_kib,
-            write_cache_kib,
+            self.read_cache_kib,
+            self.write_cache_kib,
         )?;
 
-        Ok(Self {
-            read_pool: Arc::new(std::sync::RwLock::new(Some(read_pool))),
-            write_pool: Arc::new(std::sync::RwLock::new(Some(write_pool))),
-            db_path: Arc::new(std::sync::RwLock::new(db_path)),
-            label,
-            read_size,
-            read_cache_kib,
-            write_cache_kib,
-            journal_mode: Arc::new(AtomicU8::new(journal_mode.as_u8())),
-            opener,
-            corrupt: Arc::new(AtomicBool::new(false)),
-            recovered: Arc::new(AtomicBool::new(true)),
-            write_gate: Arc::new(AtomicBool::new(false)),
-            on_corruption_change: Arc::new(std::sync::RwLock::new(None)),
-            metrics: Arc::new(PoolMetrics::default()),
-        })
+        *self.db_path.write().expect("db_path lock poisoned") = path.to_owned();
+        self.recovered.store(true, Ordering::Release);
+        *self.read_pool.write().expect("read pool lock poisoned") = Some(read_pool);
+        *self.write_pool.write().expect("write pool lock poisoned") = Some(write_pool);
+        Ok(())
     }
 
     /// Create a closed (empty) pool. All reads/writes return `None`
     /// (and `try_*` variants return `Err(DbError::Closed)`).
     /// Used at startup when storage is unavailable, and in tests.
     pub fn new_closed(label: &'static str) -> Self {
-        Self {
-            read_pool: Arc::new(std::sync::RwLock::new(None)),
-            write_pool: Arc::new(std::sync::RwLock::new(None)),
-            db_path: Arc::new(std::sync::RwLock::new(PathBuf::new())),
+        Self::new_deferred(
             label,
-            read_size: 1,
-            read_cache_kib: 4096,
-            write_cache_kib: 2048,
-            // No file → mode is moot; Delete is the safer default in case
-            // an accidental write reaches the pool somehow.
-            journal_mode: Arc::new(AtomicU8::new(JournalMode::Delete.as_u8())),
-            opener: |_| Err(replay_control_core::error::Error::Other("closed".into())),
-            corrupt: Arc::new(AtomicBool::new(false)),
-            recovered: Arc::new(AtomicBool::new(false)),
-            write_gate: Arc::new(AtomicBool::new(false)),
-            on_corruption_change: Arc::new(std::sync::RwLock::new(None)),
-            metrics: Arc::new(PoolMetrics::default()),
-        }
+            |_| Err(CoreError::Other("closed".into())),
+            1,
+            4096,
+            2048,
+        )
     }
 
     /// Create a deferred pool. Like `new_closed`, it starts with no live
@@ -506,11 +477,10 @@ impl DbPool {
             read_size,
             read_cache_kib,
             write_cache_kib,
-            journal_mode: Arc::new(AtomicU8::new(JournalMode::Delete.as_u8())),
             opener,
             corrupt: Arc::new(AtomicBool::new(false)),
             recovered: Arc::new(AtomicBool::new(false)),
-            write_gate: Arc::new(AtomicBool::new(false)),
+            journal_gate: Arc::default(),
             on_corruption_change: Arc::new(std::sync::RwLock::new(None)),
             metrics: Arc::new(PoolMetrics::default()),
         }
@@ -527,23 +497,10 @@ impl DbPool {
         opener: fn(&Path) -> replay_control_core::error::Result<rusqlite::Connection>,
         read_size: usize,
     ) -> Self {
-        Self {
-            read_pool: Arc::new(std::sync::RwLock::new(None)),
-            write_pool: Arc::new(std::sync::RwLock::new(None)),
-            db_path: Arc::new(std::sync::RwLock::new(db_path)),
-            label,
-            read_size,
-            read_cache_kib: 4096,
-            write_cache_kib: 2048,
-            // Mode learned on next `reopen`.
-            journal_mode: Arc::new(AtomicU8::new(JournalMode::Delete.as_u8())),
-            opener,
-            corrupt: Arc::new(AtomicBool::new(true)),
-            recovered: Arc::new(AtomicBool::new(false)),
-            write_gate: Arc::new(AtomicBool::new(false)),
-            on_corruption_change: Arc::new(std::sync::RwLock::new(None)),
-            metrics: Arc::new(PoolMetrics::default()),
-        }
+        let pool = Self::new_deferred(label, opener, read_size, 4096, 2048);
+        *pool.db_path.write().expect("db_path lock poisoned") = db_path;
+        pool.corrupt.store(true, Ordering::Release);
+        pool
     }
 
     /// Snapshot the lifetime counters. Cheap atomic loads — fine to call
@@ -664,9 +621,6 @@ impl DbPool {
         R: Send + 'static,
     {
         self.metrics.writes_started.fetch_add(1, Ordering::Relaxed);
-        let _gate = self
-            .is_delete_mode()
-            .then(|| WriteGate::activate(&self.write_gate));
         let result = self
             .dispatch(Op::Write, &self.write_pool, timeout, caller, f)
             .await;
@@ -678,11 +632,7 @@ impl DbPool {
         result
     }
 
-    /// Pool acquisition + interact + timeout — the shared body of
-    /// `try_read` and `try_write`. Pre-flight gates (`Corrupt`, write-gate
-    /// `Busy`) are checked here so both paths stay aligned. Every error
-    /// path logs at least at debug! so callers don't have to guess why
-    /// `pool.read()` returned `None`.
+    /// Checkout and run one blocking operation, preserving ownership across cancellation.
     async fn dispatch<F, R>(
         &self,
         op: Op,
@@ -702,10 +652,6 @@ impl DbPool {
             tracing::debug!("{label}: {kind} short-circuited: corrupt flag set");
             return Err(DbError::Corrupt);
         }
-        if op == Op::Read && self.write_gate.load(Ordering::Acquire) {
-            tracing::debug!("{label}: read short-circuited: write gate active");
-            return Err(DbError::Busy);
-        }
         let pool = match slot.read() {
             Ok(g) => match g.as_ref() {
                 Some(p) => p.clone(),
@@ -719,15 +665,34 @@ impl DbPool {
                 return Err(DbError::Other("pool slot lock poisoned".into()));
             }
         };
-        let conn = match pool.get().await {
-            Ok(c) => c,
-            Err(e) => {
-                tracing::warn!("{label}: {kind} connection acquire failed: {e}");
-                return Err(DbError::Acquire(e));
-            }
+        let (conn, guard) = if pool.manager().journal_mode == JournalMode::Delete {
+            let gate = self.journal_gate.clone();
+            let guard = match op {
+                Op::Read => JournalGuard::Read {
+                    _guard: gate.try_read_owned().map_err(|_| DbError::Busy)?,
+                },
+                Op::Write => JournalGuard::Write {
+                    _guard: with_timeout(ACQUIRE_TIMEOUT, gate.write_owned())
+                        .await
+                        .map_err(|_| managed::PoolError::Timeout(managed::TimeoutType::Wait))?,
+                },
+            };
+            // Checkout may open SQLite or run PRAGMA optimize on a blocking thread.
+            // Cancellation must let checkout finish without starting the user's query.
+            let (conn, guard) = tokio::spawn(async move { (pool.get().await, guard) })
+                .await
+                .map_err(|e| DbError::Other(e.to_string()))?;
+            (conn?, Some(guard))
+        } else {
+            (pool.get().await?, None)
         };
         let pool_for_corrupt = self.clone();
+        let conn = Arc::new(conn);
+        let checkout = conn.clone();
         let interact = conn.interact(move |c| {
+            // Keep the checkout visible to close() until SQLite has actually finished.
+            let _guard = guard;
+            let _checkout = checkout;
             let r = f(c);
             check_for_corruption(c, &pool_for_corrupt);
             r
@@ -758,10 +723,6 @@ impl DbPool {
         }
     }
 
-    fn is_delete_mode(&self) -> bool {
-        JournalMode::from_u8(self.journal_mode.load(Ordering::Acquire)) == JournalMode::Delete
-    }
-
     /// Close pools and drain in-flight `Object`s. Returns `true` on clean
     /// drain, `false` on timeout (in which case destructive followups
     /// must NOT unlink files — a stuck closure may still write to them).
@@ -776,7 +737,12 @@ impl DbPool {
             Some(p) => drain_pool(p, "write", self.label).await,
             None => true,
         };
-        read_ok && write_ok
+        // A previous close may have timed out with both pool slots already empty.
+        read_ok
+            && write_ok
+            && with_timeout(INTERACT_TIMEOUT * 2, self.journal_gate.write())
+                .await
+                .is_ok()
     }
 
     pub async fn attach_corrupt(&self, path: &Path) -> bool {
@@ -799,12 +765,7 @@ impl DbPool {
     /// and not perform any path resolution of their own — that
     /// responsibility now lives at the call site, where it's typed.
     pub async fn reopen(&self, db_path: &Path) -> bool {
-        if let Err(e) = (self.opener)(db_path) {
-            tracing::debug!("Could not re-open {} DB: {e}", self.label);
-            return false;
-        }
         let path = db_path.to_path_buf();
-
         if !self.close().await {
             return false;
         }
@@ -815,56 +776,17 @@ impl DbPool {
             self.recovered.store(true, Ordering::Release);
         }
 
-        let journal_mode = match sqlite::open_connection(&path, self.label) {
-            Ok(c) => {
-                let m = query_journal_mode(&c);
-                drop(c);
-                m
-            }
+        let journal_mode = match (self.opener)(&path) {
+            Ok(c) => query_journal_mode(&c),
             Err(e) => {
                 tracing::debug!("Could not warm-open {} DB: {e}", self.label);
                 return false;
             }
         };
 
-        let make = |is_write, max_size, role: &str| {
-            build_pool(
-                &path,
-                journal_mode,
-                is_write,
-                &format!("{}_{role}", self.label),
-                max_size,
-                self.read_cache_kib,
-                self.write_cache_kib,
-            )
-        };
-        let new_read = match make(false, self.read_size, "read") {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::debug!("Could not rebuild {} read pool: {e}", self.label);
-                return false;
-            }
-        };
-        let new_write = match make(true, 1, "write") {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::debug!("Could not rebuild {} write pool: {e}", self.label);
-                return false;
-            }
-        };
-        // Mode swap precedes pool swap: a concurrent `try_write` arriving
-        // mid-reopen sees (new mode, old pool=closed→retry) — never the
-        // unsafe (old mode, new pool) combination on a WAL↔DELETE crossover.
-        self.journal_mode
-            .store(journal_mode.as_u8(), Ordering::Release);
-        if let Ok(mut guard) = self.read_pool.write() {
-            *guard = Some(new_read);
-        }
-        if let Ok(mut guard) = self.write_pool.write() {
-            *guard = Some(new_write);
-        }
-        if let Ok(mut guard) = self.db_path.write() {
-            *guard = path;
+        if let Err(e) = self.install_pools(&path, journal_mode) {
+            tracing::warn!("Could not rebuild {} pools: {e}", self.label);
+            return false;
         }
         let was_corrupt = self.corrupt.swap(false, Ordering::AcqRel);
         if was_corrupt {
@@ -913,14 +835,6 @@ impl DbPool {
         }
         self.recovered.store(false, Ordering::Release);
         self.reopen(&path).await
-    }
-
-    /// Test-only access to the gate flag. Production code does not need
-    /// this — `write()` auto-activates on DELETE-mode pools. Tests use it
-    /// to construct a `WriteGate` and assert read-side behaviour.
-    #[cfg(test)]
-    pub(crate) fn write_gate_flag(&self) -> &Arc<AtomicBool> {
-        &self.write_gate
     }
 
     /// Check if the DB has been flagged as corrupt.
@@ -1044,6 +958,8 @@ mod tests {
     use super::*;
     use replay_control_core::error::{Error, Result as CoreResult};
     use std::sync::atomic::AtomicU32;
+    use std::sync::mpsc;
+    use tokio::sync::oneshot;
 
     /// Test opener that creates a `kv` table on first open. Idempotent
     /// across reopens.
@@ -1191,7 +1107,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn metrics_track_reads_writes_and_gate_blocks() {
         let tmp = tempfile::tempdir().unwrap();
-        let pool = build_test_pool(&tmp);
+        let pool = delete_pool(&tmp);
 
         // Baseline: a fresh pool starts at zero.
         let m0 = pool.metrics();
@@ -1211,7 +1127,7 @@ mod tests {
 
         // Gate-blocked read increments both gate_blocked_reads and the
         // appropriate "returned None" counter.
-        let gate = WriteGate::activate(pool.write_gate_flag());
+        let gate = pool.journal_gate.write().await;
         assert!(pool.read(|_| 1u32).await.is_none());
         let m2 = pool.metrics();
         assert_eq!(m2.gate_blocked_reads, 1);
@@ -1314,25 +1230,148 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn write_gate_blocks_reads_until_dropped() {
+    // Force the real nolock open path even on a WAL-capable CI filesystem.
+    fn delete_pool(tmp: &tempfile::TempDir) -> DbPool {
+        let pool = DbPool::new_deferred("test_db", test_opener, 2, 2048, 2048);
+        pool.install_pools(&tmp.path().join("test.db"), JournalMode::Delete)
+            .unwrap();
+        pool
+    }
+
+    // The caller can pause a blocking SQLite operation at a known point without sleeps.
+    fn pause() -> (
+        impl FnOnce() + Send,
+        oneshot::Receiver<()>,
+        mpsc::Sender<()>,
+    ) {
+        let (started, ready) = oneshot::channel();
+        let (resume, wait) = mpsc::channel();
+        let block = move || {
+            started.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        };
+        (block, ready, resume)
+    }
+
+    #[tokio::test]
+    async fn delete_writer_waits_for_existing_reader_and_rejects_new_reads() {
         let tmp = tempfile::tempdir().unwrap();
-        let pool = build_test_pool(&tmp);
+        let pool = delete_pool(&tmp);
+        let reader = pool.clone();
+        let (block, ready, resume) = pause();
+        let read = tokio::spawn(async move { reader.try_read(move |_| block()).await });
+        ready.await.unwrap();
+        assert!(pool.try_read(|_| ()).await.is_ok());
 
-        // Sanity: read works before gate.
-        assert_eq!(pool.read(|_| 1u32).await, Some(1));
+        let write = pool.try_write(|_| ());
+        tokio::pin!(write);
+        tokio::select! {
+            biased;
+            result = &mut write => panic!("writer overlapped reader: {result:?}"),
+            _ = tokio::task::yield_now() => {}
+        }
+        assert!(matches!(pool.try_read(|_| ()).await, Err(DbError::Busy)));
+        resume.send(()).unwrap();
+        read.await.unwrap().unwrap();
+        write.await.unwrap();
+        assert!(pool.try_read(|_| ()).await.is_ok());
+    }
 
-        let gate = WriteGate::activate(pool.write_gate_flag());
-        assert!(
-            pool.read(|_| 1u32).await.is_none(),
-            "gate should block reads"
-        );
-        // Writes are *not* gated — they still work.
-        assert!(pool.try_write(|_| 1u32).await.is_ok());
+    #[tokio::test]
+    async fn cancelled_reader_keeps_writer_out_until_sqlite_returns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pool = delete_pool(&tmp);
+        let reader = pool.clone();
+        let (block, ready, resume) = pause();
+        let task = tokio::spawn(async move { reader.try_read(move |_| block()).await });
+        ready.await.unwrap();
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(pool.journal_gate.try_write().is_err());
+        resume.send(()).unwrap();
+        pool.try_write(|_| ()).await.unwrap();
+    }
 
-        drop(gate);
+    #[tokio::test]
+    async fn queued_delete_writer_keeps_rollback_journal_until_commit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pool = delete_pool(&tmp);
+        let (block, ready, resume) = pause();
+        let first = pool.clone();
+        let writer = tokio::spawn(async move { first.try_write(move |_| block()).await });
+        ready.await.unwrap();
 
-        assert_eq!(pool.read(|_| 1u32).await, Some(1));
+        let (block, ready, finish) = pause();
+        let second = pool.try_write(move |conn| {
+            conn.execute_batch("PRAGMA cache_size=2; CREATE TABLE data(value BLOB)")
+                .unwrap();
+            let tx = conn.transaction().unwrap();
+            // Spill dirty pages so a competing nolock read could roll back the live journal.
+            tx.execute("INSERT INTO data VALUES (zeroblob(200000))", [])
+                .unwrap();
+            block();
+            tx.commit()
+        });
+        tokio::pin!(second);
+        tokio::select! {
+            biased;
+            result = &mut second => panic!("second writer ran early: {result:?}"),
+            _ = tokio::task::yield_now() => {}
+        }
+        resume.send(()).unwrap();
+        writer.await.unwrap().unwrap();
+        tokio::select! {
+            result = &mut second => panic!("write finished before commit: {result:?}"),
+            result = ready => result.unwrap(),
+        }
+        let journal = tmp.path().join("test.db-journal");
+        assert!(journal.exists());
+        let read = pool
+            .try_read(|c| c.query_row("SELECT count(*) FROM data", [], |r| r.get::<_, i64>(0)))
+            .await;
+        assert!(matches!(read, Err(DbError::Busy)));
+        assert!(journal.exists());
+        finish.send(()).unwrap();
+        second.await.unwrap().unwrap();
+        assert!(pool.close().await);
+        let db = JournalMode::Delete
+            .open(&tmp.path().join("test.db"), "test")
+            .unwrap();
+        let check: String = db
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
+        let size: i64 = db
+            .query_row("SELECT length(value) FROM data", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(size, 200000);
+    }
+
+    #[tokio::test]
+    async fn timed_out_write_stays_exclusive_and_blocks_reopen_until_finished() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pool = delete_pool(&tmp);
+        let (block, ready, resume) = pause();
+        let writer = pool.clone();
+        let write = tokio::spawn(async move {
+            writer
+                .try_write_with_timeout(Duration::from_millis(100), move |_| block())
+                .await
+        });
+        ready.await.unwrap();
+        assert!(matches!(write.await.unwrap(), Err(DbError::Timeout(_))));
+        assert!(matches!(pool.try_read(|_| ()).await, Err(DbError::Busy)));
+        let path = pool.db_path();
+        let reopen = pool.reopen(&path);
+        tokio::pin!(reopen);
+        tokio::select! {
+            biased;
+            _ = &mut reopen => panic!("reopened with a live write"),
+            _ = tokio::task::yield_now() => {}
+        }
+        resume.send(()).unwrap();
+        assert!(reopen.await);
+        assert!(pool.try_read(|_| ()).await.is_ok());
     }
 
     #[test]
@@ -1530,10 +1569,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn gate_blocked_read_returns_typed_error() {
         let tmp = tempfile::tempdir().unwrap();
-        let pool = build_test_pool(&tmp);
+        let pool = delete_pool(&tmp);
 
         // Manually activate the gate to simulate a write in progress.
-        let _gate = WriteGate::activate(pool.write_gate_flag());
+        let _gate = pool.journal_gate.write().await;
         let result = pool.try_read(|_| 1u32).await;
         assert!(
             matches!(result, Err(DbError::Busy)),

@@ -282,6 +282,10 @@ pub struct UserDataWritePool {
 }
 
 impl UserDataWritePool {
+    pub(crate) async fn close(&self) -> bool {
+        self.inner.close().await
+    }
+
     pub async fn attach_corrupt(&self, path: &std::path::Path) -> bool {
         self.inner.attach_corrupt(path).await
     }
