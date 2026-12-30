@@ -16,6 +16,8 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ### Added
 
+- **Arcade board badges** show hardware like CPS-2 (Capcom) in game lists, search results, playlists and favourites. Thanks to @Ketock for [#204](https://github.com/lapastillaroja/replay-control/pull/204).
+
 - **Settings → Updates** lets RC Insiders get finished releases early. Anyone can join public beta tests separately. Both options keep public updates enabled.
 - **Docker** joins the experimental standalone options for AMD64 and ARM64. Browse a read-only ROM library and keep favourites, playlists, settings and metadata in a persistent volume.
 - **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.

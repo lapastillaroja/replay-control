@@ -12,6 +12,10 @@ Arcade games show their board in the info card, labelled with the manufacturer â
 
 The detail page also gains a **More on this board** row â€” a horizontal scroll of other games on the same board, with a "See all" link to the filtered results.
 
+## In Game Lists
+
+Look for the board badge beside an arcade game in search results, system lists, playlists and favourites. When you filter by board, the heading already names the board and the rows omit the badge.
+
 ## Board Search
 
 {{< screenshot "search-board-cps.png" "Typing \"cps\" surfaces a Games on CPS-1 block plus the other matching CPS boards" >}}

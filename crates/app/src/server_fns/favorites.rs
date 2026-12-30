@@ -1,12 +1,12 @@
 use super::*;
 #[cfg(feature = "ssr")]
-use replay_control_core::{arcade_board::ArcadeBoard, title_utils::strip_tags};
+use replay_control_core::title_utils::strip_tags;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::favorites as marker_files;
 #[cfg(feature = "ssr")]
 use replay_control_core_server::library_db::{GameEntry, LibraryDb};
 
-/// A favorite enriched with box art URL and genre.
+/// A favorite enriched with box art URL, genre, and arcade board.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FavoriteWithArt {
     #[serde(flatten)]
@@ -15,6 +15,10 @@ pub struct FavoriteWithArt {
     /// Genre string for display (e.g., "Platform", "Beat 'em Up").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub genre: Option<String>,
+    /// Curated arcade hardware board, when the favorite is an arcade game
+    /// with a mapped board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<ArcadeBoard>,
 }
 
 /// Result of organizing favorites into subfolders.
@@ -42,7 +46,8 @@ pub async fn get_system_favorites(system: String) -> Result<Vec<FavoriteWithArt>
     Ok(enrich_favorites(&state, favs).await)
 }
 
-/// Pair each favorite with its DB-backed `box_art_url` and `genre_group`.
+/// Pair each favorite with its DB-backed `box_art_url`, `genre_group`, and
+/// arcade `board`.
 ///
 /// One batch DB read keyed by `(system, rom_filename)`. Keys are built once
 /// and consumed inside the read closure so the post-read zip doesn't need a
@@ -58,7 +63,7 @@ async fn enrich_favorites(
         .collect();
     let favs_count = favs.len();
 
-    let art_genre: Vec<(Option<String>, Option<String>)> = state
+    let art_meta = state
         .library_reader
         .read(move |conn| {
             let entries = LibraryDb::lookup_game_entries(conn, &keys).unwrap_or_default();
@@ -70,19 +75,21 @@ async fn enrich_favorites(
                         .map(|e| &e.genre_group)
                         .filter(|g| !g.is_empty())
                         .cloned();
-                    (box_art_url, genre)
+                    let board = entry.and_then(|e| e.board);
+                    (box_art_url, genre, board)
                 })
                 .collect()
         })
         .await
-        .unwrap_or_else(|| vec![(None, None); favs_count]);
+        .unwrap_or_else(|| vec![(None, None, None); favs_count]);
 
     favs.into_iter()
-        .zip(art_genre)
-        .map(|(fav, (box_art_url, genre))| FavoriteWithArt {
+        .zip(art_meta)
+        .map(|(fav, (box_art_url, genre, board))| FavoriteWithArt {
             fav,
             box_art_url,
             genre,
+            board,
         })
         .collect()
 }

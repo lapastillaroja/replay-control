@@ -304,7 +304,8 @@ pub fn RomList(system: String) -> impl IntoView {
                         };
 
                         let icon_src = format!("/static/icons/systems/{}.png", sys.get_value());
-                        let recognized = page.recognized.clone();
+                        let recognized = page.recognized;
+                        let hide_board = recognized.board.is_some();
                         let recognized_remaining = recognized.remaining_query.clone();
                         let on_remove_recognized = move |_| {
                             search_input.set(recognized_remaining.clone());
@@ -404,6 +405,7 @@ pub fn RomList(system: String) -> impl IntoView {
                                             genre
                                             rating=rom.rating
                                             driver_status=rom.driver_status
+                                            board=rom.board.filter(|_| !hide_board)
                                             show_system=false
                                             show_favorite=true
                                         />
@@ -425,6 +427,7 @@ pub fn RomList(system: String) -> impl IntoView {
                                                 genre
                                                 rating=rom.rating
                                                 driver_status=rom.driver_status
+                                                board=rom.board.filter(|_| !hide_board)
                                                 show_system=false
                                                 show_favorite=true
                                             />
