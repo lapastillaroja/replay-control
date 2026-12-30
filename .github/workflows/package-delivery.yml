@@ -1,0 +1,38 @@
+name: Package delivery tests
+
+on:
+  push:
+    branches: [main, release/1.x]
+    paths: &delivery
+      - .github/workflows/package-*.yml
+      - .github/workflows/build-release.yml
+      - .github/workflows/promote-release.yml
+      - .github/workflows/release-plz.yml
+      - install.sh
+      - packaging/**
+      - scripts/package-*
+      - scripts/publish_packages.py
+      - scripts/release-audience.sh
+      - scripts/sign-packages.py
+      - tests/package/**
+  pull_request:
+    branches: [main, release/1.x]
+    paths: *delivery
+  workflow_dispatch:
+
+jobs:
+  signing:
+    name: Package signatures and mock R2 publication
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install signing and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm flatpak ostree gnupg
+          python3 -m pip install pytest "moto[s3]>=5,<6" "boto3>=1.36,<2"
+      - run: tests/package/signing.sh
+      - run: tests/package/signing.sh 2.1.0-beta.2 public
+      - run: python3 -m pytest -q tests/package/test_publication.py
