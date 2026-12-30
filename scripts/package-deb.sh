@@ -64,6 +64,7 @@ if [[ -n "$dev_binary" ]]; then
     "$strip_tool" --strip-debug "$stage/usr/bin/replay-control-app"
 fi
 install -m644 catalog.sqlite "$stage/usr/share/replay-control/catalog.sqlite"
+scripts/package-keyring.sh "$stage"
 install -m644 LICENSE "$stage/usr/share/doc/replay-control/LICENSE"
 cp -a "$target_root/site" "$stage/usr/share/replay-control/site"
 install -m755 packaging/start-service "$stage/usr/lib/replay-control/start-service"
@@ -131,7 +132,7 @@ Priority: optional
 Architecture: $arch
 Installed-Size: $installed_size
 Maintainer: Replay Control <noreply@github.com>
-Depends: $deps, systemd, apt, curl, util-linux
+Depends: $deps, systemd, apt, sqv, curl, util-linux
 Description: Replay Control game library web application
  Independent web UI for managing a ROM library on RePlayOS or Debian.
 EOF

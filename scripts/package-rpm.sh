@@ -10,6 +10,7 @@ mkdir -p "$payload/usr/bin" "$payload/usr/lib/replay-control" \
     "$work/BUILD" "$work/RPMS" "$work/SOURCES" "$work/SPECS" "$work/SRPMS"
 install -m755 "$binary" "$payload/usr/bin/replay-control-app"
 install -m644 catalog.sqlite "$payload/usr/share/replay-control/catalog.sqlite"
+scripts/package-keyring.sh "$payload"
 install -m644 LICENSE "$payload/usr/share/licenses/replay-control/LICENSE"
 cp -a "$site" "$payload/usr/share/replay-control/site"
 install -m755 packaging/start-service "$payload/usr/lib/replay-control/start-service"
