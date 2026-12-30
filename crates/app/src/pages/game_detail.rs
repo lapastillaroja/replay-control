@@ -8,6 +8,7 @@ use crate::components::active_game_settings::ActiveGameSettings;
 use crate::components::boxart_picker::BoxArtPicker;
 use crate::components::boxart_placeholder::BoxArtPlaceholder;
 use crate::components::captures::{ImageLightbox, LightboxImage};
+use crate::components::client_only::ClientOnly;
 use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::game_shelf::GameShelf;
 use crate::components::hero_card::GameScrollCard;
@@ -622,7 +623,11 @@ fn GameDetailContent(
         </section>
 
         <Show when=move || is_now_playing.get() fallback=|| ()>
-            <ActiveGameSettings system=system_sv.get_value() rom_path=relative_path_sv.get_value() />
+            <ClientOnly fallback=move || view! {
+                <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div>
+            }>
+                <ActiveGameSettings system=system_sv.get_value() rom_path=relative_path_sv.get_value() />
+            </ClientOnly>
         </Show>
 
         // Game Info Card
