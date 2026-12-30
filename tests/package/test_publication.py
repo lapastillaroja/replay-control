@@ -325,7 +325,9 @@ def test_public_check_uses_active_channels_and_retries_only_stale_urls(tmp_path,
         active = publish(client, BUCKET, root, version, channel)
     calls = Counter()
 
-    def download(url, timeout):
+    def download(request, timeout):
+        assert request.get_header("User-agent").startswith("Replay-Control-Release-Verifier/")
+        url = request.full_url
         assert url.startswith(PUBLIC + "/")
         name = url.removeprefix(PUBLIC + "/")
         calls[name] += 1
@@ -359,7 +361,9 @@ def test_broken_public_endpoint_blocks_release():
 
 @pytest.mark.parametrize("stale", [False, True])
 def test_public_probe_verifies_the_temporary_object_and_cleans_up(client, stale):
-    def download(url, timeout):
+    def download(request, timeout):
+        assert request.get_header("User-agent").startswith("Replay-Control-Release-Verifier/")
+        url = request.full_url
         assert url.startswith(PUBLIC + "/readiness/")
         key = url.removeprefix(PUBLIC + "/")
         data = client.get_object(Bucket=BUCKET, Key=key)["Body"].read()

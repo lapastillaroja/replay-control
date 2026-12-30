@@ -13,7 +13,7 @@ import tempfile
 import time
 from http.client import HTTPException
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from botocore.exceptions import ClientError
 
@@ -295,7 +295,8 @@ def publish_tree(client, bucket, paths, version, channel):
 
 def public_digest(name):
     url = f"{PUBLIC}/{name}"
-    with urlopen(url, timeout=30) as response:
+    request = Request(url, headers={"User-Agent": "Replay-Control-Release-Verifier/1.0 (+https://replaycontrol.com)"})
+    with urlopen(request, timeout=30) as response:
         if response.url != url or response.status != 200:
             raise ValueError(f"Unexpected public response for {name}")
         digest = hashlib.sha256()
