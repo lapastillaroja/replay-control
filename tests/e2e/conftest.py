@@ -760,13 +760,6 @@ def replayos_session(*, first_setup_done):
 
 
 @pytest.fixture(scope="module")
-def replayos_app():
-    """RePlayOS host with first-setup already done (guard enforces role gating)."""
-    with replayos_session(first_setup_done=True):
-        yield
-
-
-@pytest.fixture(scope="module")
 def replayos_first_setup():
     """RePlayOS host with first-setup PENDING (the /first-setup flow is active)."""
     with replayos_session(first_setup_done=False):
@@ -831,5 +824,5 @@ def open_authenticated(page, path):
         password = page.locator("#login-admin-password")
         password.fill(ADMIN_PW if CONTAINER else os.environ.get("PI_PASS", "replayos"))
         page.locator("form").filter(has=password).locator("button").click()
-        page.wait_for_url(lambda url: "/login" not in str(url), timeout=60000)
-        goto_hydrated(page, path, timeout=60000)
+        page.wait_for_url(f"{PI_URL}{path}", timeout=60000)
+        wait_hydrated(page, timeout=60000)

@@ -11,9 +11,7 @@ caller:
   - admin/browsing pages redirect anonymous callers to /login
   - static/health endpoints stay open
 
-It also covers the positive login path (correct password grants a session;
-wrong password is rejected), enabled by python3 + a known root password in the
-test image. The shared `replayos_app` fixture (in conftest) restores
+The connected_replayos fixture sets a test code and password and restores
 standalone on teardown.
 """
 
@@ -23,30 +21,32 @@ from playwright.sync_api import expect
 from conftest import (
     ADMIN_PW,
     CONTAINER,
+    PI_URL,
     goto_hydrated,
     http_status,
     post_sfn,
+    wait_hydrated,
 )
 
-pytestmark = pytest.mark.skipif(
-    not CONTAINER,
-    reason="admin-gating e2e relaunches the in-container app in RePlayOS host",
-)
+pytestmark = [
+    pytest.mark.usefixtures("connected_replayos"),
+    pytest.mark.skipif(not CONTAINER, reason="Requires the RePlayOS container fixture"),
+]
 
 
-def test_admin_server_fn_rejects_anonymous(replayos_app):
+def test_admin_server_fn_rejects_anonymous():
     # Non-public server fn + anonymous caller -> guard returns 401 (fail-closed).
     # A 401 here also confirms the instance is in RePlayOS host (standalone would
     # bypass the guard and return 200).
     assert post_sfn("clear_images") == 401
 
 
-def test_unknown_server_fn_is_fail_closed_for_anonymous(replayos_app):
+def test_unknown_server_fn_is_fail_closed_for_anonymous():
     # An unclassified /sfn path defaults to Admin, so anonymous gets 401, not 404.
     assert post_sfn("definitely_not_a_real_server_fn") == 401
 
 
-def test_guard_lets_public_server_fn_through(replayos_app):
+def test_guard_lets_public_server_fn_through():
     # The guard classifies by normalized name: a public fn (get_auth_status) is
     # NOT blocked with 401, unlike an admin fn. It passes through to Leptos,
     # which returns 400 here only because the real handler is registered at a
@@ -57,19 +57,19 @@ def test_guard_lets_public_server_fn_through(replayos_app):
     assert status in (200, 400), f"unexpected status for public server fn: {status}"
 
 
-def test_admin_page_redirects_anonymous_to_login(replayos_app):
+def test_admin_page_redirects_anonymous_to_login():
     status, location = http_status("/settings/access")
     assert status in (302, 303, 307), f"expected redirect, got {status}"
     assert "/login" in location, f"admin page should redirect to /login, got {location!r}"
 
 
-def test_browsing_page_redirects_anonymous_to_login(replayos_app):
+def test_browsing_page_redirects_anonymous_to_login():
     status, location = http_status("/")
     assert status in (302, 303, 307), f"expected redirect, got {status}"
     assert "/login" in location, f"browsing page should redirect anonymous to /login, got {location!r}"
 
 
-def test_health_endpoint_stays_open(replayos_app):
+def test_health_endpoint_stays_open():
     status, _ = http_status("/api/version")
     assert status == 200
 
@@ -77,24 +77,30 @@ def test_health_endpoint_stays_open(replayos_app):
 # ── Positive login path (needs python3 + a known root password) ───────────
 
 
-def test_admin_login_with_correct_password_grants_access(replayos_app, page):
-    # Sign in with the device password; success navigates away from /login.
-    goto_hydrated(page, "/login")
-    page.fill("#login-admin-password", ADMIN_PW)
-    page.get_by_role("button", name="Sign in as admin").click()
-    page.wait_for_function("!location.pathname.startsWith('/login')", timeout=10000)
+@pytest.mark.parametrize("field,credential", [
+    ("#login-net-control-code", "123456"),
+    ("#login-admin-password", ADMIN_PW),
+], ids=["user", "admin"])
+def test_login_returns_directly_to_requested_search(page, field, credential):
+    path = "/search?system=nintendo_nes"
+    goto_hydrated(page, path, timeout=60000)
+    assert "/login?" in page.url
+    destinations = []
 
-    # The session persists: a fresh gated request is NOT bounced back to /login.
-    # (Anonymous would redirect to /login — see the gating tests. In this device
-    # container it lands on /waiting, the storage-readiness gate, which is
-    # orthogonal to auth; the point is it is not /login.)
-    goto_hydrated(page, "/settings/access")
-    assert "/login" not in page.url, (
-        f"authenticated session should not be bounced to /login, got {page.url}"
-    )
+    def record_navigation(request):
+        if request.is_navigation_request():
+            destinations.append(request.url)
+
+    page.on("request", record_navigation)
+    page.fill(field, credential)
+    page.press(field, "Enter")
+    page.wait_for_url(f"{PI_URL}{path}", timeout=60000)
+    wait_hydrated(page, timeout=60000)
+    expect(page.locator(".game-list-row-link").first).to_be_visible()
+    assert destinations == [f"{PI_URL}{path}"]
 
 
-def test_admin_login_with_wrong_password_is_rejected(replayos_app, page):
+def test_admin_login_with_wrong_password_is_rejected(page):
     goto_hydrated(page, "/login")
     page.fill("#login-admin-password", "definitely-the-wrong-password")
     page.get_by_role("button", name="Sign in as admin").click()

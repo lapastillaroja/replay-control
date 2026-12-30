@@ -94,26 +94,24 @@ fn set_document_language(locale: Locale) {
 #[component]
 fn LoginForm(initial: AuthStatus) -> impl IntoView {
     let i18n = use_i18n();
-    #[cfg(feature = "hydrate")]
-    let next_after_login = {
-        let query = use_query_map();
-        StoredValue::new(sanitize_next_path(query.get_untracked().get("next")))
-    };
     let auth_status = RwSignal::new(initial);
+    #[cfg(feature = "hydrate")]
+    {
+        let query = use_query_map();
+        Effect::new(move || {
+            let status = auth_status.read();
+            if status.auth_required && status.role != AuthRole::Anonymous {
+                let target = sanitize_next_path(query.get_untracked().get("next"));
+                let _ = web_sys::window().and_then(|window| window.location().assign(&target).ok());
+            }
+        });
+    }
     let user_code_ref = NodeRef::<leptos::html::Input>::new();
     let admin_password_ref = NodeRef::<leptos::html::Input>::new();
     let saving_user = RwSignal::new(false);
     let saving_admin = RwSignal::new(false);
     let user_error = RwSignal::new(Option::<String>::None);
     let admin_error = RwSignal::new(Option::<String>::None);
-
-    let continue_after_login = move || {
-        #[cfg(feature = "hydrate")]
-        {
-            let target = next_after_login.get_value();
-            let _ = web_sys::window().and_then(|window| window.location().assign(&target).ok());
-        }
-    };
 
     let login_user = move || {
         if saving_user.get_untracked() {
@@ -133,7 +131,6 @@ fn LoginForm(initial: AuthStatus) -> impl IntoView {
                         input.set_value("");
                     }
                     saving_user.set(false);
-                    continue_after_login();
                 }
                 Err(error) => {
                     user_error.set(Some(server_fns::format_error(error)));
@@ -171,7 +168,6 @@ fn LoginForm(initial: AuthStatus) -> impl IntoView {
                         input.set_value("");
                     }
                     saving_admin.set(false);
-                    continue_after_login();
                 }
                 Err(error) => {
                     admin_error.set(Some(server_fns::format_error(error)));
@@ -187,13 +183,6 @@ fn LoginForm(initial: AuthStatus) -> impl IntoView {
 
     view! {
         <div class="login-form">
-            <Show when=move || {
-                let status = auth_status.read();
-                status.auth_required && status.role != AuthRole::Anonymous
-            }>
-                <AuthenticatedRedirect />
-            </Show>
-
             <Show when=move || !auth_status.read().auth_required>
                 <section class="apply-section">
                     <h3 class="form-label">{move || t(i18n.locale.get(), Key::LoginStandaloneOpenTitle)}</h3>
@@ -292,15 +281,5 @@ fn LoginForm(initial: AuthStatus) -> impl IntoView {
             </Show>
 
         </div>
-    }
-}
-
-#[component]
-fn AuthenticatedRedirect() -> impl IntoView {
-    #[cfg(feature = "hydrate")]
-    {
-        Effect::new(move || {
-            let _ = web_sys::window().and_then(|window| window.location().assign("/").ok());
-        });
     }
 }

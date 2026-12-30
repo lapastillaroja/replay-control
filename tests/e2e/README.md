@@ -239,10 +239,9 @@ asserts the guard's fail-closed behaviour for an unauthenticated caller:
 - Admin and browsing pages redirect anonymous callers to `/login`
 - The health endpoint stays open
 
-It also covers the **positive** login path: the fixture sets a known root
-password with `chpasswd`, then a browser signs in with the device password
-(`#login-admin-password` → "Sign in as admin") and reaches an otherwise-gated
-page, while a wrong password surfaces `.login-field-error` and stays on `/login`.
+The browser signs in with the RePlayOS code and the device password in separate
+sessions. Both must return directly to the requested search with its filters.
+A wrong password surfaces `.login-field-error` and stays on `/login`.
 This requires `python3` + `libcrypt1` + `passwd` in `Containerfile.replayos`
 (the app verifies the OS password by crypting against `/etc/shadow`).
 
