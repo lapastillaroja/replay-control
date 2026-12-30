@@ -7,6 +7,7 @@
 #   2. libretro-database metadata files (maxusers, genre) for supplementary data
 #   3. TheGamesDB JSON dump for rich metadata (year, genre, developer, players)
 #   4. URL indexes for MiSTer and Retrokit manuals (PDFs are not downloaded)
+#   5. ScummVM filename IDs from RePlayOS
 #
 # These files are NOT checked into git. Run this script after cloning or when
 # you want to refresh the data.
@@ -255,6 +256,12 @@ for folder in "${RETROKIT_FOLDERS[@]}"; do
 done
 
 echo
+if [[ $FORCE == true || ! -s "$DATA_DIR/scummvm-names.json" ]]; then
+    echo "=== ScummVM game IDs ==="
+    curl -fsSL --retry 3 --retry-delay 2 https://www.replayos.com/scummvm_db/ |
+        python3 "$SCRIPT_DIR/extract-scummvm-names.py" "$DATA_DIR/scummvm-names.json"
+fi
+
 echo "=== Summary ==="
 echo "Downloaded metadata to: $DATA_DIR"
 echo

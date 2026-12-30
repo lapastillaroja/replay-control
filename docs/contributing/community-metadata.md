@@ -14,7 +14,7 @@ data/community/nintendo_snes.json     ← SNES
 data/community/sony_psx.json          ← PlayStation
 ```
 
-Find your system's folder name by looking at existing ROM directories on the device or grepping `replay-control-core/src/platform/systems.rs`.
+Find your system's folder name by looking at existing ROM directories on the device or grepping `crates/core/src/platform/systems.rs`.
 
 ## Entry schema
 
@@ -61,7 +61,7 @@ Find your system's folder name by looking at existing ROM directories on the dev
 
 - **`year`**, **`developer`**, **`publisher`**, **`genre`**, **`players`**, **`coop`** — populate whatever you have. Empty defaults are fine.
 - **`description`** — long-form text. Either a bare string (treated as English) or `{ "en": "...", "ja": "...", "es": "..." }`. The `en` key is required when using the polyglot form.
-- **`boxart_url`**, **`title_image_url`**, **`screenshot_urls[]`** — image URLs. *(See "Image download status" below.)*
+- **`boxart_url`**, **`title_image_url`**, **`screenshot_urls[]`** — image URLs. See [Image URL policy](#image-url-policy).
 - **`manuals[]`** — PDF/HTML manuals, each `{ url, title?, language?, mime_type? }`. Surfaces in the existing manuals UI.
 - **`videos[]`** — per-game video recommendations, each `{ url, title? }`. Surfaces in the existing video panel.
 - **`strategy_guides[]`**, **`video_indexes[]`** — external deep links, each `{ url, title? }`.
@@ -71,13 +71,9 @@ Find your system's folder name by looking at existing ROM directories on the dev
 
 ## Image URL policy
 
-URLs can point anywhere today. Reviewers will judge link stability case by case in the PR. Goal is to migrate toward a stable-host requirement (a companion media repo or `raw.githubusercontent.com` URLs) — until then, please prefer hosts that are unlikely to disappear. **Avoid** image sharers, personal blogs, and tracker-heavy CDNs.
+Use stable public HTTPS links to JPEG, PNG or WebP files. Each image must be at most 8 MiB and no more than 4096 pixels on either side. Use a new URL when replacing an image. Replay Control reuses local copies for unchanged URLs, including after library rebuilds.
 
-### Image download status
-
-Image URLs (`boxart_url`, `title_image_url`, `screenshot_urls`) are written into `catalog.sqlite` today. The runtime download path that pulls them into the per-storage media folder is a follow-up — for now, the data is in the catalog and contributors can submit it, but the game detail page does not yet render community images. Manuals, videos, strategy guides, and video indexes surface immediately in the existing UIs.
-
-Multi-screenshot rendering on the detail page is a separate follow-up. The schema accepts multiple URLs today; only the first one will be picked up once the download path lands.
+For each installed game, Replay Control downloads the cover, title screen and first non-empty screenshot URL in the order supplied. Put the most representative gameplay image first.
 
 ## Licensing
 

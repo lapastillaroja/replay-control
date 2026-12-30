@@ -6,4 +6,6 @@ set -euo pipefail
 while [[ $# -gt 0 && $1 == --* ]]; do shift; done
 [[ $# -ge 1 ]] || exit 1
 nohup "$@" </dev/null >/var/log/replay-control-package-update.log 2>&1 &
-echo $! > /run/replay-control-package-update-test.pid
+if [[ ${1##*/} == package-update-* ]]; then
+    echo $! > /run/replay-control-package-update-test.pid
+fi

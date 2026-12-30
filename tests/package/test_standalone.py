@@ -1,6 +1,7 @@
 """Debian and Fedora standalone package integration."""
 
 import json
+import runpy
 
 import pytest
 
@@ -9,11 +10,13 @@ from scenarios import (
     assert_package_files,
     configure,
     install_package,
+    install_release,
     run_update_now,
     select_storage,
+    upgrade_from_signed_source,
     wait_storage,
 )
-from support import eventually, package_version
+from support import ROOT, eventually, package_version
 
 
 def test_standalone_install_update_and_recovery(package, container_factory, browser_enabled):
@@ -21,18 +24,20 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
         pytest.skip("arm64 standalone is covered by the RePlayOS image scenario")
 
     container = container_factory()
-    root = "/srv" if package.kind == "deb" else "/media/sd"
-    container.exec("mkdir", "-p", f"{root}/roms")
-    configure(container, skip_seed=package.kind == "deb")
+    root = "/srv"
+    container.exec("mkdir", "-p", f"{root}/roms", "/srv/other/roms", "/srv/other/bios", "/srv/fail/roms")
+    configure(container)
+    container.exec("mkdir", "-p", "/var/lib/replay-control/cache")
+    container.write(
+        "/var/lib/replay-control/cache/launchbox-metadata.xml",
+        '<?xml version="1.0"?><LaunchBox><Game><Name>Package Test Game</Name>'
+        '<DatabaseID>424242</DatabaseID><Platform>Nintendo Entertainment System</Platform>'
+        '<Overview>Package integration fixture.</Overview></Game></LaunchBox>',
+    )
     if package.kind == "deb":
-        container.exec("mkdir", "-p", "/srv/other/roms", "/srv/other/bios", "/srv/fail/roms", "/var/lib/replay-control/cache")
-        container.write(
-            "/var/lib/replay-control/cache/launchbox-metadata.xml",
-            '<?xml version="1.0"?><LaunchBox><Game><Name>Package Test Game</Name>'
-            '<DatabaseID>424242</DatabaseID><Platform>Nintendo Entertainment System</Platform>'
-            '<Overview>Package integration fixture.</Overview></Game></LaunchBox>',
-        )
-    install_package(container, package)
+        install_release(container, package, on_pi=False)
+    else:
+        install_package(container, package)
     assert_package_files(container, package)
     assert_desktop_launcher(container)
 
@@ -40,21 +45,20 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
     assert "Choose your storage location" in page and "STEP 1 OF 2" in page
     script = container.wait_http("/storage-setup/app.js")
     assert "/?setup" in script
-    if package.kind == "deb":
-        assert "/storage-setup/messages" in script
-        status, messages = container.http("/storage-setup/messages", headers=("Accept-Language: es-ES,es;q=0.9",))
-        assert status == 200 and json.loads(messages)["title"] == "Elige la ubicación de almacenamiento"
-        settings = "/etc/replay-control/settings.cfg"
-        prior = container.read(settings) if container.exists(settings) else None
-        container.write(settings, 'locale = "ja"\n')
-        status, messages = container.http("/storage-setup/messages", headers=("Accept-Language: es-ES",))
-        assert status == 200 and json.loads(messages)["locale"] == "ja"
-        if prior is None:
-            container.exec("rm", settings)
-        else:
-            container.write(settings, prior + "\n")
-        status, listing = container.http("/storage-setup/list?path=/srv")
-        assert status == 200 and json.loads(listing)["valid"] is True
+    assert "/storage-setup/messages" in script
+    status, messages = container.http("/storage-setup/messages", headers=("Accept-Language: es-ES,es;q=0.9",))
+    assert status == 200 and json.loads(messages)["title"] == "Elige la ubicación de almacenamiento"
+    settings = "/etc/replay-control/settings.cfg"
+    prior = container.read(settings) if container.exists(settings) else None
+    container.write(settings, 'locale = "ja"\n')
+    status, messages = container.http("/storage-setup/messages", headers=("Accept-Language: es-ES",))
+    assert status == 200 and json.loads(messages)["locale"] == "ja"
+    if prior is None:
+        container.exec("rm", settings)
+    else:
+        container.write(settings, prior + "\n")
+    status, listing = container.http("/storage-setup/list?path=/srv")
+    assert status == 200 and json.loads(listing)["valid"] is True
 
     select_storage(container, root)
     wait_storage(container, root)
@@ -63,23 +67,21 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
     assert container.exists("/etc/replay-control")
     assert container.exists("/var/lib/replay-control/storages")
 
-    if package.kind == "deb":
-        assert "Storage location" in container.wait_http("/settings")
-        eventually(
-            lambda: container.exec(
-                "python3", "-c",
-                'import sqlite3; db=sqlite3.connect("/var/lib/replay-control/external_metadata.db"); '
-                'assert db.execute("SELECT COUNT(*) FROM provider_game WHERE provider = ?", '
-                '("launchbox",)).fetchone()[0] == 1',
-                check=False,
-            ).returncode == 0,
-            "LaunchBox metadata import",
-        )
-        assert not container.exists("/srv/.replay-control-data/external_metadata.db")
-        _check_storage_switching(container)
-    else:
-        _check_fedora_metadata_and_route(container)
+    assert "Storage location" in container.wait_http("/settings")
+    eventually(
+        lambda: container.exec(
+            "python3", "-c",
+            'import sqlite3; db=sqlite3.connect("/var/lib/replay-control/external_metadata.db"); '
+            'assert db.execute("SELECT COUNT(*) FROM provider_game WHERE provider = ?", '
+            '("launchbox",)).fetchone()[0] == 1',
+            check=False,
+        ).returncode == 0,
+        "LaunchBox metadata import",
+    )
+    assert not container.exists("/srv/.replay-control-data/external_metadata.db")
+    _check_server_route(container)
 
+    _check_storage_switching(container)
     configure(container, storage=root, mock_updates=True)
     container.exec("systemctl", "restart", "replay-control")
     container.wait_http()
@@ -92,11 +94,16 @@ def test_standalone_install_update_and_recovery(package, container_factory, brow
     run_update_now(container, package)
     if browser_enabled:
         container.browser_test("test_package_update_result.py", REPLAY_PACKAGE_VERSION=package.app_version)
-    if package.kind == "deb":
-        _check_bootstrap_update_result(container, package)
+    _check_bootstrap_update_result(container, package)
 
 
 def _check_storage_switching(container):
+    configure(container, https_port=9443)
+    container.exec("systemctl", "restart", "replay-control")
+    container.wait_http(port=9443, timeout=120)
+    configure(container)
+    container.exec("systemctl", "restart", "replay-control")
+    container.wait_http()
     select_storage(container, "/srv/missing", expected=400)
     assert container.read("/var/lib/replay-control/standalone-storage-path") == "/srv"
     select_storage(container, "/srv/other")
@@ -150,11 +157,7 @@ def _wait_active_root(container, expected, description):
     eventually(matches, description)
 
 
-def _check_fedora_metadata_and_route(container):
-    eventually(
-        lambda: "Downloading LaunchBox metadata from" in container.read("/var/log/replay-control-test.log"),
-        "Fedora automatic metadata download",
-    )
+def _check_server_route(container):
     container.copy("tests/package/extract-server-function-route.py", "/root/extract-server-function-route.py")
     wasm_hash = container.read("/usr/share/replay-control/site/hash.txt").split("wasm: ")[1].splitlines()[0]
     route = container.output(
@@ -164,12 +167,6 @@ def _check_fedora_metadata_and_route(container):
     )
     status, body = container.http(route, method="POST", data="system=nintendo_nes", headers=("content-type: application/x-www-form-urlencoded",))
     assert status == 200, body
-    configure(container, storage="/media/sd", https_port=9443, mock_updates=True)
-    container.exec("systemctl", "restart", "replay-control")
-    container.wait_http(port=9443, timeout=120)
-    configure(container, storage="/media/sd", mock_updates=True)
-    container.exec("systemctl", "restart", "replay-control")
-    container.wait_http()
 
 
 def _downgrade_rpm(container, package):
@@ -201,3 +198,80 @@ def _check_bootstrap_update_result(container, package):
     assert status == 307
     container.exec("mv", "/srv/other/roms-offline", "/srv/other/roms")
     container.exec("systemctl", "restart", "replay-control")
+
+
+def test_default_debian_installer_migrates_archive_layout(package, container_factory):
+    """Exercise the no-argument menu path in amd64 CI. ARM also runs the real v1 release."""
+    if package.kind != "deb" or package.arch != "amd64":
+        pytest.skip("Debian amd64 migration fixture")
+    container = container_factory(replayos=True, browser=False)
+    container.exec("mkdir", "-p", "/opt/replay", "/media/sd/config", "/media/sd/roms",
+                   "/usr/local/share/replay/site", "/etc/systemd/system", "/root/archive/data")
+    container.write("/media/sd/config/replay.cfg", 'system_storage = "sd"\n')
+    container.write("/root/archive/settings.cfg", 'analytics = "false"\nfont_size = "large"\n')
+    container.write("/root/archive/data/migration-marker", "original data\n")
+    container.write("/etc/default/replay-control", 'REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=1\n'
+                    'REPLAY_EXTRA_ARGS="--data-dir /root/archive/data --settings-path /root/archive"\n')
+    container.write("/etc/systemd/system/replay-control.service",
+                    "[Service]\nExecStart=/usr/local/bin/replay-control-app\n")
+    container.write("/usr/local/bin/replay-control-app", "#!/bin/sh\nexec sleep infinity\n")
+    container.exec("chmod", "+x", "/usr/local/bin/replay-control-app")
+    install_release(container, package, on_pi=True)
+    assert package_version(container, "deb") == package.version
+    assert json.loads(container.wait_http())["version"] == package.app_version
+    upgrade_from_signed_source(container, package)
+    assert 'font_size = "large"' in container.read("/etc/replay-control/settings.cfg")
+    assert container.read("/var/lib/replay-control/migration-marker") == "original data"
+    assert not container.exists("/etc/systemd/system/replay-control.service")
+    assert not container.exists("/usr/local/bin/replay-control-app")
+    assert not container.exists("/usr/local/share/replay/site")
+
+
+def test_update_channel_switch(package, container_factory):
+    if package.arch == "arm64":
+        pytest.skip("Covered by the RePlayOS upgrade scenario")
+    container = container_factory()
+    container.exec("mkdir", "-p", "/srv/roms")
+    configure(container, storage="/srv", mock_updates=True)
+    install_package(container, package)
+    container.wait_http()
+    pid = container.read("/run/replay-control-test.pid")
+    settings = "/etc/replay-control/settings.cfg"
+    default = "beta" if "-beta." in package.app_version else "stable"
+    assert f'update_channel = "{default}"' in container.read(settings)
+    if package.kind == "rpm":
+        source = "/etc/yum.repos.d/replay-control.repo"
+        render = runpy.run_path(str(ROOT / "scripts/sign-packages.py"))["rpm_source"]
+    else:
+        source = "/etc/apt/sources.list.d/replay-control.sources"
+
+        def render(channel):
+            suites = "public insiders" if channel == "insiders" else "public"
+            return f"# Managed by Replay Control install.sh\nSuites: {suites}\nSigned-By:\n key"
+
+    route = container.output("grep", "-aoE", "/sfn/save_update_channel[0-9]+",
+                             "/usr/bin/replay-control-app").splitlines()[0]
+
+    def save(channel):
+        return container.http(route, method="POST", data=f"channel={channel}",
+                              headers=("content-type: application/x-www-form-urlencoded",
+                                       "accept: application/x-www-form-urlencoded"))
+
+    container.write(source, render(default) + "\n")
+    status, body = save("insiders")
+    assert status != 200 or "ServerError" in body, body
+    assert container.read(source) == render(default)
+    for channel in ("stable", "beta"):
+        status, body = save(channel)
+        assert status == 200 and "ServerError" not in body, body
+        assert container.read(source) == render(channel)
+        assert f'update_channel = "{channel}"' in container.read(settings)
+    container.write(source, "# Managed by Replay Control\ninvalid\n")
+    status, body = save("stable")
+    assert "Invalid managed repository" in body, (status, body)
+    assert 'update_channel = "beta"' in container.read(settings)
+    container.write(source, "# Custom\n")
+    assert save("stable")[0] == 200
+    assert container.read(source) == "# Custom"
+    assert 'update_channel = "stable"' in container.read(settings)
+    assert container.read("/run/replay-control-test.pid") == pid

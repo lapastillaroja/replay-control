@@ -48,7 +48,11 @@ def _is_standalone_host() -> bool:
 
 
 @pytest.fixture()
-def first_setup_pending():
+def first_setup_pending(request):
+    if CONTAINER:
+        request.getfixturevalue("replayos_first_setup")
+        yield
+        return
     if _is_standalone_host():
         pytest.skip("first setup is only enforced in RePlayOS")
 

@@ -14,6 +14,7 @@ if [[ "$action" == enable && -e /run/replay-control-fail-enable-once &&
 fi
 
 get_pid() {
+    local pid_file=${1:-$pid_file}
     [[ -f "$pid_file" ]] || return 0
     local pid stat_pid stat_name state rest
     pid=$(cat "$pid_file")
@@ -75,7 +76,7 @@ case "$action" in
     show)
         if [[ " $* " == *" ActiveState "* ]]; then
             helper_pid_file=/run/replay-control-package-update-test.pid
-            if [[ -f "$helper_pid_file" ]] && kill -0 "$(cat "$helper_pid_file")" 2>/dev/null; then
+            if [[ -n "$(get_pid "$helper_pid_file")" ]]; then
                 echo active
             else
                 echo inactive

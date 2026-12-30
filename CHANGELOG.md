@@ -4,13 +4,68 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
-## [Unreleased]
+## [2.0.0-beta.1]
 
-> Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
+> This beta requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
+
+### Performance
+
+- **Jump back in from Home.** Launch a game, pick up a recent save or open a playlist. On our Raspberry Pi 5, Home was ready in **under 0.15 seconds** on repeat visits, even with nearly 98,000 games.
+- **Up to 93% less waiting for game pages.** Compared with 1.3.2, all four games we tested opened in **12–57% less time on USB** and **64–93% less time on NFS**. DoDonPachi SaiDaiOuJou went from **3.1 seconds to 221 ms** on NFS. Replay Control now reuses the artwork list and checks only likely matches.
+- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See how the beta compares with 1.3.2](docs/features/benchmarks.md#comparison-with-132).
 
 ### Added
 
-- Arcade board badges on game list rows and favorites show the hardware board (for example **CPS-2 (Capcom)**) without opening the game detail page. (#161)
+- **Arcade board badges** show hardware like CPS-2 (Capcom) in game lists, search results, playlists and favourites. Thanks to @Ketock for [#204](https://github.com/lapastillaroja/replay-control/pull/204).
+
+- **Settings → Updates** lets RC Insiders get finished releases early. Anyone can join public beta tests separately. Both options keep public updates enabled.
+- **Docker** joins the experimental standalone options for AMD64 and ARM64. Browse a read-only ROM library and keep favourites, playlists, settings and metadata in a persistent volume.
+- **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
+- **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
+- **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Both collections show full game titles for recognised ScummVM IDs offline. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).
+- **Community artwork** downloads automatically for installed games and stays available offline, starting with Native Games covers.
+- **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
+- **Modern collection overviews** bring system, developer and arcade board browsing into Search, with library statistics, related collections and offline Wikipedia excerpts in English, Spanish and Japanese. Filter by decade or year range and choose whether to hide hacks, betas, clones and translations by default.
+- **My Playlists** in Modern. Pick games by hand or save a search as a Smart Playlist. Each library keeps its own lists across browsers and rebuilds. Everyone can create three of each type.
+- **RC Insiders** can create unlimited playlists, customise covers and back up or restore RePlayOS favourites as ZIP files.
+- **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
+- **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.
+
+### Changed
+
+- **Data Location** now controls where Replay Control saves playlists, custom covers, manuals and overrides. Choose **Local SD** to keep separate preferences on each Pi sharing a ROM collection. Switching locations keeps each set of changes separate.
+
+- Flatpak users can download the selected release directly from Settings → Updates.
+- On Raspberry Pi, the installer now verifies the release signature and sets up signed APT updates. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
+- RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.
+- When anonymous analytics are enabled, reports include the RePlayOS version when available.
+- The project now uses Leptos and Axum 0.8. The [Rust workspace](README.md#project-structure) lives under `crates/` and uses Cargo resolver 3.
+
+### Fixed
+
+- Game pages find more installments across systems, including DonPachi arcade editions, and avoid showing the same game repeatedly under alternate names.
+- Recommendation arrows appear without resizing the window.
+- Catalog updates check the library and count downloaded images once. The startup banner shows which step is running.
+- Signing in works when the browser sends the session and interface cookies separately.
+- Opening a game directly no longer leaves controls unresponsive when recommended games have missing artwork.
+- Removing a game from **Recently Played** while the home page loads no longer causes conflicting updates.
+
+---
+
+## [1.3.2]
+
+> Keep your favorites and recently played games in sync with RePlayOS.
+
+### Fixed
+
+- Replay Control now follows the RePlayOS library location for favorites and recently played games, including when you keep this data on the SD card and your games on another drive. Earlier folder layouts still work.
+- After a restart, Replay Control respects your update channel and skipped version. Switching back to Stable no longer brings back a previously offered beta.
+
+---
+
+## [1.3.1]
+
+> Keep receiving Replay Control 1.x maintenance and security fixes through Update Now.
 
 ### Changed
 
@@ -260,7 +315,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 > First stable release. Manage your RePlayOS game library, metadata, and device settings from any phone, tablet, or desktop on your network — nothing to install.
 >
-> Learn more and see screenshots at <https://lapastillaroja.github.io/replay-control/>, and learn more about RePlayOS, the libretro emulator frontend it pairs with, at <https://www.replayos.com/>.
+> Learn more and see screenshots at <https://replaycontrol.com/>, and learn more about RePlayOS, the libretro emulator frontend it pairs with, at <https://www.replayos.com/>.
 
 ### Highlights
 

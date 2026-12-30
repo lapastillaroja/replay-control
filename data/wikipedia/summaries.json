@@ -1,0 +1,1568 @@
+{
+  "board:cps1": {
+    "en": {
+      "revision": "1390779613",
+      "text": "The CP System, also known as Capcom Play System or CPS for short, is an arcade system board developed by Capcom that ran game software stored on removable daughterboards.",
+      "url": "https://en.wikipedia.org/wiki/CP_System"
+    },
+    "es": {
+      "revision": "175003902",
+      "text": "CP System, CPS-1, o Capcom Play System 1 es una placa arcade hecha por Capcom que debutó en 1988 con Forgotten Worlds.",
+      "url": "https://es.wikipedia.org/wiki/CP_System"
+    },
+    "id": "Q1034233",
+    "ja": {
+      "revision": "111128143",
+      "text": "CPシステム（シーピーシステム）またはカプコン・CPシステム（カプコン・シーピーシステム）とは、1988年に『ロストワールド』とともに出荷されたカプコン開発のアーケードゲーム用基板である。対戦型格闘ゲームを代表するタイトルの『ストリートファイターII』の世界的な大ヒットでこの基板が使用されていたことからも広く普及した。",
+      "url": "https://ja.wikipedia.org/wiki/CP%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0"
+    }
+  },
+  "board:cps2": {
+    "en": {
+      "revision": "1390593049",
+      "text": "The CP System II, also known as Capcom Play System 2 or CPS-2 for short, is an arcade system board that was the successor to Capcom's CP System, CP System Dash and Capcom Power System Changer arcade hardware.",
+      "url": "https://en.wikipedia.org/wiki/CP_System_II"
+    },
+    "es": {
+      "revision": "174934195",
+      "text": "CP System II, CPS-2 o Capcom Play System 2 es un sistema de placa base para máquinas recreativas que debutó en 1993 con el juego Super Street Fighter II.",
+      "url": "https://es.wikipedia.org/wiki/CP_System_II"
+    },
+    "id": "Q2981666",
+    "ja": {
+      "revision": "109044300",
+      "text": "CPシステムII とは、1993年に『スーパーストリートファイターII』と共に出荷されたカプコン開発のアーケードゲーム用システム基板である。海外を中心にCPS-2と略されることがある。以降、記事中ではこの略称を用いる。",
+      "url": "https://ja.wikipedia.org/wiki/CP%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0II"
+    }
+  },
+  "board:cps3": {
+    "en": {
+      "revision": "1388589887",
+      "text": "The CP System III, also known as Capcom Play System 3 or CPS-3 for short, is an arcade system board that was the successor to Capcom's CP System and CP System II arcade hardware.",
+      "url": "https://en.wikipedia.org/wiki/CP_System_III"
+    },
+    "es": {
+      "revision": "155304302",
+      "text": "La CP System III, CPS-3 o Capcom Play System 3 es una placa arcade que fue creada e introducida por Capcom en 1996 con el juego Red Earth.",
+      "url": "https://es.wikipedia.org/wiki/CP_System_III"
+    },
+    "id": "Q2634041",
+    "ja": {
+      "revision": "111088930",
+      "text": "CPシステムIII とは、1996年に発売・稼働開始したカプコン開発のアーケードゲーム基板である。この基板がカプコンの開発した最後のアーケードゲーム用システム基板となり、以降はセガ製のNAOMI基板など、他社製の基板を採用するよう方向にシフトしていくこととなる。",
+      "url": "https://ja.wikipedia.org/wiki/CP%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0III"
+    }
+  },
+  "board:dataeast_deco_cassette": {
+    "en": {
+      "revision": "1362902306",
+      "text": "The DECO Cassette System is an arcade system that was introduced by Data East in October 1980. It was the first standardised arcade system that allowed arcade owners to change games.",
+      "url": "https://en.wikipedia.org/wiki/DECO_Cassette_System"
+    },
+    "es": {
+      "revision": "174787885",
+      "text": "Para conocer lo que es el DECO Cassette System primero debemos remontarnos a los inicios de la compañía Data East.",
+      "url": "https://es.wikipedia.org/wiki/DECO_Cassette_System"
+    },
+    "id": "Q1143494",
+    "ja": {
+      "revision": "108641159",
+      "text": "デコカセットシステム は1980年9月にデータイーストが開発した、アーケードゲーム基板である。アーケードゲームの汎用的なシステム基板として完成形となったものとしては、日本初とされる。初期は「DSシリーズ」「DCシステム」という名称であったが、後にデコカセットシステムと表記されるようになった。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%87%E3%82%B3%E3%82%AB%E3%82%BB%E3%83%83%E3%83%88%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0"
+    }
+  },
+  "board:igs_pgm": {
+    "en": {
+      "revision": "1388337147",
+      "text": "The PolyGame Master (PGM) is an arcade system board released in 1997 by the Taiwan company IGS. The PGM was developed in order to compete with the likes of SNK's Neo Geo MVS system in Taiwan.",
+      "url": "https://en.wikipedia.org/wiki/PolyGame_Master"
+    },
+    "es": {
+      "revision": "1388337147",
+      "text": "PolyGame Master (PGM) es una placa arcade que la empresa taiwanesa IGS lanzó en 1997 para competir en Taiwán con sistemas como Neo Geo MVS de SNK.",
+      "url": "https://en.wikipedia.org/wiki/PolyGame_Master"
+    },
+    "id": "Q3359674",
+    "ja": {
+      "revision": "1388337147",
+      "text": "PolyGame Master（PGM）は、台湾のIGSが1997年に発売したアーケードゲーム基板。台湾市場でSNKのネオジオMVSなどに対抗するために開発された。",
+      "url": "https://en.wikipedia.org/wiki/PolyGame_Master"
+    }
+  },
+  "board:neogeo_mvs": {
+    "en": {
+      "revision": "1390079736",
+      "text": "The Neo Geo, stylized as NEO•GEO, is a video game platform released in 1990 by Japanese game company SNK Corporation.",
+      "url": "https://en.wikipedia.org/wiki/Neo_Geo"
+    },
+    "es": {
+      "revision": "175860707",
+      "text": "NEOGEO es el nombre de un sistema de 16 bits basado en cartuchos para arcades así como videoconsolas para el hogar lanzado en 1990 por la compañía de videojuegos japonesa SNK.",
+      "url": "https://es.wikipedia.org/wiki/Neo-Geo"
+    },
+    "id": "Q1054350",
+    "ja": {
+      "revision": "112035464",
+      "text": "Multi Video System は、SNKが発売したアーケードゲーム基板である。また、同システム基板を導入した筐体のことも指す。MVSと略されることが多い。",
+      "url": "https://ja.wikipedia.org/wiki/Multi_Video_System"
+    }
+  },
+  "board:sammy_atomiswave": {
+    "en": {
+      "revision": "1385968635",
+      "text": "The Atomiswave is a custom arcade system board and cabinet from Sammy Corporation. It is based on Sega's Dreamcast console, sharing similarities with the NAOMI, as far as it uses interchangeable game cartridges, as well as a removable module for changing the control scheme, but unlike the NAOMI, the Atomiswave does not feature expanded RAM compared to the Dreamcast.",
+      "url": "https://en.wikipedia.org/wiki/Atomiswave"
+    },
+    "es": {
+      "revision": "175171296",
+      "text": "La Atomiswave es una placa arcade y un mueble para arcade lanzado en 2003 por Sammy Corporation, que está basado en la placa arcade de Sega NAOMI.",
+      "url": "https://es.wikipedia.org/wiki/Atomiswave"
+    },
+    "id": "Q757617",
+    "ja": {
+      "revision": "111089055",
+      "text": "ATOMISWAVE（アトミスウェイブ）は、2003年にサミーが開発した業務用のシステム基板。ドリームキャストの描画チップと構造を基にしている。ソフトはROMカセットで供給する方式。",
+      "url": "https://ja.wikipedia.org/wiki/ATOMISWAVE"
+    }
+  },
+  "developer:activision": {
+    "en": {
+      "revision": "1392996768",
+      "text": "Activision Publishing, Inc. is an American video game publisher based in Santa Monica, California.",
+      "url": "https://en.wikipedia.org/wiki/Activision"
+    },
+    "es": {
+      "revision": "176673157",
+      "text": "Activision Publishing, Inc. es una empresa de videojuegos estadounidense propiedad de Activision Blizzard.",
+      "url": "https://es.wikipedia.org/wiki/Activision"
+    },
+    "id": "Q200491",
+    "ja": {
+      "revision": "111246024",
+      "text": "アクティビジョン は、アメリカ合衆国のカリフォルニア州サンタモニカにあるゲームソフトウェア開発会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%A2%E3%82%AF%E3%83%86%E3%82%A3%E3%83%93%E3%82%B8%E3%83%A7%E3%83%B3"
+    }
+  },
+  "developer:atlus": {
+    "en": {
+      "revision": "1390416609",
+      "text": "Atlus Co., Ltd. is a Japanese video game developer, publisher, arcade manufacturer and distribution company based in Tokyo.",
+      "url": "https://en.wikipedia.org/wiki/Atlus"
+    },
+    "es": {
+      "revision": "175579026",
+      "text": "Atlus Co., Ltd. es una desarrolladora de videojuegos japonesa ubicada en Tokio, filial de SEGA. Son globalmente conocidos por desarrollar Shin Megami Tensei, Persona, Etrian Odyssey entre otros.",
+      "url": "https://es.wikipedia.org/wiki/Atlus"
+    },
+    "id": "Q780528",
+    "ja": {
+      "revision": "111915895",
+      "text": "株式会社アトラス は、東京都品川区に本社を置き、コンソール（ゲーム機）用ゲーム等の企画・開発を主な事業とする日本の企業。株式会社セガの完全子会社。コンピュータエンターテインメント協会正会員。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%A2%E3%83%88%E3%83%A9%E3%82%B9_(%E3%82%B2%E3%83%BC%E3%83%A0%E4%BC%9A%E7%A4%BE)"
+    }
+  },
+  "developer:bandai": {
+    "en": {
+      "revision": "1391198420",
+      "text": "Bandai Co., Ltd. is a Japanese multinational toy manufacturer and distributor headquartered in Taitō, Tokyo, including many international branches around the world.",
+      "url": "https://en.wikipedia.org/wiki/Bandai"
+    },
+    "es": {
+      "revision": "175821376",
+      "text": "Bandai es una empresa japonesa dedicada a la creación de juguetes y figuras de acción, en muchos de los casos posee los derechos exclusivos para la promoción de mercadería basada en series animadas; es uno de los principales auspiciantes que han ayudado a poner en marcha diferentes series de anime, entre las más famosas se encuentran El Gladiador, Dragon Ball, Digimon, Saint Seiya, Gundam, Ultraman, Kamen…",
+      "url": "https://es.wikipedia.org/wiki/Bandai"
+    },
+    "id": "Q507269",
+    "ja": {
+      "revision": "112019672",
+      "text": "株式会社バンダイ は、東京都台東区に本社を置く、子供向け玩具・模型・既製服（アパレル）・生活用品等の企画・開発・製造・販売を行う日本の企業。株式会社バンダイナムコホールディングスの完全子会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%90%E3%83%B3%E3%83%80%E3%82%A4"
+    }
+  },
+  "developer:capcom": {
+    "en": {
+      "revision": "1392628322",
+      "text": "Capcom Co., Ltd. is a Japanese video game company based in Osaka. It has created a number of critically acclaimed and multi-million-selling game franchises, with its most commercially successful being Resident Evil, Monster Hunter, Street Fighter, Mega Man, Devil May Cry, Dead Rising, Viewtiful Joe, Ace Attorney, Dragon's Dogma, Marvel vs. Capcom, and Onimusha.",
+      "url": "https://en.wikipedia.org/wiki/Capcom"
+    },
+    "es": {
+      "revision": "176777361",
+      "text": "Capcom Co., Ltd. es una empresa de videojuegos japonesa. Ha creado una serie de franquicias de juegos aclamadas por la crítica y con ventas multimillonarias, siendo las más exitosas comercialmente Resident Evil, Monster Hunter, Street Fighter, Mega Man, Devil May Cry, Dead Rising, Dragon's Dogma, Ace Attorney y Marvel vs Capcom.",
+      "url": "https://es.wikipedia.org/wiki/Capcom"
+    },
+    "id": "Q14428",
+    "ja": {
+      "revision": "111703503",
+      "text": "株式会社カプコン は、大阪府大阪市中央区内平野町に本社を置く主にアーケードゲームやコンシューマーゲームの開発・販売を行う日本のゲームソフトウェアメーカー。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%97%E3%82%B3%E3%83%B3"
+    }
+  },
+  "developer:cave": {
+    "en": {
+      "revision": "1390453642",
+      "text": "CAVE Interactive Co., Ltd. is a Japanese video game company founded in 1994 by former employees of Toaplan following its bankruptcy.",
+      "url": "https://en.wikipedia.org/wiki/Cave_(company)"
+    },
+    "es": {
+      "revision": "175207533",
+      "text": "CAVE Interactive CO., LTD., también conocida como CAVE Co., Ltd. es una empresa japonesa de videojuegos, conocida en occidente principalmente por sus Matamarcianos de tipo danmaku, que sigue produciendo en la actualidad.",
+      "url": "https://es.wikipedia.org/wiki/Cave_(empresa)"
+    },
+    "id": "Q2495040",
+    "ja": {
+      "revision": "111505747",
+      "text": "株式会社ケイブ は、東京都目黒区に本社を置く日本のコンピュータゲーム開発会社。コンピュータエンターテインメント協会正会員。アーケードゲームやコンシューマーゲーム、携帯電話用コンテンツを経て、現在はソーシャルゲーム事業を主業としている。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B1%E3%82%A4%E3%83%96"
+    }
+  },
+  "developer:compile": {
+    "en": {
+      "revision": "1390487883",
+      "text": "Compile Corporation was a Japanese video game developer, most notable for having developed the Puyo Puyo series, a franchise derived from the Madō Monogatari series.",
+      "url": "https://en.wikipedia.org/wiki/Compile_(company)"
+    },
+    "es": {
+      "revision": "174865469",
+      "text": "Compile Corporation fue un desarrollador japonés de videojuegos, más notable por haber desarrollado la serie Puyo Puyo, una franquicia derivada de la serie Madō Monogatari.",
+      "url": "https://es.wikipedia.org/wiki/Compile"
+    },
+    "id": "Q383538",
+    "ja": {
+      "revision": "112261277",
+      "text": "株式会社コンパイル は、かつて存在した日本のゲームソフト開発会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%B3%E3%83%91%E3%82%A4%E3%83%AB_(%E4%BC%81%E6%A5%AD)"
+    }
+  },
+  "developer:data east": {
+    "en": {
+      "revision": "1391306655",
+      "text": "Data East Corporation, also abbreviated as DECO, was a Japanese video game, pinball and electronic engineering company.",
+      "url": "https://en.wikipedia.org/wiki/Data_East"
+    },
+    "es": {
+      "revision": "165670550",
+      "text": "Data East fue una empresa de videojuegos japonesa también conocida como DECO. Su central en Japón estaba en Tokio y su subsidiaria estadounidense, Data East USA, en San Jose, California.",
+      "url": "https://es.wikipedia.org/wiki/Data_East"
+    },
+    "id": "Q1172213",
+    "ja": {
+      "revision": "110898900",
+      "text": "データイースト株式会社 は、かつて日本に存在したゲームソフトウェア開発会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%BC%E3%82%BF%E3%82%A4%E3%83%BC%E3%82%B9%E3%83%88"
+    }
+  },
+  "developer:electronic arts": {
+    "en": {
+      "revision": "1392751351",
+      "text": "Electronic Arts Inc. (EA) is an American video game company headquartered in Redwood City, California, United States.",
+      "url": "https://en.wikipedia.org/wiki/Electronic_Arts"
+    },
+    "es": {
+      "revision": "176433988",
+      "text": "Electronic Arts Inc. (EA) es una empresa estadounidense desarrolladora y distribuidora de videojuegos, fundada por Trip Hawkins el 27 de mayo de 1982 en San Mateo, California.",
+      "url": "https://es.wikipedia.org/wiki/Electronic_Arts"
+    },
+    "id": "Q173941",
+    "ja": {
+      "revision": "111645481",
+      "text": "エレクトロニック・アーツ は、アメリカ合衆国カリフォルニア州レッドウッドシティに本社を置くコンピュータゲーム販売企業。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%A8%E3%83%AC%E3%82%AF%E3%83%88%E3%83%AD%E3%83%8B%E3%83%83%E3%82%AF%E3%83%BB%E3%82%A2%E3%83%BC%E3%83%84"
+    }
+  },
+  "developer:enix": {
+    "en": {
+      "revision": "1391079545",
+      "text": "Enix Corporation was a Japanese multimedia publisher which handled and oversaw video games, manga, guidebooks, and merchandise.",
+      "url": "https://en.wikipedia.org/wiki/Enix"
+    },
+    "es": {
+      "revision": "172865316",
+      "text": "Enix Corporation fue una empresa japonesa dedicada a los videojuegos, manga, revistas y productos comerciales.",
+      "url": "https://es.wikipedia.org/wiki/Enix_(empresa)"
+    },
+    "id": "Q1343212",
+    "ja": {
+      "revision": "112123384",
+      "text": "株式会社エニックス は、かつて存在した日本のゲームメーカー、出版社。2003年（平成15年）4月1日に同業のスクウェアと合併し、スクウェア・エニックス（法人としては現在のスクウェア・エニックス・ホールディングス）となった。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%A8%E3%83%8B%E3%83%83%E3%82%AF%E3%82%B9"
+    }
+  },
+  "developer:factor 5": {
+    "en": {
+      "revision": "1390711877",
+      "text": "Factor 5 GmbH was a German-American independent software and video game developer. The company was co-founded by five former Rainbow Arts employees in 1987 in Cologne, Germany, which served as the inspiration behind the studio's name.",
+      "url": "https://en.wikipedia.org/wiki/Factor_5"
+    },
+    "es": {
+      "revision": "172422652",
+      "text": "Factor 5 fue una empresa independiente desarrolladora de videojuegos y software. La empresa fue cofundada por cinco ex empleados de Rainbow Arts en 1987 en Colonia (Alemania), lo cual sirvió de inspiración para el nombre del estudio, antes de trasladarse a San Rafael (California) en 1994.",
+      "url": "https://es.wikipedia.org/wiki/Factor_5"
+    },
+    "id": "Q699634",
+    "ja": {
+      "revision": "110281328",
+      "text": "ファクター5は、テレビゲームのソフトウェア開発団体である。1987年ケルンにて5人で立ち上げた会社に由来する。1994年カリフォルニア州サンラファエルに移転。現在の社長は5人の創立者の一人であるジュリアン・エッゲブレヒト。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A1%E3%82%AF%E3%82%BF%E3%83%BC5"
+    }
+  },
+  "developer:game freak": {
+    "en": {
+      "revision": "1391707613",
+      "text": "Game Freak Inc. is a Japanese video game developer, best known as the primary developer and co-owners of the Pokémon series of role-playing video games alongside Nintendo and Creatures who also founded and co-own the joint venture The Pokémon Company.",
+      "url": "https://en.wikipedia.org/wiki/Game_Freak"
+    },
+    "es": {
+      "revision": "169716073",
+      "text": "Game Freak es una empresa japonesa desarrolladora de videojuegos fundada en abril de 1989 por Satoshi Tajiri, Ken Sugimori y Junichi Masuda.",
+      "url": "https://es.wikipedia.org/wiki/Game_Freak"
+    },
+    "id": "Q782028",
+    "ja": {
+      "revision": "111718385",
+      "text": "株式会社ゲームフリーク は、東京都千代田区に本社を置く日本のゲームソフトデベロッパー。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B2%E3%83%BC%E3%83%A0%E3%83%95%E3%83%AA%E3%83%BC%E3%82%AF"
+    }
+  },
+  "developer:hal laboratory": {
+    "en": {
+      "revision": "1390426580",
+      "text": "HAL Laboratory, Inc., formerly shortened as HALKEN, is a Japanese video game developer based in Nakano, Nakano, Tokyo, with an additional office in Kai, Yamanashi.",
+      "url": "https://en.wikipedia.org/wiki/HAL_Laboratory"
+    },
+    "es": {
+      "revision": "176569828",
+      "text": "HAL Laboratory, Inc. es una empresa japonesa dedicada al desarrollo de videojuegos en plataformas Nintendo, siendo reconocida como una compañía asociada de esta.",
+      "url": "https://es.wikipedia.org/wiki/HAL_Laboratory"
+    },
+    "id": "Q1068734",
+    "ja": {
+      "revision": "112107519",
+      "text": "株式会社ハル研究所 は、主にゲームソフトウェア、周辺機器、ゲーム制作システムの開発を行う日本の企業。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%AB%E7%A0%94%E7%A9%B6%E6%89%80"
+    }
+  },
+  "developer:hudson soft": {
+    "en": {
+      "revision": "1391082942",
+      "text": "Hudson Soft Co., Ltd. was a Japanese video game developer that released numerous titles across video game consoles, home computers, and mobile phones.",
+      "url": "https://en.wikipedia.org/wiki/Hudson_Soft"
+    },
+    "es": {
+      "revision": "176156732",
+      "text": "Hudson Soft fue una desarrolladora y distribuidora japonesa de videojuegos fundada en mayo de 1973.",
+      "url": "https://es.wikipedia.org/wiki/Hudson_Soft"
+    },
+    "id": "Q1049502",
+    "ja": {
+      "revision": "112243205",
+      "text": "株式会社ハドソン は、1970年代から2012年まで存在した、日本のソフトウェア開発・販売会社。最初はマイクロコンピュータ向けゲームソフトのほか、実用ソフト、プログラミング言語の処理系の開発を得意とし、1983年頃から家庭用ゲーム機向けゲームソフトを主力とするようになり、メーカーとの家庭用ゲーム機ハードの共同開発やゲーム機周辺機器の開発も行った。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%89%E3%82%BD%E3%83%B3"
+    }
+  },
+  "developer:id software": {
+    "en": {
+      "revision": "1391550131",
+      "text": "id Software LLC is an American video game developer based in Richardson, Texas. It was founded on February 1, 1991, by four members of the computer company Softdisk: programmers John Carmack and John Romero, game designer Tom Hall, and artist Adrian Carmack.",
+      "url": "https://en.wikipedia.org/wiki/Id_Software"
+    },
+    "es": {
+      "revision": "167866640",
+      "text": "id Software LLC es una compañía estadounidense de desarrollo de videojuegos. Su sede está en Mesquite.",
+      "url": "https://es.wikipedia.org/wiki/Id_Software"
+    },
+    "id": "Q204474",
+    "ja": {
+      "revision": "107664599",
+      "text": "id Software LLC（イド・ソフトウェア）は、テキサス州リチャードソンに拠点を置くアメリカのコンピュータゲーム開発会社。同社は1991年2月1日にコンピュータ会社「Softdisk」の4人のメンバー（プログラマーのジョン・カーマックとジョン・ロメロ、ゲームデザイナーのトム・ホール、アーティストのエイドリアン・カーマック）によって設立された。",
+      "url": "https://ja.wikipedia.org/wiki/Id_Software"
+    }
+  },
+  "developer:irem": {
+    "en": {
+      "revision": "1390407983",
+      "text": "Irem Software Engineering, Inc. is a Japanese video game developer and publisher and manufacturer of pachinkos.",
+      "url": "https://en.wikipedia.org/wiki/Irem"
+    },
+    "es": {
+      "revision": "171785280",
+      "text": "Irem es una compañía japonesa desarrolladora y distribuidora de videojuegos de videoconsola, habiendo anteriormente desarrollado juegos de Arcade.",
+      "url": "https://es.wikipedia.org/wiki/Irem"
+    },
+    "id": "Q617752",
+    "ja": {
+      "revision": "108299836",
+      "text": "アイレムソフトウェアエンジニアリング株式会社 は、アイレム（irem）のブランド名で商品展開を行っている日本のゲーム会社、ならびに映像制作メーカー。EIZO株式会社の完全子会社。コンピュータエンターテインメント協会正会員。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%A2%E3%82%A4%E3%83%AC%E3%83%A0%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2%E3%82%A8%E3%83%B3%E3%82%B8%E3%83%8B%E3%82%A2%E3%83%AA%E3%83%B3%E3%82%B0"
+    }
+  },
+  "developer:jaleco": {
+    "en": {
+      "revision": "1391663494",
+      "text": "Jaleco Ltd. was a corporate brand name that was used by two previously connected video game developers and publishers based in Japan.",
+      "url": "https://en.wikipedia.org/wiki/Jaleco"
+    },
+    "es": {
+      "revision": "174291203",
+      "text": "Jaleco Ltd. fue una marca corporativa utilizada por dos desarrolladores y editores de videojuegos con sede en Japón, previamente vinculados.",
+      "url": "https://es.wikipedia.org/wiki/Jaleco"
+    },
+    "id": "Q1344080",
+    "ja": {
+      "revision": "111153360",
+      "text": "株式会社ジャレコ は、かつて存在した日本のゲーム開発会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B8%E3%83%A3%E3%83%AC%E3%82%B3"
+    }
+  },
+  "developer:konami": {
+    "en": {
+      "revision": "1392422823",
+      "text": "Konami Group Corporation, commonly known as Konami, is a Japanese multinational entertainment company, video game developer and publisher headquartered in Chūō, Tokyo.",
+      "url": "https://en.wikipedia.org/wiki/Konami"
+    },
+    "es": {
+      "revision": "176539444",
+      "text": "Konami Group Corporation, o simplemente Konami, es una empresa de desarrollo de juguetes, cartas coleccionables, anime, tokusatsu, máquinas tragamonedas y videojuegos.",
+      "url": "https://es.wikipedia.org/wiki/Konami"
+    },
+    "id": "Q45700",
+    "ja": {
+      "revision": "111883365",
+      "text": "コナミグループ株式会社 は、株式会社コナミデジタルエンタテインメントなどを傘下に持つ持株会社。エンタテインメントの分野で世界的に事業を展開するグローバル企業である。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%8A%E3%83%9F%E3%82%B0%E3%83%AB%E3%83%BC%E3%83%97"
+    }
+  },
+  "developer:lucasarts": {
+    "en": {
+      "revision": "1392222219",
+      "text": "Lucasfilm Games, formerly known as LucasArts (1990–2021), is the video game licensing division of Lucasfilm, operating under the Disney Games Group of The Walt Disney Company.",
+      "url": "https://en.wikipedia.org/wiki/Lucasfilm_Games"
+    },
+    "es": {
+      "revision": "175721353",
+      "text": "Lucasfilm Games es una empresa de creación de videojuegos, famosa por sus aventuras gráficas. Inició sus actividades en mayo de 1982 y cerró en abril de 2013.",
+      "url": "https://es.wikipedia.org/wiki/Lucasfilm_Games"
+    },
+    "id": "Q216611",
+    "ja": {
+      "revision": "111691888",
+      "text": "ルーカスアーツ・エンターテインメント・カンパニー は、かつて存在していたアメリカ合衆国のコンピュータゲーム会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%AB%E3%83%BC%E3%82%AB%E3%82%B9%E3%82%A2%E3%83%BC%E3%83%84"
+    }
+  },
+  "developer:midway": {
+    "en": {
+      "revision": "1390595026",
+      "text": "Midway Games Inc. was an American video game company that existed from 1958 to 2010. Midway's franchises included Mortal Kombat, Rampage, Spy Hunter, NBA Jam, Cruis'n and NFL Blitz.",
+      "url": "https://en.wikipedia.org/wiki/Midway_Games"
+    },
+    "es": {
+      "revision": "175194458",
+      "text": "Midway Games o Midway fue una empresa estadounidense desarrolladora de videojuegos. Entre los títulos de Midway están Ms.",
+      "url": "https://es.wikipedia.org/wiki/Midway_Games"
+    },
+    "id": "Q149947",
+    "ja": {
+      "revision": "107086608",
+      "text": "ミッドウェイゲームズ は、かつて存在したアメリカ合衆国のピンボールメーカー、ゲーム会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%9F%E3%83%83%E3%83%89%E3%82%A6%E3%82%A7%E3%82%A4%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%BA"
+    }
+  },
+  "developer:midway games": {
+    "en": {
+      "revision": "1390595026",
+      "text": "Midway Games Inc. was an American video game company that existed from 1958 to 2010. Midway's franchises included Mortal Kombat, Rampage, Spy Hunter, NBA Jam, Cruis'n and NFL Blitz.",
+      "url": "https://en.wikipedia.org/wiki/Midway_Games"
+    },
+    "es": {
+      "revision": "175194458",
+      "text": "Midway Games o Midway fue una empresa estadounidense desarrolladora de videojuegos. Entre los títulos de Midway están Ms.",
+      "url": "https://es.wikipedia.org/wiki/Midway_Games"
+    },
+    "id": "Q149947",
+    "ja": {
+      "revision": "107086608",
+      "text": "ミッドウェイゲームズ は、かつて存在したアメリカ合衆国のピンボールメーカー、ゲーム会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%9F%E3%83%83%E3%83%89%E3%82%A6%E3%82%A7%E3%82%A4%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%BA"
+    }
+  },
+  "developer:namco": {
+    "en": {
+      "revision": "1393032896",
+      "text": "Namco Limited was a Japanese multinational video game and entertainment company founded in 1955.",
+      "url": "https://en.wikipedia.org/wiki/Namco"
+    },
+    "es": {
+      "revision": "175552795",
+      "text": "Namco Limited, estilizada como namco, fue una empresa multinacional japonesa de videojuegos y entretenimiento, con sede en Ōta, Tokio.",
+      "url": "https://es.wikipedia.org/wiki/Namco"
+    },
+    "id": "Q309996",
+    "ja": {
+      "revision": "111061512",
+      "text": "株式会社ナムコ は、かつての日本のゲームメーカー、アミューズメント施設運営企業。現在のバンダイナムコエンターテインメントの法人格上の前身である。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8A%E3%83%A0%E3%82%B3"
+    }
+  },
+  "developer:nintendo": {
+    "en": {
+      "revision": "1393000358",
+      "text": "Nintendo Co., Ltd. is a Japanese multinational video game developer headquartered in Kyoto. It develops, publishes, and manufactures both video games and video game consoles.",
+      "url": "https://en.wikipedia.org/wiki/Nintendo"
+    },
+    "es": {
+      "revision": "176832273",
+      "text": "Nintendo Company, Ltd. es una empresa japonesa de entretenimiento dedicada a la investigación, desarrollo y distribución de software y hardware de videojuegos, y juegos de cartas, con sede en Kioto, Japón.",
+      "url": "https://es.wikipedia.org/wiki/Nintendo"
+    },
+    "id": "Q8093",
+    "ja": {
+      "revision": "112193968",
+      "text": "任天堂株式会社 は、日本の代表的なグローバル企業の一社であり、ゲーム機やゲームソフト等の家庭用レジャー機器を製造・販売し、またスマートフォン等のスマートデバイス向けゲームコンテンツを提供している。",
+      "url": "https://ja.wikipedia.org/wiki/%E4%BB%BB%E5%A4%A9%E5%A0%82"
+    }
+  },
+  "developer:psikyo": {
+    "en": {
+      "revision": "1390564129",
+      "text": "Psikyo was a Japanese video game developer and publisher known for its shoot 'em ups. It was founded in 1992 by former Video System staff who worked on the Aero Fighters series.",
+      "url": "https://en.wikipedia.org/wiki/Psikyo"
+    },
+    "es": {
+      "revision": "157657340",
+      "text": "Psikyo fue una desarrolladora Japonesa de video juegos creada en 1992. Se formó con un equipo de personas que trabajaron originalmente en la compañía Video System, específicamente en la saga Aero Fighters.",
+      "url": "https://es.wikipedia.org/wiki/Psikyo"
+    },
+    "id": "Q916365",
+    "ja": {
+      "revision": "112178099",
+      "text": "彩京 は、かつて存在したゲーム製作会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E5%BD%A9%E4%BA%AC"
+    }
+  },
+  "developer:rare": {
+    "en": {
+      "revision": "1392202727",
+      "text": "Rare Limited is a British video game developer and a studio of Activision based in Twycross. Rare's games span the platform, first-person shooter, action-adventure, fighting, and racing genres.",
+      "url": "https://en.wikipedia.org/wiki/Rare_(company)"
+    },
+    "es": {
+      "revision": "175561467",
+      "text": "Rare Limited conocida desde 1994 hasta 2003 como Rareware es una desarrolladora de videojuegos británica con sede en Twycross, Leicestershire.",
+      "url": "https://es.wikipedia.org/wiki/Rare"
+    },
+    "id": "Q642707",
+    "ja": {
+      "revision": "112062999",
+      "text": "レア は、イギリスのゲームソフトウェア開発会社。日本では『スーパードンキーコング』などの開発を手がけたことで名が知られている。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%AC%E3%82%A2_(%E4%BC%81%E6%A5%AD)"
+    }
+  },
+  "developer:sega": {
+    "en": {
+      "revision": "1393011885",
+      "text": "Sega Corporation is a Japanese video game company and subsidiary of Sega Sammy Holdings headquartered in Tokyo.",
+      "url": "https://en.wikipedia.org/wiki/Sega"
+    },
+    "es": {
+      "revision": "176124356",
+      "text": "Sega Corporation es una multinacional japonesa de desarrollo y distribución de videojuegos con sede en Shinagawa (Tokio).",
+      "url": "https://es.wikipedia.org/wiki/Sega"
+    },
+    "id": "Q122741",
+    "ja": {
+      "revision": "111605199",
+      "text": "株式会社セガ は、東京都品川区に本社を置き、携帯電話・パーソナルコンピュータ・スマートデバイス、家庭用ゲーム機向けゲーム関連コンテンツの企画・開発・販売を行う日本の企業。セガサミーホールディングスの完全子会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AC"
+    }
+  },
+  "developer:snk": {
+    "en": {
+      "revision": "1392241411",
+      "text": "SNK Corporation is a Japanese video game developer and publisher. It was founded in 1978 as Shin Nihon Kikaku by Eikichi Kawasaki and began by developing arcade games.",
+      "url": "https://en.wikipedia.org/wiki/SNK"
+    },
+    "es": {
+      "revision": "174583920",
+      "text": "SNK Corporation (SNK significa Shin Nihon Kikaku es una empresa de videojuegos japonesa creada en 1978 por el exboxeador japonés Eikichi Kawasaki.",
+      "url": "https://es.wikipedia.org/wiki/SNK"
+    },
+    "id": "Q1044563",
+    "ja": {
+      "revision": "112267457",
+      "text": "株式会社SNK は、日本の大阪府大阪市に本社を置くコンピュータゲームメーカー。コンピュータエンターテインメント協会・日本オンラインゲーム協会正会員。サウジアラビアのミスク財団傘下企業「Electronic Gaming Development Company」の完全子会社。",
+      "url": "https://ja.wikipedia.org/wiki/SNK_(2001%E5%B9%B4%E8%A8%AD%E7%AB%8B%E3%81%AE%E4%BC%81%E6%A5%AD)"
+    }
+  },
+  "developer:sonic team": {
+    "en": {
+      "revision": "1391320561",
+      "text": "Sega CS R&D Dept. No. 2, doing business as Sonic Team, is a Japanese video game developer owned by Sega.",
+      "url": "https://en.wikipedia.org/wiki/Sonic_Team"
+    },
+    "es": {
+      "revision": "173281855",
+      "text": "Sonic Team es un grupo desarrollador de videojuegos propiedad de la compañía japonesa de videojuegos Sega como parte de su división Sega CS Research and Development No. 2.",
+      "url": "https://es.wikipedia.org/wiki/Sonic_Team"
+    },
+    "id": "Q1140960",
+    "ja": {
+      "revision": "111814570",
+      "text": "ソニックチーム は、株式会社セガのコンシューマーゲーム開発部門の一つで、セガの看板作品の多くを輩出している。現在のセガ コンシューマ・オンラインカンパニー第二CS研究開発部にあたる。ソニックシリーズやナイツシリーズ、ファンタシースターシリーズなどセガのヒット作の多くを生み出している。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%BD%E3%83%8B%E3%83%83%E3%82%AF%E3%83%81%E3%83%BC%E3%83%A0"
+    }
+  },
+  "developer:square": {
+    "en": {
+      "revision": "1391522728",
+      "text": "Square Co., Ltd., also known under its international brand name SquareSoft, was a Japanese video game developer and publisher.",
+      "url": "https://en.wikipedia.org/wiki/Square_(video_game_company)"
+    },
+    "es": {
+      "revision": "176511527",
+      "text": "Square Co., Ltd. o simplemente Square, conocida internacionalmente como Squaresoft, fue una empresa japonesa de videojuegos fundada en septiembre de 1986 por Masafumi Miyamoto como parte de una firma de desarrollo de software, llamada Denyuusha.",
+      "url": "https://es.wikipedia.org/wiki/Squaresoft"
+    },
+    "id": "Q739552",
+    "ja": {
+      "revision": "110998677",
+      "text": "株式会社スクウェア は、かつて存在した日本のコンピュータゲームソフト会社。2003年（平成15年）4月1日にエニックスと合併し、スクウェア・エニックス（法人としては現在のスクウェア・エニックス・ホールディングス）となった。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%AF%E3%82%A6%E3%82%A7%E3%82%A2_(%E3%82%B2%E3%83%BC%E3%83%A0%E4%BC%9A%E7%A4%BE)"
+    }
+  },
+  "developer:square enix": {
+    "en": {
+      "revision": "1391077493",
+      "text": "Square Enix Holdings Co., Ltd. is a Japanese multinational holding company, video game developer, publisher, and entertainment conglomerate.",
+      "url": "https://en.wikipedia.org/wiki/Square_Enix"
+    },
+    "es": {
+      "revision": "176439825",
+      "text": "Square Enix Holdings Co., Ltd. es una compañía desarrolladora de videojuegos, editorial de manga japonesa y distribuidora, más conocida por sus franquicias de videojuegos de rol como la saga Final Fantasy, Dragon Quest, y la saga de acción RPG Kingdom Hearts.",
+      "url": "https://es.wikipedia.org/wiki/Square_Enix"
+    },
+    "id": "Q207784",
+    "ja": {
+      "revision": "112163288",
+      "text": "株式会社スクウェア・エニックス は、東京都新宿区に本社を置く日本のゲームソフト販売・開発会社、出版社。株式会社スクウェア・エニックス・ホールディングスの子会社。コンピュータエンターテインメント協会正会員。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%AF%E3%82%A6%E3%82%A7%E3%82%A2%E3%83%BB%E3%82%A8%E3%83%8B%E3%83%83%E3%82%AF%E3%82%B9"
+    }
+  },
+  "developer:squaresoft": {
+    "en": {
+      "revision": "1391522728",
+      "text": "Square Co., Ltd., also known under its international brand name SquareSoft, was a Japanese video game developer and publisher.",
+      "url": "https://en.wikipedia.org/wiki/Square_(video_game_company)"
+    },
+    "es": {
+      "revision": "176511527",
+      "text": "Square Co., Ltd. o simplemente Square, conocida internacionalmente como Squaresoft, fue una empresa japonesa de videojuegos fundada en septiembre de 1986 por Masafumi Miyamoto como parte de una firma de desarrollo de software, llamada Denyuusha.",
+      "url": "https://es.wikipedia.org/wiki/Squaresoft"
+    },
+    "id": "Q739552",
+    "ja": {
+      "revision": "110998677",
+      "text": "株式会社スクウェア は、かつて存在した日本のコンピュータゲームソフト会社。2003年（平成15年）4月1日にエニックスと合併し、スクウェア・エニックス（法人としては現在のスクウェア・エニックス・ホールディングス）となった。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%AF%E3%82%A6%E3%82%A7%E3%82%A2_(%E3%82%B2%E3%83%BC%E3%83%A0%E4%BC%9A%E7%A4%BE)"
+    }
+  },
+  "developer:taito": {
+    "en": {
+      "revision": "1390387792",
+      "text": "Taito Corporation is a Japanese video game and entertainment company based in Shinjuku, Tokyo. It specializes in video games, toys, and amusement arcades.",
+      "url": "https://en.wikipedia.org/wiki/Taito"
+    },
+    "es": {
+      "revision": "174541659",
+      "text": "Taito Corporation es una empresa japonesa dedicada al desarrollo, distribución y comercialización de videojuegos.",
+      "url": "https://es.wikipedia.org/wiki/Taito_Corporation"
+    },
+    "id": "Q1054844",
+    "ja": {
+      "revision": "111754772",
+      "text": "株式会社タイトー は、東京都新宿区に本社を置き、アミューズメント施設の企画、運営を主な事業内容とする日本の企業。スクウェア・エニックス・ホールディングスの連結子会社。コンピュータエンターテインメント協会・日本アミューズメント産業協会正会員。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%BF%E3%82%A4%E3%83%88%E3%83%BC"
+    }
+  },
+  "developer:technos japan": {
+    "en": {
+      "revision": "1390415241",
+      "text": "Technōs Japan Corp. was a Japanese video game developer based in Tokyo. It was best known for the Double Dragon and Kunio-kun franchises as well as The Combatribes and Voltage Fighter Gowcaizer.",
+      "url": "https://en.wikipedia.org/wiki/Techn%C5%8Ds_Japan"
+    },
+    "es": {
+      "revision": "157369311",
+      "text": "Technos Japan Corporation es un desaparecido desarrollador de videojuegos japonés conocido principalmente por la saga de Kunio-kun, una serie que alcanzó un gran éxito en la consola Famicom principalmente, con los diferentes deportes de cada juego.",
+      "url": "https://es.wikipedia.org/wiki/Techn%C5%8Ds_Japan"
+    },
+    "id": "Q1358743",
+    "ja": {
+      "revision": "111674258",
+      "text": "株式会社テクノスジャパン は、かつて日本に存在したゲームソフトウェア開発会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%AF%E3%83%8E%E3%82%B9%E3%82%B8%E3%83%A3%E3%83%91%E3%83%B3_(%E3%82%B2%E3%83%BC%E3%83%A0%E4%BC%9A%E7%A4%BE)"
+    }
+  },
+  "developer:tecmo": {
+    "en": {
+      "revision": "1391575000",
+      "text": "Tecmo, Ltd. was a Japanese video game company that was headquartered in the Kudankita district of Tokyo.",
+      "url": "https://en.wikipedia.org/wiki/Tecmo"
+    },
+    "es": {
+      "revision": "171191359",
+      "text": "Tecmo fue una corporación japonesa de videojuegos fundada el 31 de julio de 1967.",
+      "url": "https://es.wikipedia.org/wiki/Tecmo"
+    },
+    "id": "Q1423789",
+    "ja": {
+      "revision": "110992392",
+      "text": "テクモ株式会社 は、かつて存在した日本のコンピュータゲームソフト開発会社である。家庭用ゲームソフトおよび業務用ソフトの開発、オンラインゲーム、モバイルコンテンツの開発に注力していた。2010年4月1日にコーエーと合併し、コーエーテクモゲームスとなった。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%AF%E3%83%A2"
+    }
+  },
+  "developer:toaplan": {
+    "en": {
+      "revision": "1390395158",
+      "text": "Toaplan Co., Ltd. was a Japanese video game developer based in Tokyo. It was best known for its catalogue of scrolling shooters and other arcade video games.",
+      "url": "https://en.wikipedia.org/wiki/Toaplan"
+    },
+    "es": {
+      "revision": "169435093",
+      "text": "Toaplan fue una empresa japonesa dedicada al desarrollo de videojuegos. Esta empresa creó una amplia gama de videojuegos de scrolling shooters y arcades, sin embargo, la empresa se declaró en bancarrota en 1994.",
+      "url": "https://es.wikipedia.org/wiki/Toaplan"
+    },
+    "id": "Q2291232",
+    "ja": {
+      "revision": "111943145",
+      "text": "株式会社東亜プラン1984年から1994年にかけて、主に業務用のシューティングゲームを中心に開発していた日本の会社。東京都杉並区清水に本社を置いていた。また開発部が東京都豊島区池袋や、新宿区新宿3丁目に置かれていた事もある。",
+      "url": "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%9C%E3%83%97%E3%83%A9%E3%83%B3"
+    }
+  },
+  "developer:treasure": {
+    "en": {
+      "revision": "1390399489",
+      "text": "Treasure Co., Ltd. is a Japanese video game developer based in Tokyo known for its action, platform, and shoot 'em up games.",
+      "url": "https://en.wikipedia.org/wiki/Treasure_(company)"
+    },
+    "es": {
+      "revision": "172731696",
+      "text": "Treasure Co. Ltd (株式会社トレジャー) es una compañía japonesa desarrolladora de videojuegos, fundada el 19 de junio de 1992 por exempleados de Konami.",
+      "url": "https://es.wikipedia.org/wiki/Treasure_Co._Ltd"
+    },
+    "id": "Q1188050",
+    "ja": {
+      "revision": "111417434",
+      "text": "株式会社トレジャー は、コンピュータソフトウェアの企画、開発を事業内容とする日本の企業。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%88%E3%83%AC%E3%82%B8%E3%83%A3%E3%83%BC_(%E4%BC%81%E6%A5%AD)"
+    }
+  },
+  "developer:ubisoft": {
+    "en": {
+      "revision": "1392944466",
+      "text": "Ubisoft Entertainment SA is a French video game publisher headquartered in Saint-Mandé with development studios across the world.",
+      "url": "https://en.wikipedia.org/wiki/Ubisoft"
+    },
+    "es": {
+      "revision": "176440486",
+      "text": "Ubisoft Entertainment S. A. es una empresa desarrolladora y distribuidora de videojuegos francesa, fundada el 28 de marzo de 1986 en Carentoir, en Bretaña, Francia.",
+      "url": "https://es.wikipedia.org/wiki/Ubisoft"
+    },
+    "id": "Q188273",
+    "ja": {
+      "revision": "112266058",
+      "text": "ユービーアイソフト は、フランスに本社を置くコンピュータゲームの開発・販売会社。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%A6%E3%83%BC%E3%83%93%E3%83%BC%E3%82%A2%E3%82%A4%E3%82%BD%E3%83%95%E3%83%88"
+    }
+  },
+  "system:amstrad_cpc": {
+    "en": {
+      "revision": "1386168523",
+      "text": "The Amstrad CPC is a series of 8-bit home computers produced by Amstrad between 1984 and 1990. It was designed to compete in the mid-1980s home computer market dominated by the Commodore 64 and the ZX Spectrum; it successfully established itself primarily in the United Kingdom, France, Spain, the German-speaking parts of Europe, and also Canada.",
+      "url": "https://en.wikipedia.org/wiki/Amstrad_CPC"
+    },
+    "es": {
+      "revision": "174510008",
+      "text": "Amstrad CPC fue una serie de ordenadores personales de 8 bits producidos por Amstrad durante la década de 1980 y a principios de la década de 1990.",
+      "url": "https://es.wikipedia.org/wiki/Amstrad_CPC"
+    },
+    "id": "Q478829",
+    "ja": {
+      "revision": "110464741",
+      "text": "Amstrad CPCは、1980年代後半から1990年代前半にかけてイギリスのアムストラッドによって製造された、8ビットホームコンピューターのシリーズである。ヨーロッパ市場で成功し、この時代の西ヨーロッパで成功した代表的機種のひとつである。",
+      "url": "https://ja.wikipedia.org/wiki/Amstrad_CPC"
+    }
+  },
+  "system:arcade_mame": {
+    "en": {
+      "revision": "1388531546",
+      "text": "MAME is a free and open-source emulator designed to emulate the hardware of arcade games, later expanded to include video game consoles, old computers and other systems in software on modern personal computers and other platforms.",
+      "url": "https://en.wikipedia.org/wiki/MAME"
+    },
+    "es": {
+      "revision": "171961495",
+      "text": "MAME es un emulador multipropósito de máquinas recreativas, videoconsolas y otros sistemas, libre y de código abierto, que replica el hardware de estos equipos para su funcionamiento en computadoras domésticas y otros tipos de dispositivos.",
+      "url": "https://es.wikipedia.org/wiki/MAME"
+    },
+    "id": "Q1054055",
+    "ja": {
+      "revision": "111910336",
+      "text": "MAME（マメまたはメーム）は、オープンソースの汎用エミュレータである。かつてはアーケードゲームエミュレータであったが、現在は汎用エミュレータとなっている。元々の正式名称はMultiple Arcade Machine Emulator。",
+      "url": "https://ja.wikipedia.org/wiki/MAME"
+    }
+  },
+  "system:arcade_mame_2k3p": {
+    "en": {
+      "revision": "1388531546",
+      "text": "MAME is a free and open-source emulator designed to emulate the hardware of arcade games, later expanded to include video game consoles, old computers and other systems in software on modern personal computers and other platforms.",
+      "url": "https://en.wikipedia.org/wiki/MAME"
+    },
+    "es": {
+      "revision": "171961495",
+      "text": "MAME es un emulador multipropósito de máquinas recreativas, videoconsolas y otros sistemas, libre y de código abierto, que replica el hardware de estos equipos para su funcionamiento en computadoras domésticas y otros tipos de dispositivos.",
+      "url": "https://es.wikipedia.org/wiki/MAME"
+    },
+    "id": "Q1054055",
+    "ja": {
+      "revision": "111910336",
+      "text": "MAME（マメまたはメーム）は、オープンソースの汎用エミュレータである。かつてはアーケードゲームエミュレータであったが、現在は汎用エミュレータとなっている。元々の正式名称はMultiple Arcade Machine Emulator。",
+      "url": "https://ja.wikipedia.org/wiki/MAME"
+    }
+  },
+  "system:atari_2600": {
+    "en": {
+      "revision": "1391954948",
+      "text": "The Atari 2600 is a home video game console developed and produced by Atari, Inc. Released c. September 1977 as the Atari Video Computer System, it popularized microprocessor-based hardware and games stored on swappable ROM cartridges, a format first used with the Fairchild Channel F in 1976.",
+      "url": "https://en.wikipedia.org/wiki/Atari_2600"
+    },
+    "es": {
+      "revision": "176328833",
+      "text": "Atari 2600 es una videoconsola lanzada al mercado en septiembre de 1977 bajo el nombre de Atari VCS, convirtiéndose en el primer sistema de videojuegos en tener gran éxito, e hizo popular los cartuchos intercambiables.",
+      "url": "https://es.wikipedia.org/wiki/Atari_2600"
+    },
+    "id": "Q206261",
+    "ja": {
+      "revision": "110463545",
+      "text": "ATARI2600は米国アタリ社が開発し1977年にリリースした家庭用ゲーム機である。",
+      "url": "https://ja.wikipedia.org/wiki/Atari_2600"
+    }
+  },
+  "system:atari_5200": {
+    "en": {
+      "revision": "1388341550",
+      "text": "The Atari 5200 is a home video game console introduced in 1982 by Atari, Inc. as a higher-end complement for the popular Atari Video Computer System.",
+      "url": "https://en.wikipedia.org/wiki/Atari_5200"
+    },
+    "es": {
+      "revision": "173543517",
+      "text": "La Atari 5200 era una consola de videojuegos fabricada por Atari y lanzada al mercado en 1982. No tuvo tanto éxito como su predecesora, la Atari 2600, pero se trataba de una versión mejorada de la anterior.",
+      "url": "https://es.wikipedia.org/wiki/Atari_5200"
+    },
+    "id": "Q743222",
+    "ja": {
+      "revision": "107620429",
+      "text": "ATARI 5200は、米アタリ社より1982年11月に発売された家庭用ゲーム機。Atari 2600のハイスペックモデル。",
+      "url": "https://ja.wikipedia.org/wiki/Atari_5200"
+    }
+  },
+  "system:atari_7800": {
+    "en": {
+      "revision": "1384315726",
+      "text": "The Atari 7800 ProSystem, or simply the Atari 7800, is a home video game console released by Atari Corporation in May 1986 as the successor to both the Atari 2600 and Atari 5200.",
+      "url": "https://en.wikipedia.org/wiki/Atari_7800"
+    },
+    "es": {
+      "revision": "174527287",
+      "text": "La Atari 7800 fue la sucesora de la consola Atari 5200 o supersystem, en un intento de Atari de recuperar su supremacía en el mercado de las videoconsolas frente a sus rivales locales Intellivision y Colecovision, y al desembarco japonés de la Sega Master System y Nintendo Entertainment System.",
+      "url": "https://es.wikipedia.org/wiki/Atari_7800"
+    },
+    "id": "Q753600",
+    "ja": {
+      "revision": "107620448",
+      "text": "Atari 7800 は1984年にアタリから、1986年5月にアタリコープから発売された家庭用ゲーム機。",
+      "url": "https://ja.wikipedia.org/wiki/Atari_7800"
+    }
+  },
+  "system:atari_jaguar": {
+    "en": {
+      "revision": "1389617916",
+      "text": "The Atari Jaguar is a home video game console developed by Atari Corporation and released in North America in November 1993.",
+      "url": "https://en.wikipedia.org/wiki/Atari_Jaguar"
+    },
+    "es": {
+      "revision": "176501757",
+      "text": "La Atari Jaguar es una videoconsola desarrollada por Atari. Lanzado en noviembre de 1993, Atari lo comercializó como el primer sistema de videojuegos de 64 bits del mundo, lo que generó controversia, ya que algunos argumentaban que esta configuración no cumplía con la definición de un sistema de 64 bits.",
+      "url": "https://es.wikipedia.org/wiki/Atari_Jaguar"
+    },
+    "id": "Q650601",
+    "ja": {
+      "revision": "111813982",
+      "text": "Atari Jaguar は、アタリが1993年に発売した家庭用ゲーム機である。アメリカでは1993年11月23日に250ドル（約3万円）で発売された。日本では1994年12月8日に発売された。",
+      "url": "https://ja.wikipedia.org/wiki/Atari_Jaguar"
+    }
+  },
+  "system:atari_jaguarcd": {
+    "en": {
+      "revision": "1371086294",
+      "text": "The Atari Jaguar CD is a CD-ROM peripheral for the Atari Jaguar video game console. Only 13 games were released for the Jaguar CD.",
+      "url": "https://en.wikipedia.org/wiki/Atari_Jaguar_CD"
+    },
+    "es": {
+      "revision": "171592221",
+      "text": "El Atari Jaguar CD o Jag CD es un periférico de CD ROM para el Atari Jaguar. Atari anunció una unidad de CD-ROM para el Jaguar antes del lanzamiento de la consola en noviembre de 1993. con el nombre Nombre en clave Jaguar II durante el desarrollo, el CD de Jaguar se lanzó el 21 de septiembre de 1995 y se vendió por $ 149.95.",
+      "url": "https://es.wikipedia.org/wiki/Atari_Jaguar_CD"
+    },
+    "id": "Q2739670",
+    "ja": {
+      "revision": "1371086294",
+      "text": "Atari Jaguar CDは、ゲーム機Atari Jaguar用のCD-ROM周辺機器。発売されたゲームはわずか13本だった。",
+      "url": "https://en.wikipedia.org/wiki/Atari_Jaguar_CD"
+    }
+  },
+  "system:atari_lynx": {
+    "en": {
+      "revision": "1385284173",
+      "text": "The Atari Lynx is a fourth-generation handheld game console released by Atari Corporation in September 1989 in North America and 1990 in Europe and Japan.",
+      "url": "https://en.wikipedia.org/wiki/Atari_Lynx"
+    },
+    "es": {
+      "revision": "175798774",
+      "text": "La Atari Lynx es una videoconsola portátil de 8 bits producida por Atari. Fue lanzada en 1989, siendo la primera con pantalla LCD en color.",
+      "url": "https://es.wikipedia.org/wiki/Atari_Lynx"
+    },
+    "id": "Q753657",
+    "ja": {
+      "revision": "110959383",
+      "text": "Atari Lynx（アタリ・リンクス）とは、アタリコープ社（アタリ社分割後の家庭用ゲーム機/パソコン部門）が1989年に発売した携帯型ゲーム機。日本での販売価格は29,800円。アメリカでの価格は179.99ドル。",
+      "url": "https://ja.wikipedia.org/wiki/Atari_Lynx"
+    }
+  },
+  "system:commodore_ami": {
+    "en": {
+      "revision": "1392549776",
+      "text": "Amiga is a family of personal computers produced by Commodore from 1985 until the company's bankruptcy in 1994, with production by others afterward.",
+      "url": "https://en.wikipedia.org/wiki/Amiga"
+    },
+    "es": {
+      "revision": "173355367",
+      "text": "El Commodore Amiga fue un ordenador personal comercializado por Commodore International entre 1985 y 1994.",
+      "url": "https://es.wikipedia.org/wiki/Commodore_Amiga"
+    },
+    "id": "Q100047",
+    "ja": {
+      "revision": "111579955",
+      "text": "Amiga（アミガもしくはアミーガ）は、1985年にコモドールより発売されたパーソナルコンピューターである。",
+      "url": "https://ja.wikipedia.org/wiki/Amiga"
+    }
+  },
+  "system:commodore_amicd": {
+    "en": {
+      "revision": "1390490218",
+      "text": "The Amiga CD32 is a home video game console developed by Commodore as part of the Amiga line, as well as the final hardware to be developed by the company.",
+      "url": "https://en.wikipedia.org/wiki/Amiga_CD32"
+    },
+    "es": {
+      "revision": "175591051",
+      "text": "AmigaCD32 fue la primera videoconsola de 32 bits con CD-ROM en Europa. Fue lanzada en Europa en septiembre de 1993, pero la bancarrota de Commodore International en abril de 1994 causan que sea descatalogada.",
+      "url": "https://es.wikipedia.org/wiki/AmigaCD32"
+    },
+    "id": "Q695161",
+    "ja": {
+      "revision": "108614204",
+      "text": "Amiga CD³²（アミーガシーディーサンジュウニ）は、1993年9月にコモドールから発売されたゲーム機である。",
+      "url": "https://ja.wikipedia.org/wiki/Amiga_CD32"
+    }
+  },
+  "system:commodore_c64": {
+    "en": {
+      "revision": "1386170881",
+      "text": "The Commodore 64, also known as the C64, is an 8-bit home computer introduced in January 1982 by Commodore International.",
+      "url": "https://en.wikipedia.org/wiki/Commodore_64"
+    },
+    "es": {
+      "revision": "176050742",
+      "text": "Commodore 64 fue una computadora doméstica de 8 bits desarrollada por Commodore International en agosto de 1982 a un precio inicial de 595 dólares.",
+      "url": "https://es.wikipedia.org/wiki/Commodore_64"
+    },
+    "id": "Q99775",
+    "ja": {
+      "revision": "110684856",
+      "text": "コモドール64 は、コモドール社が1982年1月に発表した8ビットホームコンピューターである。C64、C=64、C-64などと略記される。CBM 64 あるいは VIC-64 とも称される。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%A2%E3%83%89%E3%83%BC%E3%83%AB64"
+    }
+  },
+  "system:ibm_pc": {
+    "en": {
+      "revision": "1391159146",
+      "text": "The IBM Personal Computer, often referred to as the IBM PC, is the first microcomputer released in the IBM PC model line and the basis for the IBM PC compatible de facto standard.",
+      "url": "https://en.wikipedia.org/wiki/IBM_Personal_Computer"
+    },
+    "es": {
+      "revision": "176825759",
+      "text": "El IBM Personal Computer, conocido comúnmente como IBM PC, fue la versión original y el progenitor de la plataforma de hardware compatible IBM PC.",
+      "url": "https://es.wikipedia.org/wiki/IBM_PC"
+    },
+    "id": "Q202712",
+    "ja": {
+      "revision": "111419582",
+      "text": "IBM PC は、IBMが1981年に発表したパーソナルコンピュータ (PC)。IBMが最初に発売したPCであり、PCのデファクト・スタンダードとなったIBM PC互換機の先祖でもある。略称は単にPC 等。",
+      "url": "https://ja.wikipedia.org/wiki/IBM_PC"
+    }
+  },
+  "system:microsoft_msx": {
+    "en": {
+      "revision": "1392014992",
+      "text": "MSX is a standardized home computer and video game system architecture, announced by ASCII Corporation on June 16, 1983.",
+      "url": "https://en.wikipedia.org/wiki/MSX"
+    },
+    "es": {
+      "revision": "175749541",
+      "text": "MSX es un estándar de microordenador doméstico de 8 bits comercializado durante los años 1980 y principio de los años 1990.",
+      "url": "https://es.wikipedia.org/wiki/MSX"
+    },
+    "id": "Q853547",
+    "ja": {
+      "revision": "112104988",
+      "text": "MSX（エム・エス・エックス）とは、パソコンの共通規格の名称である。",
+      "url": "https://ja.wikipedia.org/wiki/MSX"
+    }
+  },
+  "system:nec_pce": {
+    "en": {
+      "revision": "1384843861",
+      "text": "The TurboGrafx-16, known as the PC Engine outside North America, is a home video game console developed by Hudson Soft and manufactured by NEC.",
+      "url": "https://en.wikipedia.org/wiki/TurboGrafx-16"
+    },
+    "es": {
+      "revision": "176437850",
+      "text": "La PC Engine es una videoconsola que fue lanzada primeramente en Japón por NEC y Hudson Soft el 30 de octubre de 1987.",
+      "url": "https://es.wikipedia.org/wiki/PC_Engine"
+    },
+    "id": "Q1057377",
+    "ja": {
+      "revision": "112107093",
+      "text": "PCエンジン は、ハドソンと日本電気ホームエレクトロニクス（NECホームエレクトロニクス、以下NEC-HE）により共同開発され、1987年10月30日にNEC HEから発売されたHE-SYSTEM規格に基づく家庭用ゲーム機。",
+      "url": "https://ja.wikipedia.org/wiki/PC%E3%82%A8%E3%83%B3%E3%82%B8%E3%83%B3"
+    }
+  },
+  "system:nintendo_ds": {
+    "en": {
+      "revision": "1392746722",
+      "text": "The Nintendo DS is a foldable handheld game console developed by Nintendo and released worldwide between 2004 and 2005.",
+      "url": "https://en.wikipedia.org/wiki/Nintendo_DS"
+    },
+    "es": {
+      "revision": "175341609",
+      "text": "La Nintendo DS es una videoconsola portátil de la multinacional japonesa Nintendo, creada para suceder a la Game Boy Advance y fabricada desde 2004 hasta 2007.",
+      "url": "https://es.wikipedia.org/wiki/Nintendo_DS"
+    },
+    "id": "Q170323",
+    "ja": {
+      "revision": "112104968",
+      "text": "ニンテンドーDS は、任天堂が2004年11月21日に発売した携帯型ゲーム機である。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8B%E3%83%B3%E3%83%86%E3%83%B3%E3%83%89%E3%83%BCDS"
+    }
+  },
+  "system:nintendo_gb": {
+    "en": {
+      "revision": "1390387982",
+      "text": "The Game Boy is a handheld game console developed and marketed by Nintendo. It was released in Japan on April 21, 1989, followed by North America on July 31, 1989 and Europe on September 28, 1990.",
+      "url": "https://en.wikipedia.org/wiki/Game_Boy"
+    },
+    "es": {
+      "revision": "176505562",
+      "text": "La Game Boy es una videoconsola portátil de 8 bits de cuarta generación desarrollada y fabricada por Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Game_Boy"
+    },
+    "id": "Q186437",
+    "ja": {
+      "revision": "112268041",
+      "text": "ゲームボーイ は、1989年4月21日に任天堂が発売した携帯型ゲーム機。略称は「GB」。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B2%E3%83%BC%E3%83%A0%E3%83%9C%E3%83%BC%E3%82%A4"
+    }
+  },
+  "system:nintendo_gba": {
+    "en": {
+      "revision": "1388740859",
+      "text": "The Game Boy Advance (GBA) is a handheld game console developed and marketed by Nintendo, which was released in Japan on March 21, 2001, and in other regions in June.",
+      "url": "https://en.wikipedia.org/wiki/Game_Boy_Advance"
+    },
+    "es": {
+      "revision": "176841855",
+      "text": "La Game Boy Advance, abreviada como GBA, es una consola de videojuegos de la compañía Nintendo, fabricada desde marzo de 2001 hasta 2008.",
+      "url": "https://es.wikipedia.org/wiki/Game_Boy_Advance"
+    },
+    "id": "Q188642",
+    "ja": {
+      "revision": "111585911",
+      "text": "ゲームボーイアドバンス は、任天堂が開発した携帯型ゲーム機。日本では2001年3月21日に発売された。略称は「GBA」。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B2%E3%83%BC%E3%83%A0%E3%83%9C%E3%83%BC%E3%82%A4%E3%82%A2%E3%83%89%E3%83%90%E3%83%B3%E3%82%B9"
+    }
+  },
+  "system:nintendo_gbc": {
+    "en": {
+      "revision": "1385096333",
+      "text": "The Game Boy Color is an 8-bit handheld game console developed by Nintendo. It was released in Japan on October 21, 1998, and in international markets the following month.",
+      "url": "https://en.wikipedia.org/wiki/Game_Boy_Color"
+    },
+    "es": {
+      "revision": "175801342",
+      "text": "La Game Boy Color, abreviada GBC es una videoconsola portátil de la quinta generación de la familia de sistemas de videojuegos de Nintendo Game Boy, esta portátil es la competidora principal de la PocketStation de Sony y la Neo Geo Pocket Color de SNK.",
+      "url": "https://es.wikipedia.org/wiki/Game_Boy_Color"
+    },
+    "id": "Q203992",
+    "ja": {
+      "revision": "111585270",
+      "text": "ゲームボーイカラー は、1998年10月21日に任天堂が発売した携帯型ゲーム機。略称は「GBC」。アメリカでは同年11月18日、ヨーロッパでは同年11月23日に発売。2006年9月生産終了。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B2%E3%83%BC%E3%83%A0%E3%83%9C%E3%83%BC%E3%82%A4%E3%82%AB%E3%83%A9%E3%83%BC"
+    }
+  },
+  "system:nintendo_gc": {
+    "en": {
+      "revision": "1390197615",
+      "text": "The GameCube, officially known as the Nintendo GameCube, is a home video game console developed and marketed by Nintendo.",
+      "url": "https://en.wikipedia.org/wiki/GameCube"
+    },
+    "es": {
+      "revision": "175334898",
+      "text": "Nintendo GameCube también llamada simplemente la GameCube y abreviada como GCN en América y NGC en Japón, es una videoconsola, descontinuada de sobremesa de sexta generación y quinta consola de Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Nintendo_GameCube"
+    },
+    "id": "Q182172",
+    "ja": {
+      "revision": "111471496",
+      "text": "ニンテンドー ゲームキューブ は、任天堂が2001年に発売した家庭用ゲーム機。略称はゲームキューブ、キューブ、GC、NGC、GCN。日本では9月14日、アメリカとカナダでは11月18日、ヨーロッパでは2002年5月3日に発売された。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8B%E3%83%B3%E3%83%86%E3%83%B3%E3%83%89%E3%83%BC_%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%AD%E3%83%A5%E3%83%BC%E3%83%96"
+    }
+  },
+  "system:nintendo_n64": {
+    "en": {
+      "revision": "1392909377",
+      "text": "The Nintendo 64 (N64) is a home video game console developed and marketed by Nintendo. It was released in Japan on June 23, 1996, in North America on September 29, 1996, and in Europe and Australia on March 1, 1997.",
+      "url": "https://en.wikipedia.org/wiki/Nintendo_64"
+    },
+    "es": {
+      "revision": "175354831",
+      "text": "Nintendo 64 es la cuarta videoconsola de sobremesa producida por Nintendo, desarrollada para suceder a la Super Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Nintendo_64"
+    },
+    "id": "Q184839",
+    "ja": {
+      "revision": "112150355",
+      "text": "NINTENDO 64（ニンテンドウろくじゅうよん）は、任天堂が1996年に発売した家庭用ゲーム機。略称は「64（ロクヨン）」、「N64」。日本では1996年6月23日、アメリカ合衆国では1996年9月26日に発売された。",
+      "url": "https://ja.wikipedia.org/wiki/NINTENDO_64"
+    }
+  },
+  "system:nintendo_nes": {
+    "en": {
+      "revision": "1392609717",
+      "text": "The Nintendo Entertainment System (NES) is a home video game console developed and marketed by Nintendo.",
+      "url": "https://en.wikipedia.org/wiki/Nintendo_Entertainment_System"
+    },
+    "es": {
+      "revision": "176358764",
+      "text": "La Nintendo Entertainment System, conocida popularmente como Nintendo NES o simplemente NES, es una videoconsola de 8 bits y la primera consola de sobremesa de Nintendo en emplear cartuchos.",
+      "url": "https://es.wikipedia.org/wiki/Nintendo_Entertainment_System"
+    },
+    "id": "Q172742",
+    "ja": {
+      "revision": "112269369",
+      "text": "ファミリーコンピュータ は、任天堂が1983年7月15日に発売した家庭用ゲーム機。日本国内での略称・略記はファミコン（Famicom）、FC。当時の発売価格は14,800円。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A1%E3%83%9F%E3%83%AA%E3%83%BC%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF"
+    }
+  },
+  "system:nintendo_snes": {
+    "en": {
+      "revision": "1388730825",
+      "text": "The Super Nintendo Entertainment System is a home video game console developed and marketed by Nintendo.",
+      "url": "https://en.wikipedia.org/wiki/Super_Nintendo_Entertainment_System"
+    },
+    "es": {
+      "revision": "176443098",
+      "text": "La Super Nintendo Entertainment System, habitualmente abreviada como Super Nintendo, Super NES o SNES, es la segunda videoconsola de sobremesa de Nintendo y la sucesora de Nintendo Entertainment System.",
+      "url": "https://es.wikipedia.org/wiki/Super_Nintendo"
+    },
+    "id": "Q183259",
+    "ja": {
+      "revision": "112268395",
+      "text": "スーパーファミコン は、任天堂が日本・中華民国（台湾）・香港などで発売した家庭用ゲーム機。略記・略称はSFC、スーファミなど。日本では1990年11月21日に発売した。2003年9月生産終了。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%BC%E3%83%91%E3%83%BC%E3%83%95%E3%82%A1%E3%83%9F%E3%82%B3%E3%83%B3"
+    }
+  },
+  "system:nintendo_vb": {
+    "en": {
+      "revision": "1392934228",
+      "text": "The Virtual Boy is a video game console developed and manufactured by Nintendo and released in Japan on July 21, 1995, and in North America on August 14, 1995.",
+      "url": "https://en.wikipedia.org/wiki/Virtual_Boy"
+    },
+    "es": {
+      "revision": "174697718",
+      "text": "Virtual Boy es una consola de videojuegos portátil de sobremesa de 32 bits desarrollada y fabricada por Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Virtual_Boy"
+    },
+    "id": "Q164651",
+    "ja": {
+      "revision": "112269607",
+      "text": "バーチャルボーイ は、1995年7月21日に任天堂から発売された据置型ゲーム機。略称は「VB」。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%90%E3%83%BC%E3%83%81%E3%83%A3%E3%83%AB%E3%83%9C%E3%83%BC%E3%82%A4"
+    }
+  },
+  "system:nintendo_wii": {
+    "en": {
+      "revision": "1392954199",
+      "text": "The Wii is a home video game console developed and marketed by Nintendo. It was released on November 19, 2006, in North America, and in December 2006 for most other regions of the world.",
+      "url": "https://en.wikipedia.org/wiki/Wii"
+    },
+    "es": {
+      "revision": "176563053",
+      "text": "La Wii es una videoconsola de sobremesa de séptima generación desarrollada y comercializada por Nintendo y fabricada por Foxconn Se lanzó el 19 de noviembre de 2006 en Norteamérica y en diciembre de 2006 en la mayoría de las demás regiones del mundo.",
+      "url": "https://es.wikipedia.org/wiki/Wii"
+    },
+    "id": "Q8079",
+    "ja": {
+      "revision": "112267381",
+      "text": "Wii（ウィー）は、任天堂が2006年11月19日に発売した家庭用ゲーム機。第7世代（任天堂の据え置き型ゲーム機では第6世代目）の据え置き型ゲーム機である。日本では同年12月2日に発売された。",
+      "url": "https://ja.wikipedia.org/wiki/Wii"
+    }
+  },
+  "system:panasonic_3do": {
+    "en": {
+      "revision": "1389756367",
+      "text": "3DO is a video gaming hardware format developed by The 3DO Company and conceived by Electronic Arts founder Trip Hawkins.",
+      "url": "https://en.wikipedia.org/wiki/3DO"
+    },
+    "es": {
+      "revision": "173968212",
+      "text": "3DO Interactive Multiplayer, conocida simplemente como 3DO, es una consola de videojuegos doméstica desarrollada por The 3DO Company y concebida por el emprendedor y fundador de Electronic Arts Trip Hawkins.",
+      "url": "https://es.wikipedia.org/wiki/3DO_Interactive_Multiplayer"
+    },
+    "id": "Q229429",
+    "ja": {
+      "revision": "112190929",
+      "text": "3DO（スリーディーオー）は、以下のいずれかを指す。かつて存在したアメリカのコンピュータゲーム開発企業であるThe 3DO Company 同社の提唱したマルチメディア端末規格である3DO system 3DO規格を満たしたマルチメディア機である3DO Interactive Multiplayer",
+      "url": "https://ja.wikipedia.org/wiki/3DO"
+    }
+  },
+  "system:philips_cdi": {
+    "en": {
+      "revision": "1388367904",
+      "text": "The Compact Disc-Interactive is a digital optical disc data storage format as well as a hardware platform, co-developed and marketed by Dutch company Philips and Japanese company Sony.",
+      "url": "https://en.wikipedia.org/wiki/CD-i"
+    },
+    "es": {
+      "revision": "176110884",
+      "text": "CD-i o Compact Disc Interactive es el nombre del estándar de disco compacto interactivo codesarrollado por Philips y Sony en 1986.",
+      "url": "https://es.wikipedia.org/wiki/CD-i"
+    },
+    "id": "Q1023103",
+    "ja": {
+      "revision": "111250941",
+      "text": "CD-i（コンパクトディスクインタラクティブ）とは、1986年にオランダのフィリップス社が提唱したコンパクトディスクを用いた対話的環境のための規格である。規格書が緑色であるため、グリーンブックと呼ばれる。",
+      "url": "https://ja.wikipedia.org/wiki/CD-i"
+    }
+  },
+  "system:scummvm": {
+    "en": {
+      "revision": "1388532135",
+      "text": "Script Creation Utility for Maniac Mansion Virtual Machine (ScummVM) is a set of game engine recreations.",
+      "url": "https://en.wikipedia.org/wiki/ScummVM"
+    },
+    "es": {
+      "revision": "175730335",
+      "text": "ScummVM es un programa informático que permite ejecutar las aventuras gráficas creadas originalmente para el motor SCUMM de LucasArts.",
+      "url": "https://es.wikipedia.org/wiki/ScummVM"
+    },
+    "id": "Q145568",
+    "ja": {
+      "revision": "110509836",
+      "text": "ScummVM は、ゲームエンジンの再実装版のコレクションである。元々はルーカスアーツのSCUMMシステムを使ったアドベンチャーゲームをプレイするために設計されたが 、Revolution Software や Adventure Soft などの企業によるSCUMM以外の各種ゲームもサポートするようになっている。",
+      "url": "https://ja.wikipedia.org/wiki/ScummVM"
+    }
+  },
+  "system:sega_32x": {
+    "en": {
+      "revision": "1385340621",
+      "text": "The 32X is an add-on for the Sega Genesis video game console. Codenamed \"Project Mars\", it was designed to expand the power of the Genesis and serve as a transitional console into the 32-bit era until the release of the Sega Saturn.",
+      "url": "https://en.wikipedia.org/wiki/32X"
+    },
+    "es": {
+      "revision": "176337763",
+      "text": "32X es un periférico para la consola de videojuegos Mega Drive. Con el nombre en código «Project Mars», fue diseñado para aumentar las capacidades técnicas de la consola y servir como una consola de transición a la era de los 32 bits hasta el lanzamiento de Sega Saturn.",
+      "url": "https://es.wikipedia.org/wiki/32X"
+    },
+    "id": "Q1063978",
+    "ja": {
+      "revision": "112034801",
+      "text": "スーパー32X は、セガ・エンタープライゼス（後のセガ）が1994年12月3日に発売したメガドライブ用の周辺機器である。価格は16,800円。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%BC%E3%83%91%E3%83%BC32X"
+    }
+  },
+  "system:sega_cd": {
+    "en": {
+      "revision": "1385340710",
+      "text": "The Sega CD, known as Mega-CD in most regions outside North America and Brazil, is a CD-ROM peripheral and format for the Sega Genesis produced by Sega as part of the fourth generation of video game consoles.",
+      "url": "https://en.wikipedia.org/wiki/Sega_CD"
+    },
+    "es": {
+      "revision": "171326578",
+      "text": "Mega-CD, también conocido como Sega CD en América, es un periférico basado en tecnología de lectura de disco compactos y diseñado para ser vinculado a la consola de videojuegos Mega Drive, producida por Sega como parte de la cuarta generación de videoconsolas.",
+      "url": "https://es.wikipedia.org/wiki/Mega-CD"
+    },
+    "id": "Q1047516",
+    "ja": {
+      "revision": "108392869",
+      "text": "メガCD（メガシーディー、MEGA-CD）は、セガ・エンタープライゼス が発売したメガドライブ用の周辺機器。日本では1991年12月12日発売。価格は49,800円。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%A1%E3%82%ACCD"
+    }
+  },
+  "system:sega_dc": {
+    "en": {
+      "revision": "1393025486",
+      "text": "The Dreamcast is the final home video game console manufactured by Sega. It was released in Japan on November 27, 1998, and worldwide in late 1999.",
+      "url": "https://en.wikipedia.org/wiki/Dreamcast"
+    },
+    "es": {
+      "revision": "176752582",
+      "text": "Dreamcast es la quinta y última videoconsola de sobremesa producida por Sega. Perteneciente a la sexta generación de videoconsolas, es la sucesora directa de Sega Saturn.",
+      "url": "https://es.wikipedia.org/wiki/Dreamcast"
+    },
+    "id": "Q184198",
+    "ja": {
+      "revision": "111588487",
+      "text": "ドリームキャスト（Dreamcast）は、セガ・エンタープライゼス（現・セガ）が発売した家庭用ゲーム機である。一般にはDCやドリキャスの略称で呼ばれる。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%AA%E3%83%BC%E3%83%A0%E3%82%AD%E3%83%A3%E3%82%B9%E3%83%88"
+    }
+  },
+  "system:sega_gg": {
+    "en": {
+      "revision": "1391940550",
+      "text": "The Game Gear is a handheld game console developed and marketed by Sega. It was released in Japan on October 6, 1990, in North America and Europe in April 1991, and in Australia in 1992.",
+      "url": "https://en.wikipedia.org/wiki/Game_Gear"
+    },
+    "es": {
+      "revision": "176139664",
+      "text": "La Game Gear es una videoconsola portátil creada por Sega en respuesta a la Game Boy de Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Game_Gear"
+    },
+    "id": "Q751719",
+    "ja": {
+      "revision": "111465393",
+      "text": "ゲームギア は、セガ・エンタープライゼスが開発した携帯型ゲーム機。日本におけるセガハードとしては、最初で最後の携帯ゲーム機である。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%AE%E3%82%A2"
+    }
+  },
+  "system:sega_sg": {
+    "en": {
+      "revision": "1388570026",
+      "text": "The SG-1000 is a home video game console manufactured by Sega. It was Sega's first entry into the home video game hardware business.",
+      "url": "https://en.wikipedia.org/wiki/SG-1000"
+    },
+    "es": {
+      "revision": "167950046",
+      "text": "La SG-1000 es una consola de videojuegos doméstica fabricada por Sega. Fue la primera entrada de la empresa en el negocio del hardware de videojuegos domésticos.",
+      "url": "https://es.wikipedia.org/wiki/SG-1000"
+    },
+    "id": "Q1136956",
+    "ja": {
+      "revision": "110894759",
+      "text": "SG-1000は、セガ・エンタープライゼスが開発した家庭用ゲーム機。日本では1983年7月15日にセガが販売し、海外ではOEM販売された。",
+      "url": "https://ja.wikipedia.org/wiki/SG-1000"
+    }
+  },
+  "system:sega_smd": {
+    "en": {
+      "revision": "1392692439",
+      "text": "The Sega Genesis, known as the Mega Drive outside North America, is a 16-bit fourth generation home video game console developed and sold by Sega.",
+      "url": "https://en.wikipedia.org/wiki/Sega_Genesis"
+    },
+    "es": {
+      "revision": "176870118",
+      "text": "Mega Drive, también conocida como Genesis en diversos países de América, es una videoconsola de sobremesa de 16 bits desarrollada por Sega Enterprises, Ltd.",
+      "url": "https://es.wikipedia.org/wiki/Mega_Drive"
+    },
+    "id": "Q10676",
+    "ja": {
+      "revision": "110975490",
+      "text": "メガドライブ は、セガ・エンタープライゼスが1988年10月29日に日本で発売した16ビットの家庭用ゲーム機である。略記・略称はMD、メガドラ。発売時のキャッチコピーは「時代が求めた16ビット」「VISUAL SHOCK!",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%A1%E3%82%AC%E3%83%89%E3%83%A9%E3%82%A4%E3%83%96"
+    }
+  },
+  "system:sega_sms": {
+    "en": {
+      "revision": "1389763585",
+      "text": "The Master System is an 8-bit home video game console manufactured and developed by Sega. It was originally a remodeled export version of the Sega Mark III, the third iteration of the SG-1000 series of consoles, released in Japan on October 20, 1985.",
+      "url": "https://en.wikipedia.org/wiki/Master_System"
+    },
+    "es": {
+      "revision": "176705352",
+      "text": "La Master System es una consola de videojuegos doméstica de tercera generación de 8 bits fabricada y desarrollada por Sega.",
+      "url": "https://es.wikipedia.org/wiki/Master_System"
+    },
+    "id": "Q209868",
+    "ja": {
+      "revision": "111091774",
+      "text": "セガ・マスターシステム は、セガ・エンタープライゼスが発売した、8ビットの家庭用ゲーム機である。日本での型式番号はMK-2000。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AC%E3%83%BB%E3%83%9E%E3%82%B9%E3%82%BF%E3%83%BC%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0"
+    }
+  },
+  "system:sega_st": {
+    "en": {
+      "revision": "1391976422",
+      "text": "The Sega Saturn is a home video game console developed by Sega and released on November 22, 1994, in Japan, May 11, 1995, in North America, and July 8, 1995, in Europe.",
+      "url": "https://en.wikipedia.org/wiki/Sega_Saturn"
+    },
+    "es": {
+      "revision": "173957264",
+      "text": "Sega Saturn es la cuarta videoconsola de sobremesa producida por Sega. Perteneciente a la quinta generación de videoconsolas, es la sucesora directa de Mega Drive y compitió con la PlayStation de Sony y la Nintendo 64 de Nintendo.",
+      "url": "https://es.wikipedia.org/wiki/Sega_Saturn"
+    },
+    "id": "Q200912",
+    "ja": {
+      "revision": "112250909",
+      "text": "セガサターン（SEGASATURN）は、日本においては1994年11月22日にセガ・エンタープライゼスから発売された家庭用ゲーム機である。一般にはサターンもしくはSSの略称で呼ばれる。発売時の日本での価格は44,800円。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AC%E3%82%B5%E3%82%BF%E3%83%BC%E3%83%B3"
+    }
+  },
+  "system:sharp_x68k": {
+    "en": {
+      "revision": "1391713850",
+      "text": "The X68000 is a home computer created by Sharp Corporation. It was first released in 1987 and sold only in Japan.",
+      "url": "https://en.wikipedia.org/wiki/X68000"
+    },
+    "es": {
+      "revision": "174643385",
+      "text": "Sharp X68000, conocida frecuentemente como X68K, es una computadora personal que fue vendida únicamente en Japón.",
+      "url": "https://es.wikipedia.org/wiki/Sharp_X68000"
+    },
+    "id": "Q1758277",
+    "ja": {
+      "revision": "112110686",
+      "text": "X68000 は、1987年（昭和62年）3月28日にシャープが発売したパーソナルコンピュータである。なお以下では、その初代に引き続く、1987年発売のX68000（CZ-600）シリーズとして現在扱われている製品関連の他、1993年（平成5年）発売のX68030（CZ-500/CZ-300）シリーズについても述べる。",
+      "url": "https://ja.wikipedia.org/wiki/X68000"
+    }
+  },
+  "system:sinclair_zx": {
+    "en": {
+      "revision": "1391926654",
+      "text": "The ZX Spectrum is an 8-bit home computer developed and marketed by Sinclair Research. The Spectrum played a pivotal role in the history of personal computers and video games, especially in the United Kingdom.",
+      "url": "https://en.wikipedia.org/wiki/ZX_Spectrum"
+    },
+    "es": {
+      "revision": "176258691",
+      "text": "El Sinclair ZX Spectrum es un ordenador de 8 bits basado en el microprocesador Zilog Z80A, fabricado por la compañía británica Sinclair Research y lanzado al mercado el 23 de abril de 1982.",
+      "url": "https://es.wikipedia.org/wiki/Sinclair_ZX_Spectrum"
+    },
+    "id": "Q23882",
+    "ja": {
+      "revision": "111976748",
+      "text": "ZX Spectrum は、シンクレア・リサーチが1982年にイギリスで発売した、カラー表示が可能なホームコンピューターである。種類",
+      "url": "https://ja.wikipedia.org/wiki/ZX_Spectrum"
+    }
+  },
+  "system:snk_ng": {
+    "en": {
+      "revision": "1390079736",
+      "text": "The Neo Geo, stylized as NEO•GEO, is a video game platform released in 1990 by Japanese game company SNK Corporation.",
+      "url": "https://en.wikipedia.org/wiki/Neo_Geo"
+    },
+    "es": {
+      "revision": "175860707",
+      "text": "NEOGEO es el nombre de un sistema de 16 bits basado en cartuchos para arcades así como videoconsolas para el hogar lanzado en 1990 por la compañía de videojuegos japonesa SNK.",
+      "url": "https://es.wikipedia.org/wiki/Neo-Geo"
+    },
+    "id": "Q1054350",
+    "ja": {
+      "revision": "112035464",
+      "text": "Multi Video System は、SNKが発売したアーケードゲーム基板である。また、同システム基板を導入した筐体のことも指す。MVSと略されることが多い。",
+      "url": "https://ja.wikipedia.org/wiki/Multi_Video_System"
+    }
+  },
+  "system:snk_ngcd": {
+    "en": {
+      "revision": "1380573033",
+      "text": "The Neo Geo CD also called as NeoCD is a home video game console produced by SNK Corporation, released on September 9, 1994.",
+      "url": "https://en.wikipedia.org/wiki/Neo_Geo_CD"
+    },
+    "es": {
+      "revision": "170627604",
+      "text": "La Neo Geo CD es una consola de sobremesa de 16 bits desarrollada por SNK. Sus características técnicas son casi idénticas a las de su predecesora, la Neo Geo AES.",
+      "url": "https://es.wikipedia.org/wiki/Neo_Geo_CD"
+    },
+    "id": "Q2703883",
+    "ja": {
+      "revision": "111497009",
+      "text": "ネオジオCD は、SNKが1994年9月9日に発売した家庭用ゲーム機。NGCDと略記される。標準価格は49,800円（税別）。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8D%E3%82%AA%E3%82%B8%E3%82%AACD"
+    }
+  },
+  "system:snk_ngp": {
+    "en": {
+      "revision": "1392262016",
+      "text": "The Neo Geo Pocket is a series of handheld game consoles developed and manufactured by Japanese video game company SNK between 1998 and 2001.",
+      "url": "https://en.wikipedia.org/wiki/Neo_Geo_Pocket"
+    },
+    "es": {
+      "revision": "1392262016",
+      "text": "Neo Geo Pocket es una serie de consolas portátiles desarrollada y fabricada por la compañía japonesa de videojuegos SNK entre 1998 y 2001.",
+      "url": "https://en.wikipedia.org/wiki/Neo_Geo_Pocket"
+    },
+    "id": "Q1977455",
+    "ja": {
+      "revision": "108109601",
+      "text": "ネオジオポケットカラー は、1999年3月19日にエス・エヌ・ケイが発売した携帯型ゲーム機。ネオジオポケットの上位機種。略称は「NGPC」。",
+      "url": "https://ja.wikipedia.org/wiki/%E3%83%8D%E3%82%AA%E3%82%B8%E3%82%AA%E3%83%9D%E3%82%B1%E3%83%83%E3%83%88%E3%82%AB%E3%83%A9%E3%83%BC"
+    }
+  },
+  "system:sony_ps2": {
+    "en": {
+      "revision": "1390046683",
+      "text": "The PlayStation 2 (PS2) is a home video game console developed by Sony Computer Entertainment. It was first released in Japan on March 4, 2000, in North America on October 26, in Europe on November 24, in Australia on November 30, and other regions thereafter.",
+      "url": "https://en.wikipedia.org/wiki/PlayStation_2"
+    },
+    "es": {
+      "revision": "176687385",
+      "text": "PlayStation 2 es la segunda videoconsola de sobremesa producida por Sony Computer Entertainment.",
+      "url": "https://es.wikipedia.org/wiki/PlayStation_2"
+    },
+    "id": "Q10680",
+    "ja": {
+      "revision": "112225067",
+      "text": "PlayStation 2 は、ソニー・コンピュータエンタテインメント が日本で2000年3月4日、北米で同年10月、欧州で同年11月に発売した家庭用ゲーム機で、2012年生産終了。",
+      "url": "https://ja.wikipedia.org/wiki/PlayStation_2"
+    }
+  },
+  "system:sony_psp": {
+    "en": {
+      "revision": "1391022230",
+      "text": "The PlayStation Portable (PSP) is a handheld game console developed and marketed by Sony Computer Entertainment.",
+      "url": "https://en.wikipedia.org/wiki/PlayStation_Portable"
+    },
+    "es": {
+      "revision": "174660253",
+      "text": "PlayStation Portable (PSP) es una videoconsola portátil de la multinacional japonesa Sony, y la cuarta consola de la compañía en ser diseñada por Ken Kutaragi.",
+      "url": "https://es.wikipedia.org/wiki/PlayStation_Portable"
+    },
+    "id": "Q170325",
+    "ja": {
+      "revision": "112074707",
+      "text": "PlayStation Portable は、ソニー・コンピュータエンタテインメント が2004年12月12日に発売した携帯型ゲーム機。",
+      "url": "https://ja.wikipedia.org/wiki/PlayStation_Portable"
+    }
+  },
+  "system:sony_psx": {
+    "en": {
+      "revision": "1389775660",
+      "text": "The PlayStation is a home video game console developed and marketed by Sony Computer Entertainment.",
+      "url": "https://en.wikipedia.org/wiki/PlayStation_(console)"
+    },
+    "es": {
+      "revision": "176155894",
+      "text": "PlayStation, oficialmente abreviada como PS o PSone, es la primera videoconsola de sobremesa descontinuada producida por Sony Computer Entertainment.",
+      "url": "https://es.wikipedia.org/wiki/PlayStation_(consola)"
+    },
+    "id": "Q10677",
+    "ja": {
+      "revision": "112223815",
+      "text": "PlayStation は、ソニー・コンピュータエンタテインメント が1994年12月3日に発売した家庭用ゲーム機。1990年代中期に「次世代機」と呼ばれたゲーム機の一つ。",
+      "url": "https://ja.wikipedia.org/wiki/PlayStation_(%E3%82%B2%E3%83%BC%E3%83%A0%E6%A9%9F)"
+    }
+  }
+}

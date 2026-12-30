@@ -5,7 +5,7 @@ Replay Control is a personal project — I built it for my own retro gaming setu
 ## Prerequisites
 
 - **Rust** (stable) via [rustup](https://rustup.rs/)
-- **wasm-bindgen-cli**: `cargo binstall wasm-bindgen-cli`
+- **wasm-bindgen-cli** must match `Cargo.lock`. From the repository root, run `cargo install --locked "wasm-bindgen-cli@$(scripts/wasm-bindgen-version.sh)"` after a version change.
 - **mold** (fast linker): `sudo dnf install mold` (Fedora) / `sudo apt install mold` (Debian/Ubuntu)
 - **brotli** (release builds pre-compress the WASM with it; `build.sh` fails if it's missing): `sudo dnf install brotli` / `sudo apt install brotli`
 - **Binaryen** provides `wasm-opt`. Use [version 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132) as in CI. The Ubuntu 22.04 package can produce a bundle that fails during browser startup.
@@ -39,7 +39,11 @@ The Cargo linker config is already set up in `.cargo/config.toml`.
 
 ## Building
 
-Packages are the standard developer output for validating deployable builds. The public RePlayOS installer still uses the archive by default; package installation remains opt-in.
+RePlayOS uses the arm64 Debian package for installation and updates. The installer also migrates 1.x archive installs.
+
+### Release audience
+
+When bumping the version in `crates/app/Cargo.toml`, check `audience` under `[package.metadata.release]`. It stays in effect until changed. Use `public` for general availability. Use `insiders` for early access or `testers` for an invitation-only beta announcement. Release-plz creates the tag. See [release audiences and promotion](docs/architecture/package-distribution.md#release-audiences).
 
 ### Build release artifacts
 
@@ -61,7 +65,7 @@ On an x86_64 machine with `rpmbuild` installed, build the Fedora RPM from the cu
 
 The RPM is written to the repository root. On the Ubuntu 22.04 package baseline, run `./scripts/package-deb.sh amd64` after the same build to create the Debian package. For the Pi's arm64 package, run `./build.sh aarch64` and `./scripts/package-deb.sh arm64` with the cross-toolchain installed. See [Package Distribution](docs/architecture/package-distribution.md#building-packages-locally) for the compatibility baseline and release packaging flow.
 
-For an experimental standalone desktop Flatpak on x86_64, install `flatpak` and `flatpak-builder` 1.4 or newer, add the Flathub remote, and run:
+For an experimental standalone desktop Flatpak on x86_64, install `flatpak` and `appstream-compose`, then run:
 
 ```bash
 ./build.sh amd64
@@ -70,7 +74,20 @@ flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 ```
 
 The Flatpak needs the `org.freedesktop.Platform//25.08` runtime and a desktop file chooser portal. Its app data stays in the user's Flatpak data directory, and the selected storage folder must contain `roms/`.
-Run `python3 tests/package/flatpak_smoke.py` from a disposable account after installation to exercise HTTPS, storage switching, restart, and the home page. Normal CI runs this test; test the native folder chooser separately in a desktop session.
+Run `RUN_BROWSER_E2E=1 python3 tests/package/flatpak_smoke.py` with Playwright installed from a disposable account after installation to exercise HTTPS, storage switching, restart, and the home page. Normal CI runs this test; test the native folder chooser separately in a desktop session.
+
+### Build the standalone container
+
+From a matching local Debian package, stage the runtime files in a new directory and build the image. The build context contains no source checkout or credentials.
+
+```sh
+context=$(mktemp -d)
+scripts/container-context.sh "$context/image" replay-control_VERSION_amd64.deb
+docker build --build-arg TARGETARCH=amd64 -t replay-control:local "$context/image"
+python3 tests/package/container_smoke.py replay-control:local
+```
+
+Substitute the package filename. For a fast native test package run `./dev.sh --build-only` then `scripts/package-deb.sh --dev "${CARGO_TARGET_DIR:-target}/dev-fast/replay-control-app" .`. For Podman, build with `podman build --format docker` and set `CONTAINER_ENGINE=podman` for the test. For a local Compose run, replace the example image with your local tag and use `docker compose up -d --pull never`.
 
 ### Development build
 
@@ -182,24 +199,34 @@ work is no-oped.
 ```
 
 If no IP is specified, defaults to `replay.local`.
-This command builds the latest code and deploys it over an archive or Debian package installation. On a clean Pi it calls `install.sh` once to set up the archive service. Development artifacts live outside package-owned paths; `./dev.sh --pi --reset` returns to the installed build. To install a prebuilt package instead, use `bash install.sh --package ./replay-control_VERSION_arm64.deb --ip [IP]`.
+This command builds the latest code and deploys it over an archive or Debian package installation. On a clean Pi it builds an arm64 development package and calls `install.sh` once to set up the service. Development artifacts live outside package-owned paths; `./dev.sh --pi --reset` returns to the installed build. To install a prebuilt package instead, use `bash install.sh --package ./replay-control_VERSION_arm64.deb --ip [IP]`.
+
+For profiling, use `./dev.sh --pi [IP] --release`. This runs the release build with the existing catalog and deploys the optimized assets through the same reversible override. Set `PI_KNOWN_HOSTS` to a verified SSH known-hosts file to pin the Pi key.
 
 ### Release deploy
 
 ```bash
 ./build.sh aarch64
-bash install.sh --local --ip <pi-address>
+./scripts/package-deb.sh arm64
+bash install.sh --package "replay-control_$(bash scripts/app-version.sh)_arm64.deb" --ip replay.local
 ```
 
 
+## RC Insider codes
+
+Release builds read the GitHub Actions repository variable `RC_INSIDER_PUBLIC_KEY`. Without a public key, signed codes cannot activate Insider access. The private signing key stays offline.
+
+A replacement post does not revoke an earlier code. Each device verifies its code offline until expiry. Debug fixtures using `REPLAY_CONTROL_DEV_ROOT` enable Insider features for testing.
+
 ## Project Structure
 
-See [README.md](README.md) for a full overview. The key crates:
+The [workspace](Cargo.toml) discovers Rust packages under `crates/*`. Run Cargo commands from the repository root and select a package by name, for example `cargo test -p replay-control-core`.
 
-- **`replay-control-core/`** — shared library (game databases, ROM parsing, metadata, settings). Native only.
-- **`replay-control-app/`** — Leptos 0.7 SSR web app with WASM hydration. Has two feature flags: `ssr` (server) and `hydrate` (browser).
-- **`replay-control-libretro/`** — standalone libretro core for TV display (.so). Separate workspace, not part of the main Cargo workspace.
-
+- `crates/core/` shares domain logic and types between native and WebAssembly builds.
+- `crates/core-server/` handles SQLite, files, networking and device access.
+- `crates/app/` uses `ssr` for the server and `hydrate` for the browser.
+- `crates/build-catalog/` and `crates/generate-test-fixtures/` build the catalog and test data.
+- `crates/libretro/` has its own workspace, lockfile and release profile.
 
 ## Pull Requests
 

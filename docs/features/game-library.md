@@ -17,7 +17,19 @@ It is the console-by-console and arcade-system browsing path, with quick access 
 
 The library home shows every known system as a card with its display name, manufacturer, game count, and total storage size. Systems with no games are dimmed so you can still see what Replay Control understands without mistaking those systems for active libraries.
 
-Tap a system to open its game list.
+Tap a system to open its game list. In Modern, this opens [Search](search.md) with that system selected. Remove the system filter to search your whole library. Classic keeps the dedicated system list.
+
+## Native Games
+
+On Raspberry Pi 4 and 5, RePlayOS 2.2.19 adds a **Native Games** collection for GameMaker, ScummVM and native ports. Replay Control lists these games together. GameMaker and ScummVM are public.
+
+- GameMaker requires `AnyGM.ini` from the current RePlayOS BIOS pack. Use `.zgm` for supported GameMaker ZIP archives.
+- ScummVM games can also stay in the separate **ScummVM** collection on all supported Pi models. Use a `.svm` or `.scummvm` launcher beside the game data, or a `.zsvm` archive. RePlayOS 2.2.19 loads these directly and no longer uses ScummVM playlists. Keep archive names stable so RePlayOS can find changes saved alongside each game.
+- Duke Nukem II (`.zdkn`), Castle of Illusion (`.zcoi`) and Alone in the Dark – Derceto Redux (`.zaitd`) require a compatible RePlayOS build. Replay Control asks for Insider access only when RePlayOS lists native ports as an Insider feature.
+
+Replay Control shows full ScummVM titles offline in both collections, Favourites and Recently Played. Use the **Filename ID** from the [RePlayOS ScummVM list](https://www.replayos.com/scummvm_db/), for example `scumm_monkey.zsvm`. Short IDs such as `monkey.zsvm` also work when the list marks them **Unique**. If multiple engines share an ID, include the engine prefix. Unknown IDs keep their filename-based title.
+
+See the [RePlayOS Native Games setup guide](https://www.replayos.com/native_games/) for package formats and installation instructions.
 
 ## System Game List
 
@@ -36,7 +48,7 @@ Each system page is built for scanning a large ROM set quickly:
 
 ## Game Cards
 
-Game cards use the same basic layout across library lists, search results, developer pages, series pages, recommendations, and favorites. That keeps the important actions predictable:
+Game cards use the same basic layout across library lists, search results, series pages, recommendations, and favorites. That keeps the important actions predictable:
 
 - Tap the card to open the [Game Detail](game-detail.md) page
 - Arcade games show their hardware board as a badge on list rows and favorites when it is known (see [Arcade Boards](arcade-boards.md))
@@ -66,13 +78,13 @@ From a user perspective, a three-disc game appears as one game with the combined
 
 ## PlayStation Portable
 
-On RePlayOS 1.8 or newer, put PSP games in the `sony_psp` ROM folder. Replay Control recognizes `.elf`, `.iso`, `.cso`, `.prx`, `.pbp`, and `.chd` files. Extract `.zip` archives before rescanning the library.
+Put PSP games in the `sony_psp` ROM folder. Replay Control recognizes `.elf`, `.iso`, `.cso`, `.prx`, `.pbp`, and `.chd` files. Extract `.zip` archives before rescanning the library.
 
 ## Arcade Names
 
 Arcade ROMs often use short internal filenames such as `sf2.zip`. Replay Control shows readable game titles for MAME, FBNeo, and Flycast arcade systems, while still preserving clone/parent relationships and source categories used elsewhere in the app.
 
-Arcade board pages, board search, and board recommendations are covered separately in [Arcade Boards](arcade-boards.md).
+Arcade board filters and recommendations are covered separately in [Arcade Boards](arcade-boards.md).
 
 ## Keeping The Library Fresh
 

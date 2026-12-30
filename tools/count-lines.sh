@@ -8,8 +8,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 CRATES=(
-  "replay-control-core/src"
-  "replay-control-app/src"
+  "crates/core/src"
+  "crates/core-server/src"
+  "crates/app/src"
 )
 
 # Format a number with thousands separators

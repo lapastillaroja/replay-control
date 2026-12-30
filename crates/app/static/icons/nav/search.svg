@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rim" x2=".5" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#94a3ba"/></linearGradient>
+    <linearGradient id="glass" x2=".4" y2="1"><stop stop-color="#beffff"/><stop offset="1" stop-color="#208aca"/></linearGradient>
+  </defs>
+  <path d="M39 39L56 56" stroke="#142033" stroke-width="14" stroke-linecap="round"/>
+  <path d="M40 39L56 55" stroke="#657691" stroke-width="11" stroke-linecap="round"/>
+  <path d="M45 42L57 54" stroke="#b7c4d9" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="25" cy="26" r="22" stroke="#374961" stroke-width="3"/>
+  <circle cx="25" cy="24" r="19" fill="url(#glass)" stroke="url(#rim)" stroke-width="6"/>
+  <path d="M14 24Q15 15 24 13" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,6 +1,12 @@
 # Installation
 
-Replay Control runs alongside RePlayOS on a Raspberry Pi. You can install it from the Pi or from another computer on the same network.
+## Stable release
+
+Choose **Install Replay Control** in the RePlayOS menu to install **1.3.2**. You can also use the terminal commands below.
+
+## Replay Control 2.0 beta
+
+The public beta is in preparation and will require RePlayOS 2.2.19 or newer on a Raspberry Pi. Keep your existing installation. We’ll post upgrade instructions here when the beta is available.
 
 ## Install on the Pi
 
@@ -16,7 +22,7 @@ If SSH asks whether to trust the host, type `yes`. Your password will not appear
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash
+  bash -s -- --version v1.3.2
 ```
 
 When installation finishes, open **https://replay.local:8443** in your browser. Approve the certificate exception on your first visit.
@@ -30,7 +36,7 @@ On Linux or macOS, the installer can connect to the Pi for you. Run this on a co
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash
+  bash -s -- --version v1.3.2
 ```
 
 It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. If the Pi's name cannot be found, provide its IP address:
@@ -38,7 +44,7 @@ It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. I
 ```sh
 curl -fsSL \
   https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
-  bash -s -- --ip 192.168.1.50
+  bash -s -- --version v1.3.2 --ip 192.168.1.50
 ```
 
 On Windows, use the SSH steps above from PowerShell or Windows Terminal.
@@ -46,6 +52,15 @@ On Windows, use the SSH steps above from PowerShell or Windows Terminal.
 ## Update
 
 Use **Settings > Updates > Update Now** in Replay Control, or run the installation command again. Replay Control updates independently of RePlayOS. Your settings and game library are preserved.
+
+Starting with 2.0, the online installer will also set up signed APT updates on Debian and RePlayOS. To update just Replay Control as root, run:
+
+```sh
+apt update
+apt install --only-upgrade replay-control
+```
+
+In [Settings → Updates](updates.md), you can leave beta testing and keep your current version until the next public release.
 
 ## Remove
 
@@ -72,7 +87,7 @@ curl -fsSL \
   bash -s -- --purge
 ```
 
-The installer lists the paths it will delete and asks you to confirm. For an unattended purge, add `--yes` to skip that prompt.
+Purge skips NFS shares so other devices can keep using their shared data. The installer lists the paths it will delete and asks you to confirm. For an unattended purge, add `--yes` to skip that prompt.
 
 ## Other options
 
@@ -102,6 +117,53 @@ An experimental **x86_64 Flatpak** is also available for desktop Linux systems w
 flatpak install --user ./replay-control-VERSION-x86_64.flatpak
 ```
 
-Launch **Replay Control** from your application menu. It opens **https://localhost:18443** and asks you to choose a folder containing `roms/` with your desktop's folder picker. Approve the local certificate warning on first use. You can choose a different folder later in Settings. To update it, download and install a newer bundle. Standalone Flatpak use is work in progress and unsupported.
+Launch **Replay Control** from your application menu. It opens **https://localhost:18443** and asks you to choose a folder containing `roms/` with your desktop's folder picker. Approve the local certificate warning on first use. You can choose a different folder later in Settings. To update, choose **Download Flatpak** in Settings → Updates, close Replay Control and install the downloaded bundle. Standalone Flatpak use is work in progress and unsupported.
 
 To remove the Flatpak, run `flatpak uninstall --user io.github.lapastillaroja.ReplayControl`.
+
+### Docker Compose
+
+The experimental standalone image runs on **AMD64 and ARM64**. It browses your games without installing RePlayOS. It cannot launch games on a TV or change Pi settings.
+
+**Standalone mode has no sign-in.** The example only accepts connections from the Docker host. On a remote server, use an SSH tunnel such as `ssh -N -L 8443:127.0.0.1:8443 user@server`. Keep the port off the public internet.
+
+Once the beta image is published, save the [Compose example](https://github.com/lapastillaroja/replay-control/blob/main/packaging/docker/compose.yaml) as `compose.yaml` in a new directory. In that directory, set the absolute path to your **roms folder itself**. Its immediate subfolders should be systems such as `sega_smd`. The container runs as user 1000 and needs read access to the games.
+
+```sh
+echo 'ROM_DIR=/mnt/retrogaming/roms' > .env
+docker compose up -d
+```
+
+Open **https://localhost:8443** and review the self-signed certificate warning. If port 8443 is busy, add `HTTPS_PORT=9443` to `.env`, run `docker compose up -d` again and open **https://localhost:9443**. Adjust both ports in the SSH tunnel if you use one. The optional legacy HTTP port is disabled in the example. Uncomment its mapping and set `HTTP_PORT` to customize it. Its guidance page always links to HTTPS on port 8443.
+
+The ROM folder is mounted read-only. Existing files there stay untouched. Replay Control keeps its own favourites, playlists, settings, metadata and library index in the `replay-data` volume. Use a separate Compose project and volume for each library. For network shares, rescan after changing games on another computer.
+
+To update, run these commands in the same directory:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The example pins `2.0.0-beta.1`. Change the version to try another beta. Once finished releases are available, `latest` will track public releases and `insiders` will include early access. Settings only controls update notices.
+
+Run `docker compose down` to stop and remove the container while keeping your data. **Adding `-v` deletes the data volume**, including your favourites and playlists.
+
+### Rootless Podman
+
+Run this as your normal user. Replace the example path with your `roms` directory. The user mapping lets the container read games that only your account can access.
+
+```sh
+podman run -d --name replay-control \
+  --userns=keep-id:uid=1000,gid=1000 \
+  --read-only --cap-drop=all --security-opt=no-new-privileges \
+  --tmpfs /tmp --tmpfs /var/tmp \
+  -p 127.0.0.1:8443:8443 \
+  -v replay-data:/data \
+  -v /mnt/retrogaming/roms:/data/storage/roms:ro \
+  ghcr.io/lapastillaroja/replay-control:2.0.0-beta.1
+```
+
+To change the host port, replace the mapping with `-p 127.0.0.1:9443:8443`. On SELinux systems, make sure the directory permits container access. For a dedicated local ROM folder, `:ro,Z` gives the container a private label. This relabels the host files and can disrupt other applications that share the folder.
+
+To update, replace the version in the run command and pull that image with `podman pull`, then `podman rm -f replay-control` and repeat the run command with the same data volume.

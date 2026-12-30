@@ -4,21 +4,25 @@ import hashlib
 import json
 import os
 import re
+from pathlib import Path
+
 import pytest
 
 from scenarios import (
     assert_desktop_launcher,
     assert_package_files,
     configure,
-    install_package,
+    install_release,
     make_deb_revision,
+    prepare_mock_release,
+    prepare_release,
     run_update_now,
 )
-from support import Container, command, eventually, package_version
+from support import Container, Package, command, eventually, package_version
 
 
 REPLAYOS_RELEASE = "https://github.com/rtomasa/replayos-ota-upd/releases/download/ota"
-V1_RELEASE = "https://github.com/lapastillaroja/replay-control/releases/download/v1.0.0"
+RELEASES = "https://github.com/lapastillaroja/replay-control/releases/download"
 V1_ASSETS = (
     "install.sh",
     "replay-control-app-aarch64-linux.tar.gz",
@@ -48,12 +52,15 @@ def _check_sha256(path, expected):
 
 
 @pytest.fixture(scope="session")
-def v1_assets(package, tmp_path_factory):
-    if package.arch != "arm64":
-        pytest.skip("v1.0 release fixture is arm64 only")
-    folder = tmp_path_factory.mktemp("replay-control-v1")
+def v1_assets(tmp_path_factory):
+    return _archive_assets(tmp_path_factory, "1.0.0")
+
+
+def _archive_assets(tmp_path_factory, version):
+    folder = tmp_path_factory.mktemp(f"replay-control-{version}")
+    release = f"{RELEASES}/v{version}"
     manifest = folder / "checksums.sha256"
-    _download(f"{V1_RELEASE}/checksums.sha256", manifest)
+    _download(f"{release}/checksums.sha256", manifest)
     checksums = {
         fields[1].lstrip("*"): fields[0]
         for line in manifest.read_text().splitlines()
@@ -61,7 +68,7 @@ def v1_assets(package, tmp_path_factory):
     }
     for name in V1_ASSETS:
         path = folder / name
-        _download(f"{V1_RELEASE}/{name}", path)
+        _download(f"{release}/{name}", path)
         _check_sha256(path, checksums[name])
     return folder
 
@@ -142,9 +149,8 @@ def test_arm64_standalone_install(package, container_factory):
 
 def test_replayos_clean_upgrade_and_remove(package, container_factory, replayos_image):
     container = container_factory(image=replayos_image, replayos=True)
-    container.copy("install.sh", "/root/install-new.sh")
     _device_storage(container)
-    install_package(container, package)
+    install_release(container, package, on_pi=True)
     assert_package_files(container, package)
     assert_desktop_launcher(container)
     container.exec("dpkg-query", "-W", "replay-frontend", "replay-control")
@@ -164,12 +170,17 @@ def test_replayos_clean_upgrade_and_remove(package, container_factory, replayos_
     container.exec("mkdir", "-p", "/etc/systemd/system/replay-control.service.d")
     container.exec("touch", "/etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf")
     container.exec("bash", "/root/install-new.sh", "--uninstall")
+    assert not container.exists("/etc/apt/sources.list.d/replay-control.sources")
     removed = container.exec("dpkg-query", "-W", "-f=${Status}", "replay-control", check=False)
     assert "install ok installed" not in removed.stdout
     assert container.exists("/etc/default/replay-control")
     assert container.read("/etc/replay-control/package-test-marker") == "user data survives upgrades"
     assert not container.exists("/etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf")
+    shared = "/media/nfs/.replay-control"
+    container.exec("mkdir", "-p", shared)
+    container.exec("touch", f"{shared}/storage-id")
     container.exec("bash", "/root/install-new.sh", "--purge", "--yes")
+    assert container.exists(f"{shared}/storage-id")
     for path in ("/etc/default/replay-control", "/etc/replay-control", "/var/lib/replay-control"):
         assert not container.exists(path), path
 
@@ -188,13 +199,15 @@ def test_real_v1_binary_upgrades_through_helper(package, container_factory, repl
     control = container.read(f"{stage}/DEBIAN/control")
     control = re.sub(r"^Version: .+$", "Version: 1.0.0", control, count=1, flags=re.MULTILINE)
     container.write(f"{stage}/DEBIAN/control", control + "\n")
-    container.exec("dpkg-deb", "--build", "--root-owner-group", stage, "/root/replay-control-v1.deb")
+    container.exec("dpkg-deb", "-Zgzip", "-z1", "--build", "--root-owner-group", stage, "/root/replay-control-v1.deb")
     container.exec("apt-get", "install", "-y", "/root/replay-control-v1.deb", env={"DEBIAN_FRONTEND": "noninteractive"})
     eventually(lambda: '"version":"1.0.0"' in container.http("/api/version")[1], "v1.0 application startup")
     container.write("/etc/replay-control/package-test-marker", "settings survive real upgrade\n")
     container.exec("cp", f"/root/{package.path.name}", "/tmp/current.deb")
     container.exec("/usr/lib/replay-control/package-update-deb", "/tmp/current.deb", package.app_version)
     assert container.read("/var/lib/replay-control/update-result") == f"ok:{package.app_version}"
+    assert container.http("/api/core/status")[0] == 401
+    assert container.http("/first-setup")[0] == 200
     assert container.read("/etc/replay-control/package-test-marker") == "settings survive real upgrade"
     assert json.loads(container.wait_http())["version"] == package.app_version
 
@@ -205,7 +218,7 @@ def test_archive_migration_and_failed_updates(package, container_factory, replay
     container.copy("tests/package/prepare-v1.sh", "/root/prepare-v1.sh")
     container.copy("install.sh", "/root/install-new.sh")
     container.exec("bash", "/root/prepare-v1.sh")
-    assert "Would extract binary" in container.output("bash", "/root/install-new.sh", "--local", "/root/v1.0.0", "--dry-run")
+    assert "Would install Debian package" in container.output("bash", "/root/install-new.sh", "--dry-run")
     assert "Would install Debian package" in container.output("bash", "/root/install-new.sh", "--package", f"/root/{package.path.name}", "--dry-run")
     direct = container.exec("apt-get", "install", "-y", f"/root/{package.path.name}", check=False, env={"DEBIAN_FRONTEND": "noninteractive"})
     assert direct.returncode != 0, "direct APT install bypassed archive migration"
@@ -240,6 +253,11 @@ def test_archive_migration_and_failed_updates(package, container_factory, replay
     assert 'font_size = "huge"' in container.read("/etc/replay-control/settings.cfg")
     assert container.read("/var/lib/replay-control/migration-retry-marker") == "copied on retry"
     assert container.exec("test", "-s", "/media/sd/.replay-control/user_data.db", check=False).returncode == 0
+    suffix = container.read("/media/sd/.replay-control/storage-id").split("-")[-1]
+    assert re.fullmatch("[0-9a-f]{8}", suffix)
+    migrated = f"/media/sd/.replay-control/storages/{suffix}/user_data.db"
+    assert container.exec("test", "-s", migrated, check=False).returncode == 0
+    assert container.exists(f"{migrated}.bak")
     libraries = container.output("find", "/var/lib/replay-control/storages", "-name", "library.db", "-size", "+0c").splitlines()
     assert libraries
     eventually(lambda: any("/var/lib/replay-control/storages/" in line and "/library.db" in line
@@ -270,3 +288,102 @@ def _check_update_failures(container, package):
     container.exec("cp", f"/root/{package.path.name}", "/tmp/interrupted.deb")
     container.exec("timeout", "-s", "TERM", "1", "/usr/lib/replay-control/package-update-deb", "/tmp/interrupted.deb", package.version, check=False)
     assert "failed:Package update was interrupted" in container.read("/var/lib/replay-control/update-result")
+
+
+def test_stable_menu_to_beta(package, container_factory, replayos_image, tmp_path_factory):
+    if "-beta." not in package.app_version:
+        pytest.skip("Requires a prerelease package")
+    container = container_factory(image=replayos_image, replayos=True)
+    _device_storage(container, mock_updates=True)
+    prepare_release(container, package)
+    assets = _archive_assets(tmp_path_factory, "1.3.2")
+    container.copy(assets, "/root/v1.3.2")
+    # Keep the verified archive installer byte-for-byte intact.
+    container.write("/usr/local/bin/curl", f"""#!/bin/bash
+origin={RELEASES}
+args=()
+for arg in "$@"; do
+    args+=("${{arg/#$origin/file:///root}}")
+done
+exec /usr/bin/curl "${{args[@]}}"
+""")
+    container.exec("chmod", "+x", "/usr/local/bin/curl")
+    settings = "/etc/replay-control/settings.cfg"
+    container.write(settings, 'analytics = "false"\nfirst_setup_done = "true"\nfont_size = "large"\nupdate_channel = "stable"\n')
+    container.exec("mkdir", "-p", "/media/sd/roms/sega_smd")
+    game = "/media/sd/roms/sega_smd/Example.md"
+    container.write(game, "sample")
+    installer = ["bash", "/root/install-new.sh"]
+    container.exec(*installer)
+    eventually(lambda: '"version":"1.3.2"' in container.http("/api/version", port=8080, secure=False)[1],
+               "1.3.2 archive startup")
+    assert container.exists("/usr/local/bin/replay-control-app")
+    assert not container.exists("/etc/apt/sources.list.d/replay-control.sources")
+    assert 'update_channel = "stable"' in container.read(settings)
+    container.exec("python3", "-c", """
+import sqlite3
+with sqlite3.connect('/media/sd/.replay-control/user_data.db') as db:
+    db.execute("INSERT INTO game_resource_link (system,rom_filename,link_id,url,title,resource_type,added_at) "
+               "VALUES ('sega_smd','Example.md','demo','https://example.org/','Demo','guide',1)")
+""")
+    container.exec(*installer, "--version", "beta")
+    assert not container.exists("/usr/local/bin/replay-control-app")
+    assert json.loads(container.wait_http())["version"] == package.app_version
+    assert "Suites: public" in container.read("/etc/apt/sources.list.d/replay-control.sources")
+    assert package_version(container, "deb") == package.version
+    _assert_migrated_data(container, settings, game)
+    next_path = os.environ.get("PACKAGE_TEST_NEXT_DEB")
+    if next_path:
+        _update_to_next_beta(container, Path(next_path))
+        _assert_migrated_data(container, settings, game)
+
+
+def _assert_migrated_data(container, settings, game):
+    assert container.read(game) == "sample"
+    preferences = container.read(settings)
+    assert 'font_size = "large"' in preferences
+    assert 'analytics = "false"' in preferences
+    assert re.findall(r'^update_channel = "([^"]+)"', preferences, re.M) == ["beta"]
+    container.exec("python3", "-c", """
+import sqlite3
+from pathlib import Path
+root = Path('/media/sd/.replay-control')
+storage = (root / 'storage-id').read_text().strip().split('-')[-1]
+db = root / 'storages' / storage / 'user_data.db'
+with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as conn:
+    assert conn.execute("SELECT url FROM game_resource_link WHERE link_id='demo'").fetchone() == ('https://example.org/',)
+""")
+
+
+def _update_to_next_beta(container, path):
+    version = command("dpkg-deb", "--field", path, "Version").stdout.strip()
+    package = Package(path, "deb", "arm64", version)
+    container.copy(path, f"/root/{path.name}")
+    prepare_mock_release(container, package)
+    container.exec("chpasswd", input="root:integration-test\n")
+
+    def call(name, data=""):
+        route = container.output("grep", "-aoE", f"/sfn/{name}[0-9]+", "/usr/bin/replay-control-app").splitlines()[0]
+        return container.output("curl", "-kfSs", "--max-time", "300", "-c", "/run/test.cookies",
+                                "-b", "/run/test.cookies", "-H", "Sec-Fetch-Site: same-origin",
+                                "-H", "Accept: application/x-www-form-urlencoded", "--data", data,
+                                f"https://127.0.0.1:8443{route}")
+
+    call("login_admin", "password=integration-test")
+    assert "beta" in call("get_update_channel")
+    source = "/etc/apt/sources.list.d/replay-control.sources"
+    call("save_update_channel", "channel=stable")
+    assert "Suites: public" in container.read(source).splitlines()
+    assert package.app_version not in call("check_for_updates")
+    call("save_update_channel", "channel=beta")
+    assert "Suites: public" in container.read(source).splitlines()
+    available = call("check_for_updates")
+    assert package.app_version in available, available
+    previous_pid = container.read("/run/replay-control-test.pid")
+    response = call("start_update", f"tag=v{package.app_version}")
+    assert "ServerError" not in response, response
+    eventually(lambda: package_version(container, "deb") == version, "APT upgrade", timeout=180)
+    eventually(lambda: json.loads(container.wait_http())["version"] == package.app_version, "beta startup")
+    assert container.read("/run/replay-control-test.pid") != previous_pid
+    eventually(lambda: container.read("/var/lib/replay-control/update-result") == f"ok:{package.app_version}",
+               "beta update result")

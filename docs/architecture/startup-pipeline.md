@@ -74,7 +74,9 @@ The download-then-refresh path (`spawn_external_metadata_download_and_refresh`) 
 
 Claims `Activity::Startup { phase: Scanning }`. Works directly with the DB and filesystem (no request-time cache layer) to avoid circular dependencies.
 
-Startup runs a full recursive walk over every `visible_systems()` platform,
+Startup checks the stored enrichment version before walking the library. A new catalog or matcher forces discovery and enrichment in that same pass, reusing stored hashes. Only a complete pass records the new version. Startup counts downloaded media once after all systems finish.
+
+With unchanged inputs, startup runs a full recursive walk over every `visible_systems()` platform,
 then reconciles only systems whose durable scan fingerprint changed or whose
 previous pipeline state was incomplete:
 
@@ -111,13 +113,15 @@ For hash-eligible cartridge systems, scan inputs include stored CRC rows for tha
 
 CRC identity work runs after the per-system scan/enrichment write, not inside the filesystem discovery writer closure. While it runs, the activity banner shows "Matching ROMs" progress based on 200-row mini-batches. Rebuild and rescan requests are blocked until identity finishes, so normal user actions do not cancel long NFS reads. Storage changes still cancel the identity phase through `storage_generation`, and unresolved rows remain retryable. The worker count defaults to 2 for every storage class, with an advanced override via `REPLAY_CONTROL_IDENTITY_WORKERS` (valid range: 1-4). Keep this bounded: the goal is to overlap storage latency without creating excessive CPU or I/O contention.
 
-`populate_all_systems` no longer pre-walks the filesystem to count systems; it iterates `visible_systems()` directly and lets each per-system call decide what to write (strict reconcile rule). Empty walks on local storage reconcile to empty meta; on NFS they return `Err` and preserve stored state. See `replay-control-app/src/api/library/mod.rs` and the per-system reconcile tests there.
+`populate_all_systems` no longer pre-walks the filesystem to count systems; it iterates `visible_systems()` directly and lets each per-system call decide what to write (strict reconcile rule). Empty walks on local storage reconcile to empty meta; on NFS they return `Err` and preserve stored state. See `crates/app/src/api/library/mod.rs` and the per-system reconcile tests there.
 
 Long startup, rescan, rebuild, and watcher scans capture a storage generation token before they start. If `redetect_storage()` swaps storage, closes/reopens DB pools, or moves into a configured-storage error state, the generation changes. In-flight scans stop at the next system boundary or before the per-system DB write/enrichment step, so stale results cannot land in the wrong active storage DB. Cancellation preserves already-completed systems and leaves untouched systems' existing stored rows in place.
 
 ROM file changes made by the user while a scan, rebuild, or identity pass is already running are not treated as a consistency guarantee for that same pass. The supported recovery is a later manual rescan after file changes settle.
 
-After all systems are reconciled, the pipeline continues directly into thumbnail-index recovery. WAL databases rely on SQLite's automatic checkpointing, so startup no longer forces a broad post-scan `library_pool.checkpoint()`.
+The media count also records filenames in each thumbnail directory. When an exact filename misses, game details reuse that list and check only plausible matches on disk. This avoids repeated directory walks on exFAT. The list refreshes when the directory modification time changes. A storage switch clears the lists, and a rescan rebuilds them even if timestamps stayed the same. Orphan cleanup always walks the live directories.
+
+The pipeline then continues into thumbnail-index recovery. WAL databases rely on SQLite's automatic checkpointing, so startup no longer forces a broad post-scan `library_pool.checkpoint()`.
 
 ## Phase 3: Thumbnail Index Rebuild
 
@@ -151,9 +155,11 @@ On a **standalone host**, the RePlayOS config watcher is inactive. The selected 
 
 **Method**: `spawn_rom_watcher()`
 
-Only starts for local storage kinds (SD, USB, NVMe) -- skipped for NFS because inotify doesn't detect changes from other NFS clients.
+ROM and library directories are registered independently for local storage. A failed registration retries every 10 seconds. NFS directories are skipped because inotify cannot reliably detect changes from other clients.
 
-Uses `notify::recommended_watcher` in recursive mode on the `roms/` directory. Events are debounced (3-second window) to batch rapid filesystem changes (bulk copy). On change:
+RePlayOS owns migration from `roms/_favorites` and `roms/_recent` to `library/favorites` and `library/recent` on the selected data drive. Once `library/` exists, Replay Control waits for missing directories there. Changing data location refreshes the lists and connected browsers without reopening the ROM databases.
+
+Uses `notify::recommended_watcher` in recursive mode on local roots. Events are debounced (3-second window) to batch rapid filesystem changes (bulk copy). On change:
 
 - Extracts the affected system folder name from the event path.
 - Invalidates in-memory/user caches without pre-clearing durable rows.

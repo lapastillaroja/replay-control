@@ -6,29 +6,49 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: 'Tag to build and release (e.g. v0.3.0)'
+        description: 'Tag to build and release (e.g. v2.0.0-beta.1)'
         required: true
         type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build and release (e.g. v0.3.0)'
+        description: 'Tag to build and release (e.g. v2.0.0-beta.1)'
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   site:
+    outputs:
+      audience: ${{ steps.audience.outputs.audience }}
+    if: vars.RC2_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-22.04
     steps:
+      - name: Require an RC2 stable or beta tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
+
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+
+      - name: Read the release audience from the tag
+        id: audience
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          audience=$(scripts/release-audience.sh "$TAG")
+          echo "audience=$audience" >> "$GITHUB_OUTPUT"
+
+      - name: Require the public update certificate in the release tag
+        run: test -s packaging/replay-control.asc
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -50,7 +70,9 @@ jobs:
           sudo apt-get install -y brotli mold p7zip-full unzip
 
       - name: Install wasm-bindgen-cli
-        run: cargo install wasm-bindgen-cli@0.2.130
+        run: |
+          version=$(scripts/wasm-bindgen-version.sh)
+          cargo install --locked "wasm-bindgen-cli@$version"
 
       # Ubuntu 22.04's wasm-opt corrupts wasm-bindgen's externref table.
       - name: Install Binaryen 132
@@ -106,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -130,7 +152,14 @@ jobs:
           fi
 
       - name: Build ${{ matrix.arch }} server
-        run: ./build.sh '${{ matrix.build_arg }}' --server-only
+        env:
+          RC_INSIDER_PUBLIC_KEY: ${{ vars.RC_INSIDER_PUBLIC_KEY }}
+        run: |
+          [[ "$RC_INSIDER_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]] || {
+            echo "Set the offline RC Insider verification key before releasing." >&2
+            exit 1
+          }
+          ./build.sh '${{ matrix.build_arg }}' --server-only
 
       - name: Pack server artifact
         run: tar -czf 'release-${{ matrix.arch }}.tar.gz' -C '${{ matrix.binary_dir }}' replay-control-app
@@ -147,7 +176,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -165,9 +194,7 @@ jobs:
       - name: Install Flatpak build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --user --if-not-exists flathub \
-            https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo apt-get install -y flatpak appstream-compose
 
       - name: Build Flatpak bundle
         run: ./scripts/package-flatpak.sh
@@ -178,13 +205,15 @@ jobs:
           retention-days: 1
           path: replay-control-*.flatpak
 
-  publish:
+  packages:
     needs: [server, flatpak]
+    permissions:
+      contents: read
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -202,43 +231,115 @@ jobs:
       - name: Install package tools
         run: sudo apt-get update && sudo apt-get install -y dpkg-dev rpm
 
-      - name: Package release archives
+      - name: Build release packages
+        env:
+          tag: ${{ inputs.tag || github.ref_name }}
         run: |
-          tag="${{ inputs.tag || github.ref_name }}"
-          app_version=$(cargo metadata --no-deps --format-version 1 | \
-            python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "replay-control-app"))')
-          if [[ "$tag" != "v$app_version" ]]; then
-            echo "Release tag $tag does not match app version v$app_version" >&2
+          ./scripts/package-deb.sh "$tag" arm64
+          ./scripts/package-deb.sh "$tag" amd64
+          ./scripts/package-rpm.sh "$tag"
+          mkdir unsigned
+          cp replay-control_*.deb replay-control-*.rpm replay-control-*.flatpak install.sh unsigned/
+          cp packaging/replay-control.asc unsigned/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-packages
+          retention-days: 1
+          compression-level: 0
+          path: unsigned/
+
+  sign:
+    needs: [site, packages]
+    runs-on: ubuntu-24.04
+    environment: packages
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-packages
+          path: assets
+
+      - name: Verify the release tag used the approved public certificate
+        run: |
+          cmp packaging/replay-control.asc assets/replay-control.asc
+          rm assets/replay-control.asc
+
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm flatpak ostree gnupg
+
+      - name: Sign RC2 assets and repository indexes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+          PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
+          AUDIENCE: ${{ needs.site.outputs.audience }}
+        run: python3 scripts/sign-packages.py "$TAG" assets repository --audience "$AUDIENCE"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-packages
+          retention-days: 3
+          compression-level: 0
+          path: |
+            assets/
+            repository/
+
+  publish:
+    needs: sign
+    outputs:
+      publish_container: ${{ steps.settings.outputs.publish_container }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    environment: packages
+    concurrency:
+      group: replay-control-package-publication
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-packages
+          path: signed
+
+      - name: Check publication settings
+        id: settings
+        env:
+          CONTAINER: ${{ vars.CONTAINER_PUBLISH_ENABLED }}
+          ENABLED: ${{ vars.PACKAGE_PUBLISH_ENABLED }}
+        run: |
+          python3 -m pip install 'boto3>=1.36,<2'
+          python3 scripts/publish_packages.py "$TAG" signed/repository
+          if [[ "$ENABLED" != true ]]; then
+            echo "Package publication is disabled. Review the signed artifact before enabling."
             exit 1
           fi
-          ./scripts/package-deb.sh "${{ inputs.tag || github.ref_name }}" arm64
-          ./scripts/package-deb.sh "${{ inputs.tag || github.ref_name }}" amd64
-          ./scripts/package-rpm.sh "${{ inputs.tag || github.ref_name }}"
-          tar -czf replay-control-app-aarch64-linux.tar.gz \
-              -C target/aarch64-unknown-linux-gnu/release \
-              replay-control-app
+          if [[ "$CONTAINER" == true ]]; then
+            echo "publish_container=true" >> "$GITHUB_OUTPUT"
+          fi
+          cmp packaging/replay-control.asc signed/assets/replay-control.asc || {
+            echo "Commit the approved public signing key in packaging/replay-control.asc before publishing." >&2
+            exit 1
+          }
 
-          tar -czf replay-site.tar.gz \
-              -C target \
-              site
-
-          tar -czf replay-catalog.tar.gz catalog.sqlite
-
-          sha256sum \
-              replay-control-app-aarch64-linux.tar.gz \
-              replay-site.tar.gz \
-              replay-catalog.tar.gz \
-              replay-control_*_arm64.deb \
-              replay-control_*_amd64.deb \
-              replay-control-*-1.x86_64.rpm \
-              replay-control-*.flatpak \
-              install.sh \
-              > checksums.sha256
-
-      - name: Upload to GitHub Release
+      - name: Upload and verify the GitHub draft
+        working-directory: signed/assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           # A rerun may repair an incomplete draft, but replacing assets on a
           # published release would expose a mixed set during the upload.
@@ -256,43 +357,49 @@ jobs:
               --generate-notes \
               --draft
           fi
-          gh release upload "$TAG" \
-            replay-control-app-aarch64-linux.tar.gz \
-            replay-site.tar.gz \
-            replay-catalog.tar.gz \
-            replay-control_*_arm64.deb \
-            replay-control_*_amd64.deb \
-            replay-control-*-1.x86_64.rpm \
-            replay-control-*.flatpak \
-            install.sh \
-            checksums.sha256 \
-            --clobber
+          gh release upload "$TAG" ./* --clobber
 
           # Check what GitHub actually serves while the release is still a
-          # draft. All release assets are covered by checksums.sha256.
+          # draft. Compare the detached signature separately.
           release_assets_dir=$(mktemp -d)
           trap 'rm -rf "$release_assets_dir"' EXIT
           gh release download "$TAG" \
             --repo "${{ github.repository }}" \
             --dir "$release_assets_dir"
           cmp checksums.sha256 "$release_assets_dir/checksums.sha256"
+          cmp checksums.sha256.asc "$release_assets_dir/checksums.sha256.asc"
           (cd "$release_assets_dir" && sha256sum -c checksums.sha256)
           expected_assets=$(awk '{print $2}' checksums.sha256 | sort)
           actual_assets=$(find "$release_assets_dir" -maxdepth 1 -type f \
-            ! -name checksums.sha256 -printf '%f\n' | sort)
+            ! -name checksums.sha256 ! -name checksums.sha256.asc -printf '%f\n' | sort)
           if [[ "$actual_assets" != "$expected_assets" ]]; then
             echo "Release asset set does not match checksums.sha256" >&2
             exit 1
           fi
 
+      - name: Publish to R2 and verify downloads from packages.replaycontrol.com
+        env:
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python3 scripts/publish_packages.py "$TAG" signed/repository --publish
+
+      - name: Publish the verified GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           # release-plz created the release as a draft (git_release_draft).
           # Publish only after the uploaded assets pass checksum verification.
           # Maintenance releases must not replace a newer stable major.
-          if [[ "$TAG" == *-* ]]; then
+          audience=$(cat signed/assets/audience.txt)
+          if [[ "$TAG" == *-* || "$audience" != public ]]; then
+            title="$TAG"
+            if [[ "$audience" != public ]]; then title="[${audience^}] $TAG"; fi
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
               --draft=false \
-              --prerelease \
+              --title "$title" --prerelease \
               --latest=false
           else
             latest=true
@@ -303,6 +410,62 @@ jobs:
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
               --draft=false \
-              --prerelease=false \
+              --title "$TAG" --prerelease=false \
               --latest="$latest"
           fi
+
+  container:
+    needs: publish
+    if: needs.publish.outputs.publish_container == 'true'
+    runs-on: ubuntu-24.04
+    environment: packages
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    concurrency:
+      group: replay-control-container-publication
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-packages
+          path: signed
+      - name: Verify signed packages and stage runtime files
+        env:
+          PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+        run: |
+          python3 -m pip install 'boto3>=1.36,<2'
+          python3 scripts/publish_packages.py "$TAG" signed/repository
+          scripts/container-context.sh image signed/assets/*.deb
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Publish and sign the multi-architecture image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          version=${TAG#v}
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.version=$version" \
+            -t "$IMAGE:$version" --metadata-file metadata.json image
+          digest=$(jq -er '."containerimage.digest"' metadata.json)
+          cosign sign --yes "$IMAGE@$digest"
+          channels=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
+            --json tagName,isPrerelease | python3 -c '
+          import json, sys
+          from scripts.publish_packages import container_tags
+          print(*container_tags(sys.argv[1], json.load(sys.stdin), sys.argv[2]))
+          ' "$version" "$(cat signed/assets/audience.txt)")
+          for channel in $channels; do
+            docker buildx imagetools create --tag "$IMAGE:$channel" "$IMAGE@$digest"
+          done

@@ -1927,6 +1927,7 @@
  },
  {
   "hashes": [
+   "3fdd8c688bb6b3ac86d3565db0067268",
    "4859ec2b18c4fabf489eb570c1d7d326",
    "60e55697da19bb160316ec290a7a7437"
   ],
@@ -2013,6 +2014,7 @@
  {
   "hashes": [
    "3d4537f6a0542f781e408bd5440d23dd",
+   "4da667a8825fe94692fbdfb5e43a8a8f",
    "9f95ba738b04685e093e5a2c9ac77a23",
    "ef3df5f544c31b74dc6ecfa7a562917b"
   ],
@@ -3636,6 +3638,14 @@
  },
  {
   "hashes": [
+   "5aa012cf540a5267d6adea6659764441"
+  ],
+  "num_achievements": 30,
+  "ra_id": "36563",
+  "title": "Spirou"
+ },
+ {
+  "hashes": [
    "58e1cd396548b0e57b0514d8bec066d9"
   ],
   "num_achievements": 27,
@@ -3947,6 +3957,14 @@
  },
  {
   "hashes": [
+   "c21058af21efc29413797f0a2c532e16"
+  ],
+  "num_achievements": 20,
+  "ra_id": "2462",
+  "title": "The Incredible Crash Dummies"
+ },
+ {
+  "hashes": [
    "70cd582d3b1f15cb251620203d8b00c9"
   ],
   "num_achievements": 28,
@@ -3958,7 +3976,8 @@
    "5bc0913d533000522c7c9cac1ef6f97f",
    "69d643bf4e37b3c133518517338b6a1c",
    "8b7af1a8ca96c74301d633e0ce83ba0b",
-   "ae08c1f73f822116060ef58293b94ed8"
+   "ae08c1f73f822116060ef58293b94ed8",
+   "c4360f89e2b09a21307fe864258ecab7"
   ],
   "num_achievements": 52,
   "ra_id": "669",
@@ -4336,6 +4355,15 @@
   "num_achievements": 20,
   "ra_id": "5606",
   "title": "WWF Superstars"
+ },
+ {
+  "hashes": [
+   "988516a3d733132af304b1c6710a923a",
+   "db24c76ac8d32cd23ce3a00519ba874f"
+  ],
+  "num_achievements": 30,
+  "ra_id": "16553",
+  "title": "X"
  },
  {
   "hashes": [

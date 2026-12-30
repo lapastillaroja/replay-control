@@ -1,0 +1,149 @@
+{
+  "$schema": "../../schemas/community-metadata.schema.json",
+  "entries": [
+    {
+      "filename_stem": "Alone in the Dark - Derceto Redux",
+      "display_name": "Alone in the Dark - Derceto Redux",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/alone-in-the-dark-derceto-redux/boxart-207c58170b20589e.jpg",
+      "year": 1992,
+      "developer": "RTA",
+      "publisher": "Infogrames",
+      "genre": "Adventure / Survival Horror",
+      "players": 1,
+      "coop": false,
+      "description": "Explore Derceto as Emily Hartwood or Edward Carnby in RTA’s reworking of the 1992 survival horror game by Infogrames. Mark rooms on your floor maps, push furniture into place and use the gamepad to turn on your heels or face an enemy. The creator of RePlayOS brings new textures, fog, shadows and dynamic lamplight to the mansion. Choose room ambience, CD audio or AdLib music and play at 60 FPS in the original 4:3 format.",
+      "tags": ["native-port", "derceto-redux"]
+    },
+    {
+      "filename_stem": "Castle of Illusion",
+      "display_name": "Castle of Illusion",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/castle-of-illusion/boxart-03685c9b14f371cb.jpg",
+      "year": 2013,
+      "developer": "SEGA Studios Australia",
+      "publisher": "SEGA",
+      "genre": "Platform",
+      "players": 1,
+      "coop": false,
+      "description": "Mickey searches the rooms of Mizrabel’s castle for the seven gems he needs to rescue Minnie. This remake turns the original Mega Drive stages into a mix of side-scrolling paths and 3D chases. The RePlayOS port replaces touch prompts with gamepad hints and runs at 60 FPS by default.",
+      "tags": ["native-port", "remake"]
+    },
+    {
+      "filename_stem": "Duke Nukem II",
+      "display_name": "Duke Nukem II",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/duke-nukem-ii/boxart-da96fe84397ff3cf.png",
+      "year": 1993,
+      "developer": "Apogee Software",
+      "publisher": "Apogee Software",
+      "genre": "Run & Gun",
+      "players": 1,
+      "coop": false,
+      "description": "Break out of an alien prison and blast through the Rigelatins’ bases. The flamethrower doubles as a jetpack if you aim it at the floor. The RePlayOS port uses RigelEngine by lethal-guitar and contributors, with Classic and Enhanced modes.",
+      "tags": ["native-port", "rigelengine"]
+    },
+    {
+      "filename_stem": "Guns of Fury",
+      "display_name": "Guns of Fury",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/guns-of-fury/boxart-8f6e8c0bc46a223c.jpg",
+      "year": 2025,
+      "developer": "Gelato Games Ltd",
+      "publisher": "Gelato Games Ltd",
+      "genre": "Run & Gun / Metroidvania",
+      "players": 1,
+      "coop": false,
+      "description": "Fight through a corporation’s sprawling facilities, commandeer mechs and return to sealed passages with newly acquired weapons and abilities.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "L'Abbaye des Morts",
+      "display_name": "L'Abbaye des Morts",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/labbaye-des-morts/boxart-cd2f0e77c346c860.jpg",
+      "year": 2010,
+      "developer": "Locomalito",
+      "genre": "Platform / Exploration",
+      "players": 1,
+      "coop": false,
+      "description": "Fleeing crusaders, Jean Raymond takes shelter in an abandoned church. Read the clues left in its underground chambers and time each jump to escape the creatures below. Music and illustrations by Gryzor87.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "Maldita Castilla",
+      "display_name": "Maldita Castilla",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/maldita-castilla/boxart-2934c58ea4c08538.jpg",
+      "year": 2012,
+      "developer": "Locomalito",
+      "genre": "Platform / Action",
+      "players": 1,
+      "coop": false,
+      "description": "As Don Ramiro, hurl swords at monsters from Iberian folklore on the road to Tolomera. Gryzor87 composed the music for Locomalito’s arcade adventure.",
+      "tags": ["gamemaker", "anygm"],
+      "manuals": [
+        {
+          "title": "Maldita Castilla",
+          "url": "https://locomalito.com/files/maldita-castilla-manual.pdf",
+          "mime_type": "application/pdf"
+        }
+      ]
+    },
+    {
+      "filename_stem": "Momodora",
+      "display_name": "Momodora",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/momodora/boxart-9b6d53a9c913b5d1.png",
+      "year": 2010,
+      "developer": "rdein",
+      "genre": "Platform / Action",
+      "players": 1,
+      "coop": false,
+      "description": "In Momodora I, the first game in the series, Isadora enters a forbidden land in search of a way to bring her mother back to life.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "Samurai Gunn",
+      "display_name": "Samurai GUNN",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/samurai-gunn/boxart-fc07f84c211614de.jpg",
+      "year": 2013,
+      "developer": "Beau Blyth, Doseone",
+      "publisher": "SCRAMBLER",
+      "genre": "Fighting",
+      "players": 4,
+      "coop": true,
+      "description": "Each samurai enters the arena with a sword and three bullets. Deflect a shot with a well-timed slash, or knock a rival into the water to soak their gun.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "Spelunky Classic",
+      "display_name": "Spelunky Classic",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/spelunky-classic/boxart-6a867bd7a2b876f8.jpg",
+      "year": 2008,
+      "developer": "Derek Yu",
+      "genre": "Platform / Roguelike",
+      "players": 1,
+      "coop": false,
+      "description": "Descend into a cave that changes with every attempt. Use bombs to open shortcuts and ropes to climb back out of trouble in Derek Yu’s original freeware adventure.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "Verminian Trap",
+      "display_name": "Verminian Trap",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/verminian-trap/boxart-af3c600b50744786.jpg",
+      "year": 2013,
+      "developer": "Locomalito",
+      "genre": "Shooter / Maze",
+      "players": 4,
+      "coop": true,
+      "description": "Stranded on a planet overrun by giant insects, hold out for rescue in a single-screen maze. Up to four players can join forces or compete. Music by Gryzor87.",
+      "tags": ["gamemaker", "anygm"]
+    },
+    {
+      "filename_stem": "Viriax",
+      "display_name": "Viriax",
+      "boxart_url": "https://assets.replaycontrol.com/native_games/viriax/boxart-2f4b3ed88b5cac98.jpg",
+      "year": 2011,
+      "developer": "Locomalito",
+      "genre": "Platform",
+      "players": 1,
+      "coop": false,
+      "description": "Guide a virus up through the human body. Each move drains energy, so collect red blood cells and hunt for mutations on the way to the brain. Music by Gryzor87.",
+      "tags": ["gamemaker", "anygm"]
+    }
+  ]
+}

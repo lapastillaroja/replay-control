@@ -18,6 +18,27 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def test_search_minimum_ignores_spaces_and_counts_unicode(page, seeded_game):
+    goto_hydrated(page, "/search?q=%20S%20")
+    hint = page.locator(".search-page p.empty-state[role=status]")
+    expect(hint).to_be_visible()
+    query = page.locator(".search-page-input")
+    query.fill("Se")
+    expect(page.locator(".search-group")).to_contain_text("E2E Seed Game")
+    calls = []
+    page.on("request", lambda request: calls.append(request.url))
+    query.fill("　日　")
+    expect(hint).to_be_visible()
+    expect(page.locator(".search-group")).to_have_count(0)
+    assert not any(
+        f"/sfn/{name}" in url
+        for url in calls
+        for name in ("global_search", "search_by_board", "search_by_developer")
+    )
+    query.fill("日本")
+    expect(hint).to_have_count(0)
+
+
 def test_search_finds_seeded_game_and_handles_no_results(page, seeded_game):
     # "E2E Seed Game.nes" -> display name "E2E Seed Game"; findable by "Seed".
     goto_hydrated(page, "/search?q=Seed")

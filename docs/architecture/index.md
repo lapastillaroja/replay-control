@@ -1,6 +1,6 @@
 # Architecture
 
-Replay Control is a Leptos 0.7 SSR web application for managing retro game libraries on RePlayOS. The codebase is split into three crates inside a Cargo workspace.
+Replay Control is a Leptos 0.8 SSR web application for managing retro game libraries on RePlayOS. The Cargo workspace groups the app, two libraries and two build tools under `crates/`. The libretro TV core uses a separate workspace.
 
 ---
 
@@ -12,7 +12,7 @@ Replay Control is a Leptos 0.7 SSR web application for managing retro game libra
 - [Library Build Pipeline](library-build-pipeline.md) — Scan/rescan/rebuild design, deferred identity, temporary-table reconcile
 - [Database Schema](database-schema.md) — SQLite tables, indexes, and migrations
 - [Server Functions](server-functions.md) — Leptos SSR, resource patterns, response caching
-- [Connection Pooling](connection-pooling.md) — deadpool-sqlite setup and exFAT safety
+- [Connection Pooling](connection-pooling.md) — deadpool setup and exFAT safety
 - [Enrichment](enrichment.md) — Box art, genre, rating population pipeline
 - [Arcade Boards](arcade-boards.md) — Board attribution from MAME/FBNeo sourcefiles, the fused spelling table, the board-merge priority
 - [ROM Classification](rom-classification.md) — Filename parsing and tier assignment

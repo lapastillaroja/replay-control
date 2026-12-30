@@ -1,8 +1,8 @@
 # Server Functions and SSR
 
-Defined across `replay-control-app/src/main.rs`, `src/pages/`, and `src/server_fns/`.
+Defined across `crates/app/src/main.rs`, `src/pages/`, and `src/server_fns/`.
 
-## Leptos 0.7 SSR with WASM Hydration
+## Leptos 0.8 SSR with WASM Hydration
 
 The app uses server-side rendering with client-side WASM hydration. Six build profiles handle this:
 
@@ -69,21 +69,27 @@ let recommendations = Resource::new(|| (), |_| server_fns::get_recommendations(6
 
 The active-game overrides, Link Play, and Insider panels use `LocalResource` inside a shared `ClientOnly` boundary. The page shell is server-rendered; these panels mount after hydration and contain their own loading/error boundaries.
 
-This is also a workaround for the current Leptos 0.7 nested streaming path: when these panels were built inside the page's async `Suspend`, the server emitted a nested loading fallback without the markers expected by hydration. Merely changing `Resource` to `LocalResource` did not fix it. Revisit the client-only boundary when upgrading the rendering framework, with both direct loads and SPA navigation covered by the device browser regression test.
+This is also a workaround for the nested streaming behavior observed with Leptos 0.7: when these panels were built inside the page's async `Suspend`, the server emitted a nested loading fallback without the markers expected by hydration. Merely changing `Resource` to `LocalResource` did not fix it. Revisit the client-only boundary when upgrading the rendering framework, with both direct loads and SPA navigation covered by the device browser regression test.
 
 ### RePlayOS capabilities
 
-`get_replay_capabilities` reads `get_info` and the global `get_config` snapshot without exposing the token or hardware details. `DeviceCapabilities` evaluates the shared `ReplayFeature` mapping: version support comes first, then Insider access for mapped systems, then Vulkan hardware support and Insider access, then the selected global `video_engine` for GameCube, Wii, Triforce, and PS2. RePlayOS currently exposes Vulkan only on Raspberry Pi 5; `get_info` does not provide a dedicated Vulkan hardware flag, so RC derives that check from `model`. An unlisted `vulkan` ID is treated as public on supported hardware, not as proof of unavailability. Game settings and basic playtime retain the 1.8.0 baseline; newer systems and Link Play require 2.0.0, while Wii, Triforce, and Virtual Boy first appear in 2.0.52. An unknown version disables gated controls with an explanation.
+`get_replay_capabilities` reads `get_info` and the global `get_config` snapshot without exposing the token or hardware details. `DeviceCapabilities` evaluates the shared `ReplayFeature` mapping: version support comes first, then Insider access for mapped systems, then Vulkan hardware support and Insider access, then the selected global `video_engine` for GameCube, Wii, Triforce, and PS2. RePlayOS currently exposes Vulkan only on Raspberry Pi 5; `get_info` does not provide a dedicated Vulkan hardware flag, so RC derives that check from `model`. An unlisted `vulkan` ID is treated as public on supported hardware, not as proof of unavailability. All features require RePlayOS 2.2.19 or newer. An unknown version disables gated controls with an explanation.
 
-RePlayOS 2.1 promotes GameCube, Wii, Triforce, and Vulkan out of Insider; RC's unlisted-feature policy handles the promotion without a hardcoded 2.1 exception. PS2 remains listed as Insider-only. The launch gate still checks Pi 5 hardware and selected Vulkan renderer for all four systems.
+RC reads the immediate folder profile only for games in subdirectories. A root-level game has no folder target. A 409 Configuration Unavailable means the folder does not apply, while a successful response with `configured: false` means the folder has no saved profile. Other errors propagate to the panel.
 
-On 2.1+, RC reads the immediate folder profile only for games in subdirectories. A root-level game has no folder target. A 409 Configuration Unavailable means the folder does not apply, while a successful response with `configured: false` means the folder has no saved profile. Other errors propagate to the panel.
-
-For a system RC maps to an `insider_features` ID, a listed ID requires `insider_enabled: true`; an unlisted ID is public on a supported RePlayOS version, including after promotion out of Insider. A missing list is treated as empty. Other 2.0 features such as Link Play use only their version gate. Older 1.8 responses have no Insider fields and are restricted by version first. Wii and Triforce provisionally share GameCube's `gamecube` ID because all three use RePlayOS's Dolphin core; Virtual Boy is version-gated but not Insider-gated. RePlayOS's feature list is independent of token activation, so absence alone cannot distinguish a public promotion from unsupported hardware.
+For a system RC maps to an `insider_features` ID, a listed ID requires `insider_enabled: true`; an unlisted ID is public on a supported RePlayOS version, including after promotion out of Insider. A missing list is treated as empty. Wii and Triforce provisionally share GameCube's `gamecube` ID because all three use RePlayOS's Dolphin core; Virtual Boy is version-gated but not Insider-gated. RePlayOS's feature list is independent of token activation, so absence alone cannot distinguish a public promotion from unsupported hardware.
 
 The browser shares one capability snapshot across launch controls, refreshing on Net Control connection changes and every minute while connected. Request failures are not treated as legacy responses. The launch server function checks fresh capabilities before sending `load_game`, so a stale browser snapshot cannot bypass the gate. Link Play reads and writes enforce the same policy server-side. Expanded playtime metrics use optional fields: absent means unavailable, while an explicit zero remains zero. Their availability does not depend on a guessed version cutoff. Library reads, metadata enrichment, and Replay Control's own update channel do not use this gate.
 
-Active-game settings retain the preflight `get_status` identity check on all supported versions. The Game and System views share the same managed controls; the latter writes `type=core` for the active system and display type. Saves send only changed options, avoiding unnecessary `default` entries and settings files. On RePlayOS 2.1+, `get_status.screen_type` determines the resolved CRT/LCD display even when `video_mode` is Automatic; on older builds the configured video mode remains the fallback. CRT omits the LCD-only integer scaling and video filtering controls and rejects writes to them. RePlayOS resolves saved settings in Game → Folder → System → Default order; saved Game settings mask the whole System set even when every managed value is `default`. Each view offers removal when its own scope has a saved file. Removal checks the active identity, selects the CRT or LCD game or system settings file, removes the entire file including emulator options, and restarts the game through Net Control. RC currently uses direct-file removal. RePlayOS 2.1 also offers guarded deletion through `delete_config`. Automatic mode on older builds removes only when the matching file exists in exactly one display directory. If both match, it fails without deleting either. On RePlayOS 2.0 or newer, writes include the exact target identity (`system` for core, `system` and full `game_file` for game). RePlayOS verifies the target immediately before writing and returns `409 Target Changed` if it changed; the server function maps it to the existing `GameChanged` outcome. On 1.8, it uses the original unguarded API request after the preflight check. The Link Play panel reads its four values from `get_config?type=replay`, so TV-side changes appear on the next load. Discovery defaults to enabled when its API config key is absent, following the current RePlayOS 2 contract.
+Native Games requires a Pi 4 or 5. RC gates Native Games and ScummVM archives at the documented 2.2.19 release. The two Insider ports require positive membership even when the device omits the feature list. Both the UI and server check the extension.
+
+The settings editor reads the current game and screen before and after loading the settings. RePlayOS includes the immediate folder for nested games and reports the active screen via `screen_type`. Saved sets take precedence in Game → Folder → System order. A saved set uses global values for its defaults. Forms share saved values and keep their edits separate.
+
+RC checks the model and active display before exposing or saving filter options. Analog filtering supports CRT on Pi 4 and 5. Display filtering on CRT requires a 31 kHz profile and at least 480 lines, a conservative estimate because the API omits horizontal frequency.
+
+Saves send only changed options. Writes guard the system and, for Game and Folder, the full game path. RePlayOS uses the same guards for `delete_config`. A rejection never triggers local deletion. A missing file refreshes the panel. A confirmed deletion restarts the game after rechecking its identity.
+
+Link Play reads its four values from `get_config?type=replay`. Discovery defaults to enabled when the key is absent.
 
 ### Skeleton Loaders
 
@@ -104,7 +110,7 @@ Non-blocking resources use `<Suspense>` with skeleton fallbacks. The pattern:
 
 ## Response Cache
 
-Defined in `replay-control-app/src/api/response_cache.rs`.
+Defined in `crates/app/src/api/response_cache.rs`.
 
 A `ResponseCache` on `AppState` caches fully assembled server function responses with a 10-second TTL:
 
@@ -129,7 +135,7 @@ Do not wrap the route body in an empty `Suspense` only to satisfy now-playing re
 
 ## Now-Playing Runtime Model
 
-The detector lives in `replay-control-app/src/api/now_playing.rs` and polls the official RePlayOS `get_status` endpoint through `ReplayApi`. It only polls when both conditions are true:
+The detector lives in `crates/app/src/api/now_playing.rs` and polls the official RePlayOS `get_status` endpoint through `ReplayApi`. It only polls when both conditions are true:
 
 - `ReplayApiStatus` is `Active`, which means Net Control is reachable and authorized.
 - At least one browser is subscribed to the now-playing SSE stream.

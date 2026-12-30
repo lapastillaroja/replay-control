@@ -5,41 +5,28 @@ Verifies the update banner, check button, channel switching,
 and skip functionality on the Settings page.
 """
 
+import os
+
+import pytest
 from playwright.sync_api import expect
 
 from conftest import (
     MOCK_BETA_VERSION,
     MOCK_STABLE_VERSION,
     SEL_BANNER,
-    SEL_CHANNEL_SELECT,
+    SEL_BETA,
     click_check,
     confirm_in_app_dialog,
+    exec_cmd,
     get_pi_version,
     goto_settings,
     set_channel,
     wait_for_banner,
     wait_for_banner_text,
 )
-from mock_github import MOCK_MAJOR_VERSION
 
 
 class TestUpdateBanner:
-
-    def test_major_upgrade_is_informational(self, clean_pi, page):
-        goto_settings(page)
-        click_check(page)
-        banner = wait_for_banner(page)
-        notice = page.locator(".major-upgrade")
-        expect(notice).to_contain_text(MOCK_MAJOR_VERSION)
-        if MOCK_MAJOR_VERSION == "2.0.0":
-            expect(notice).to_contain_text("Upgrade to get new features.")
-            expect(notice).to_contain_text("for a limited time.")
-        else:
-            expect(notice).not_to_contain_text("updates for 1.x")
-        expect(notice.locator("a")).to_have_attribute("href", "https://replaycontrol.com/")
-        expect(notice.locator("button")).to_have_count(0)
-        expect(banner).not_to_contain_text(MOCK_MAJOR_VERSION)
-        expect(banner.locator('a[href="/updating"]')).to_be_visible()
 
     def test_banner_appears_after_check(self, clean_pi, page):
         goto_settings(page)
@@ -80,9 +67,7 @@ class TestSkipVersion:
         page.locator(".update-skip-link").click()
         confirm_in_app_dialog(page, "Skip this version")
         expect(banner).not_to_be_visible(timeout=5000)
-        expect(page.locator(".major-upgrade")).to_contain_text(MOCK_MAJOR_VERSION)
         goto_settings(page)
-        expect(page.locator(".major-upgrade")).to_contain_text(MOCK_MAJOR_VERSION)
         expect(banner).not_to_be_visible()
 
 
@@ -94,7 +79,7 @@ class TestChannelSwitch:
         banner = wait_for_banner(page)
         assert MOCK_BETA_VERSION in banner.text_content()
 
-        page.locator(SEL_CHANNEL_SELECT).last.select_option("stable")
+        page.locator(SEL_BETA).last.uncheck()
 
         # Re-check should show stable version
         wait_for_banner_text(page, MOCK_STABLE_VERSION)
@@ -104,10 +89,9 @@ class TestChannelSwitch:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
-        page.locator(SEL_CHANNEL_SELECT).last.select_option("beta")
+        page.locator(SEL_BETA).last.check()
 
         # Re-check should show higher beta version
         wait_for_banner_text(page, MOCK_BETA_VERSION)
@@ -127,8 +111,7 @@ class TestCheckButton:
         goto_settings(page)
         click_check(page)
 
-        banner = wait_for_banner(page)
-        assert MOCK_STABLE_VERSION in banner.text_content()
+        banner = wait_for_banner_text(page, MOCK_STABLE_VERSION)
         # Betas are hidden behind a toggle on the stable channel, not absent
         # from the DOM — the toggle's own label ("Show beta releases") always
         # contains the word "beta", so assert the beta *version* is what's
@@ -149,32 +132,51 @@ class TestVersionDisplay:
 
 class TestStableUpdate:
 
-    def test_stable_banner_shows_version(self, clean_pi, page):
-        set_channel("stable")
+    def test_restart_on_stable_discards_cached_beta(self, clean_pi, page):
         goto_settings(page)
         click_check(page)
+        wait_for_banner_text(page, MOCK_BETA_VERSION)
 
-        banner = wait_for_banner(page)
-        text = banner.text_content()
-        assert MOCK_STABLE_VERSION in text
-        assert MOCK_BETA_VERSION not in text
-
-
-class TestChannelDropdown:
-
-    def test_channel_dropdown_visible(self, clean_pi, page):
+        set_channel("stable")
         goto_settings(page)
+        title = page.locator(f"{SEL_BANNER} .update-banner-title")
+        expect(title.filter(has_text=MOCK_BETA_VERSION)).to_have_count(0)
+        click_check(page)
+        wait_for_banner_text(page, MOCK_STABLE_VERSION)
 
-        select = page.locator(SEL_CHANNEL_SELECT)
-        expect(select).to_be_visible(timeout=5000)
-        options = select.locator("option").all()
-        assert len(options) == 2
+
+class TestUpdatePreferences:
+
+    def test_independent_update_options(self, clean_pi, page):
+        goto_settings(page)
+        expect(page.locator(SEL_BETA)).to_be_checked()
+        expect(page.locator(".update-early")).to_be_disabled()
+        expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.")
+
+    @pytest.mark.skipif(os.getenv("BUILD_PROFILE") != "debug", reason="Uses development Insider access")
+    def test_early_access_and_beta_are_independent(self, clean_pi, page):
+        exec_cmd("echo 'export REPLAY_CONTROL_DEV_ROOT=/tmp/rc-dev' >> /etc/default/replay-control")
+        try:
+            set_channel("stable")
+            goto_settings(page)
+            page.locator(".update-early").check()
+            wait_for_banner_text(page, "9.8.0")
+            page.locator(SEL_BETA).check()
+            wait_for_banner_text(page, "9.8.1-beta.1")
+            expect(page.locator(SEL_BANNER)).not_to_contain_text("9.8.2")
+        finally:
+            exec_cmd("sed -i '/REPLAY_CONTROL_DEV_ROOT/d' /etc/default/replay-control")
+        set_channel("insiders-beta")
+        goto_settings(page)
+        expect(page.locator(".update-early")).to_be_disabled()
+        wait_for_banner_text(page, MOCK_BETA_VERSION)
 
     def test_channel_switch_triggers_recheck(self, clean_pi, page):
         set_channel("stable")
         goto_settings(page)
 
-        page.locator(SEL_CHANNEL_SELECT).select_option("beta")
+        click_check(page)
+        page.locator(SEL_BETA).check()
 
         # Banner should appear or refresh after the channel change.
         wait_for_banner_text(page, MOCK_BETA_VERSION)

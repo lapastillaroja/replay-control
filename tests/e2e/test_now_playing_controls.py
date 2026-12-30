@@ -1,28 +1,21 @@
-"""Read-only, opt-in check against an already loaded multidisc game."""
+"""Read-only checks for a loaded multidisc game on the fixture or an opt-in device."""
 
 import os
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PI_URL
+from conftest import CONTAINER, open_authenticated
 
 
 @pytest.mark.skipif(
-    not os.environ.get("ACTIVE_MULTIDISC_GAME"),
+    not CONTAINER and not os.environ.get("ACTIVE_MULTIDISC_GAME"),
     reason="requires an already loaded multidisc game",
 )
-def test_more_panel_has_save_states_without_disc_management(page):
+def test_more_panel_has_save_states_without_disc_management(page, running_game):
     requests = []
     page.on("request", lambda request: requests.append(request.url))
-    page.goto(PI_URL, wait_until="domcontentloaded", timeout=60000)
-    page.locator(".initial-loading-shell").wait_for(state="hidden", timeout=120000)
-    if "/login" in page.url:
-        password = page.locator("#login-admin-password")
-        password.fill(os.environ.get("PI_PASS", "replayos"))
-        page.locator("form").filter(has=password).locator("button").click()
-        page.wait_for_url(lambda url: "/login" not in str(url), timeout=60000)
-        page.locator(".initial-loading-shell").wait_for(state="hidden", timeout=120000)
+    open_authenticated(page, "/")
 
     # Keep the read-only disc indicator, but no disc-changing controls.
     expect(page.locator(".now-playing-bar-disc")).to_be_visible(timeout=30000)

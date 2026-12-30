@@ -258,6 +258,14 @@
     "video_index": true
   },
   {
+    "normalized_title": "cotton100",
+    "page_title": "Märchen Adventure Cotton 100%"
+  },
+  {
+    "normalized_title": "cotton2",
+    "page_title": "Cotton 2: Magical Night Dreams"
+  },
+  {
     "normalized_title": "cotton2magicalnightdreams",
     "page_title": "Cotton 2: Magical Night Dreams"
   },
@@ -664,6 +672,10 @@
     "normalized_title": "flamezapperkotsujin",
     "page_title": "Flame Zapper Kotsujin",
     "video_index": true
+  },
+  {
+    "normalized_title": "foxflarenight",
+    "page_title": "Fox Flare Night"
   },
   {
     "normalized_title": "franticallyforbiddenfruit",
@@ -1226,6 +1238,10 @@
   {
     "normalized_title": "mysticalpowerplant",
     "page_title": "Mystical Power Plant"
+  },
+  {
+    "normalized_title": "märchenadventurecotton100",
+    "page_title": "Märchen Adventure Cotton 100%"
   },
   {
     "normalized_title": "namco",

@@ -5,13 +5,13 @@ Four SQLite databases:
 - **catalog.sqlite** — read-only, bundled with the binary; built from upstream DATs/XMLs at compile time (No-Intro, MAME, FBNeo, Flycast, Wikidata, etc.).
 - **library.db** — rebuildable library index at `/var/lib/replay-control/storages/<storage-id>/library.db` on the host SD. Centralised + keyed by a stable per-storage id so it stays on ext4/WAL and survives storage swaps. See [Design Decision #15](design-decisions.md#15-library-db-centralised-on-the-host-sd-keyed-by-storage-id).
 - **external_metadata.db** — host-global at `/var/lib/replay-control/external_metadata.db`. Holds source-derived data that's identical across storages (provider metadata/resources, libretro thumbnail manifests, source-version stamps). Read **only by enrichment** — never at request time.
-- **user_data.db** — persistent user customizations at `<storage>/.replay-control/user_data.db`. Stays on the ROM storage so it travels with the ROMs; never auto-deleted.
+- **user_data.db** — persistent customizations for the selected collection and data location.
 
-Schema defined in `tools/build-catalog/src/main.rs` (catalog), `replay-control-core-server/src/library/db/mod.rs` (library), `replay-control-core-server/src/external_metadata.rs` (external metadata), and `replay-control-core-server/src/user_data/db.rs` (user data).
+Schema defined in `crates/build-catalog/src/main.rs` (catalog), `crates/core-server/src/library/db/mod.rs` (library), `crates/core-server/src/external_metadata.rs` (external metadata), and `crates/core-server/src/user_data/db.rs` (user data).
 
 ## catalog.sqlite
 
-Read-only, mounted via the catalog pool (`replay-control-core-server/src/catalog_pool.rs`). Lives next to the binary on disk; auto-update swaps it atomically alongside the binary on each release.
+Read-only, mounted via the catalog pool (`crates/core-server/src/catalog_pool.rs`). Lives next to the binary on disk; auto-update swaps it atomically alongside the binary on each release.
 
 ### arcade_game
 
@@ -37,7 +37,7 @@ One row per `(rom_name, source)`. Each upstream curates ROMs in its own style �
 
 #### Per-system arcade merge
 
-`replay-control-core-server/src/game/arcade_db.rs` exposes `lookup_arcade_game(system, rom_name)` and `lookup_arcade_games_batch(system, &[rom_names])`. Both return a single merged `ArcadeGameInfo` per ROM, built from the up-to-four source rows for that ROM.
+`crates/core-server/src/game/arcade_db.rs` exposes `lookup_arcade_game(system, rom_name)` and `lookup_arcade_games_batch(system, &[rom_names])`. Both return a single merged `ArcadeGameInfo` per ROM, built from the up-to-four source rows for that ROM.
 
 The priority order per system lives in `replay_control_core::systems::arcade_source_priority`:
 
@@ -119,24 +119,28 @@ Alternate names for canonical console games. Used to seed `library.db.game_alias
 
 **Sample usage**: catalog matching loads aliases for a matched `canonical_game_id` and inserts them into `library.db.game_alias` for search/detail enrichment.
 
+### scummvm_name
+
+A shared lookup for ScummVM and Native Games launchers and archives. The primary key `id` stores the lowercase filename ID without its extension. Each alias maps directly to a display `title`. Ambiguous short IDs are omitted.
+
 ### series_entry
 
-Wikidata-derived series/franchise relationships.
+One row per game, platform and series membership. The matcher loads the table once and normalizes each distinct game title in memory. The catalog has no per-title lookup index.
 
 | Column | Type | Purpose |
 |--------|------|---------|
-| id | INTEGER | Surrogate primary key |
-| game_title | TEXT | Source game title |
-| series_name | TEXT | Series/franchise name |
-| system | TEXT | RePlay system folder |
-| series_order | INTEGER | Position in series, nullable |
-| follows | TEXT | Previous game title, if known |
-| followed_by | TEXT | Next game title, if known |
-| normalized_title | TEXT | Normalized title for matching |
-
-**PRIMARY KEY**: `id`
-
-**Index**: `idx_se_system ON series_entry(system, normalized_title)` — supports per-system series lookup for a matched game.
+| system | TEXT | RePlayOS system folder |
+| platform_inferred | INTEGER | Distinguishes arcade title guesses from explicit platforms |
+| game_id | TEXT | Wikidata game ID shared by ports |
+| game_title | TEXT | Source title |
+| aliases | TEXT | JSON array of alternate titles |
+| series_id | TEXT | Wikidata franchise ID |
+| series_name | TEXT | Franchise label |
+| series_order | INTEGER | Optional position in the series |
+| follows_id | TEXT | Previous game ID |
+| follows | TEXT | Previous game label, including missing games |
+| followed_by_id | TEXT | Next game ID |
+| followed_by | TEXT | Next game label, including missing games |
 
 ### arcade_release_date
 
@@ -216,7 +220,7 @@ Rationale: an earlier read-time L3 fallback wrote the result of a silent walker 
 
 The strict reconcile rule (`scan_and_reconcile_system`) closes the matching writer-side vector: a successful filesystem read replaces stored rows for that system, but a failed read returns `Err` and preserves stored state. Rebuild and watcher paths additionally **do not pre-clear durable rows** — strict reconcile is only safe when there are stored rows to fall back on. The SQL-level zero-overwrite guard in `save_system_meta` is belt-and-suspenders.
 
-The type-level split between `LibraryReadPool` and `LibraryWritePool` makes the rule a compile-time invariant for SSR/HTTP handlers (they only see the read pool). The regression suite at `replay-control-app/tests/cold_nfs_tests.rs` plus the per-system reconcile tests in `replay-control-app/src/api/library/mod.rs` lock in the runtime invariants.
+The type-level split between `LibraryReadPool` and `LibraryWritePool` makes the rule a compile-time invariant for SSR/HTTP handlers (they only see the read pool). The regression suite at `crates/app/tests/cold_nfs_tests.rs` plus the per-system reconcile tests in `crates/app/src/api/library/mod.rs` lock in the runtime invariants.
 
 ### game_library
 
@@ -270,6 +274,7 @@ Primary game catalog. One row per ROM file. Populated by the scan pipeline, enri
 | `idx_game_library_genre_group` | `(system, genre_group) WHERE genre_group != ''` | Genre group filtering |
 | `idx_game_library_series_key` | `(series_key) WHERE series_key != ''` | series_siblings |
 | `idx_game_library_developer_title` | `(developer, base_title) WHERE developer != ''` | find_developer_matches, games_by_developer, top_developers |
+| `idx_game_library_ports` | `(base_title, system)` for ordinary releases | Cross-system availability |
 | `idx_game_library_base_title` | `(system, base_title) WHERE base_title != ''` | regional_variants, translations, hacks, specials, find_best_rom |
 | `idx_game_library_identity_pending` | `(system, identity_state) WHERE identity_state IN (2, 3, 6)` | pending/running/failed identity recovery |
 | `idx_game_library_cooperative` | `(system, cooperative) WHERE cooperative = 1` | coop_only filter, random_coop_games |
@@ -290,6 +295,10 @@ Per-system scan metadata. Used by `system_summaries` to derive UI counts and by 
 | thumbnail_state | INTEGER | Per-system thumbnail planning/download state |
 
 **PRIMARY KEY**: `system`
+
+### active_covers
+
+A disposable copy of the selected user database's cover overrides, keyed by system and ROM filename. Replay Control refreshes it on startup, data switches, recovery and cover changes. Game lists prefer this URL over the automatic match in `game_library.box_art_url`. Enrichment only updates the automatic match.
 
 ### game_library_system_stats
 
@@ -417,7 +426,9 @@ Durable per-storage artwork download queue. Rebuild/rescan queues missing artwor
 | system | TEXT | System folder name (PK part 1, FK to `game_library`) |
 | rom_filename | TEXT | ROM filename (PK part 2, FK to `game_library`) |
 | kind | TEXT | Libretro image kind (`Named_Boxarts`, `Named_Titles`, `Named_Snaps`) |
-| filename | TEXT | Manifest filename stem |
+| filename | TEXT | Libretro manifest stem or URL-derived community image stem |
+| community_url | TEXT | Public HTTPS URL for community jobs, otherwise NULL |
+| plan_id | INTEGER | Identifies jobs retained by the latest plan for this system |
 | repo_url_name | TEXT | URL-safe libretro-thumbnails repository name |
 | branch | TEXT | Repository branch |
 | is_symlink | INTEGER | Whether the manifest entry is a symlink |
@@ -442,7 +453,7 @@ Small rebuildable counter table used by library build phases.
 
 | Column | Type | Purpose |
 |--------|------|---------|
-| name | TEXT | Counter name; currently `scan_token` |
+| name | TEXT | Counter name, either `scan_token` or `thumbnail_plan` |
 | next_value | INTEGER | Next monotonic value to allocate |
 
 **PRIMARY KEY**: `name`
@@ -498,21 +509,16 @@ Franchise/series relationships (from Wikidata). Links games that belong to the s
 |--------|------|---------|
 | system | TEXT | PK part 1 |
 | base_title | TEXT | PK part 2 |
-| series_name | TEXT | Series identifier (PK part 3) |
+| series_id | TEXT | Wikidata series ID (PK part 3) |
+| series_name | TEXT | Display label |
+| game_id | TEXT | Wikidata game ID, null for franchise-only matches |
+| edition | INTEGER | Prefer the original when several editions match |
 | series_order | INTEGER | Position in series (nullable) |
 | source | TEXT | Data source |
-| follows_base_title | TEXT | Previous game in chain |
-| followed_by_base_title | TEXT | Next game in chain |
+| follows_id / followed_by_id | TEXT | Previous and next game IDs |
+| follows_base_title / followed_by_base_title | TEXT | Local titles or catalog labels for navigation |
 
-**PRIMARY KEY**: `(system, base_title, series_name)`
-
-**Indexes**:
-
-| Index | Columns | Covers |
-|-------|---------|--------|
-| `idx_game_series_name` | `(series_name COLLATE NOCASE)` | Series name lookups |
-| `idx_game_series_system` | `(system, series_name)` | System-scoped series queries |
-| `idx_game_series_order` | `(series_name, series_order) WHERE series_order IS NOT NULL` | Neighbor lookups, max order queries |
+The primary key is `(system, base_title, series_id)`. Indexes on `series_id` and `game_id` support cross-system discovery and installment lookup. A partial index on `(series_id, series_order)` covers positions with known ordinals.
 
 ### library_meta
 
@@ -546,7 +552,7 @@ Records the applied schema version. Used by the downgrade guard: `LibraryDb::ope
 
 ## external_metadata.db
 
-Host-global. Lives at `/var/lib/replay-control/external_metadata.db`. Holds source-derived metadata that doesn't depend on which storage is mounted (provider metadata/resources + libretro thumbnail manifests + source-version stamps). Schema in `replay-control-core-server/src/external_metadata.rs`.
+Host-global. Lives at `/var/lib/replay-control/external_metadata.db`. Holds source-derived metadata that doesn't depend on which storage is mounted (provider metadata/resources + libretro thumbnail manifests + source-version stamps). Schema in `crates/core-server/src/external_metadata.rs`.
 
 Read mostly by enrichment, metadata maintenance, thumbnail planning, and box-art variant lookups. Normal game-detail/list request paths read `library.db`. Exposed on `AppState::external_metadata_pool` with a 2-reader / 1-writer pool.
 
@@ -657,7 +663,21 @@ Known keys:
 
 ## user_data.db
 
-Defined in `replay-control-core-server/src/user_data/db.rs`. Separate from library.db so user choices survive metadata clears and rebuilds.
+Defined in `crates/core-server/src/user_data/db.rs`. Separate from library.db so user choices survive metadata clears and rebuilds.
+
+### playlist and playlist_game
+
+Each playlist has a UUIDv7 stored as a 16-byte BLOB. URLs use the canonical UUID. An optional search definition distinguishes Smart Playlists from manual lists. Shelf order, visibility and artwork belong to the playlist. New items and per-type quotas are handled in one transaction on the user data writer.
+
+Manual membership is unique by playlist, system and filename. Each row retains a display title, position, time added and any known CRC32 and RetroAchievements hash. Browsing never writes to either database.
+
+After library identity work, reconciliation looks up each game using the existing `(system, rom_filename)` index. It accepts an exact filename match unless a known CRC32 or RetroAchievements hash conflicts. If all entries match, no system scan is needed.
+
+For missing or conflicting entries with a known CRC32 or hash, reconciliation groups the entries by system and scans each affected system once in `library.db`. In-memory maps match candidates by CRC32 or hash. Only a single compatible candidate can relink a game. Missing and ambiguous entries remain visible for later recovery.
+
+RePlayOS stores this database in `<data location>/.replay-control/storages/<8 hex digits>/`. The suffix comes from the ROM storage ID. The host keeps the full ID for the library index and a `user-data-migrated` receipt beside that index. On first use, the server stages a checked SQLite snapshot and owned files on the destination filesystem, then renames the directory into place. An existing destination takes priority. The original files remain intact. Standalone continues to use `<selected folder>/.replay-control/`.
+
+Back up the user database together with `uploads/playlists/` and `manuals/`. Uploaded covers are bounded WebP files named by playlist UUID. They live outside the rebuildable thumbnail cache.
 
 ### box_art_overrides
 
@@ -696,7 +716,7 @@ User-saved video links for games.
 
 ### game_manual_resource
 
-User-saved manual resources for a game. Downloaded manuals are stored under `<storage>/.replay-control/manuals/` and tracked here; uploaded manuals use the same table. Legacy manuals found in `<storage>/manuals` remain read-only and are not inserted.
+User-saved manual resources for a game. Downloaded manuals are stored under `manuals/` beside the user database and tracked here; uploaded manuals use the same table. Legacy manuals found in `<storage>/manuals` remain read-only and are not inserted.
 
 | Column | Type | Purpose |
 |--------|------|---------|
@@ -709,7 +729,7 @@ User-saved manual resources for a game. Downloaded manuals are stored under `<st
 | origin | TEXT | `"downloaded"` or `"upload"` |
 | provider | TEXT | Optional source/provider attribution for downloaded manuals, e.g. `"retrokit"` or `"mister_manuals"` |
 | url | TEXT | Source URL for downloaded manuals |
-| storage_path | TEXT | Relative path under `.replay-control/manuals` |
+| storage_path | TEXT | Relative path under `manuals/` |
 | original_filename | TEXT | Original upload/download filename when known |
 | languages | TEXT | Comma-separated language tags |
 | mime_type | TEXT | Validated content type (`application/pdf` or `text/plain`) |

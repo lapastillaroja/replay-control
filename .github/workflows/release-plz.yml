@@ -34,6 +34,7 @@ jobs:
   # Create git tag + GitHub Release when version is bumped manually.
   # Release-plz checks if the current version already has a tag — if so, no-op.
   release:
+    if: github.ref == 'refs/heads/release/1.x' || vars.RC2_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.release-plz.outputs.releases_created }}
@@ -45,6 +46,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Require the public update certificate before creating an RC2 tag
+        if: github.ref == 'refs/heads/main'
+        run: |
+          test -s packaging/replay-control.asc
+          scripts/release-audience.sh "v$(bash scripts/app-version.sh)"
+
       - id: release-plz
         uses: release-plz/action@v0.5
         with:
@@ -54,6 +61,10 @@ jobs:
 
   # Chain the build workflow — tags created via GitHub API don't trigger push:tags events
   build:
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     needs: release
     if: needs.release.outputs.released == 'true'
     uses: ./.github/workflows/build-release.yml

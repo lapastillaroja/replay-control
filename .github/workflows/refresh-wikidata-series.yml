@@ -54,6 +54,7 @@ jobs:
           # up. ~75 min leaves ~45 min of the 120-min job for the catalog
           # build and PR steps, while letting it ride out several ~1000s
           # WDQS throttle windows on the shared CI egress IP.
+          WIKIDATA_SEQUEL_EXPORT: /tmp/series-links.json
           WDQS_MAX_TOTAL_WAIT_SECS: "4500"
         run: |
           mkdir -p data/wikidata
@@ -71,14 +72,23 @@ jobs:
 
           path = Path("data/wikidata/series.json")
           rows = json.loads(path.read_text(encoding="utf-8"))
-          required = {"game_title", "series_name", "system", "series_order", "follows", "followed_by"}
+          required = {"game_title", "series_name", "system", "series_order", "follows", "followed_by",
+                      "game_id", "series_id", "follows_id", "followed_by_id", "aliases", "platform_inferred"}
           if not rows:
               raise SystemExit("series snapshot is empty")
-          missing = [idx for idx, row in enumerate(rows) if set(row) != required]
+          missing = [idx for idx, row in enumerate(rows) if row.keys() - {"parent_series_id"} != required]
           if missing:
               raise SystemExit(f"rows with unexpected shape: {missing[:10]}")
           print(f"validated {len(rows)} Wikidata series rows")
           PY
+
+      - name: Audit series and sequel links
+        run: python3 scripts/audit-wikidata-series.py --links /tmp/series-links.json > /tmp/series-review.csv
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: series-review
+          path: /tmp/series-review.csv
 
       - name: Build catalog with refreshed snapshot
         # Throwaway catalog to validate the refreshed snapshot; this job has no

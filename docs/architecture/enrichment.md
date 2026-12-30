@@ -1,7 +1,7 @@
 # Enrichment Pipeline
 
-Pure data logic in `replay-control-core-server/src/library/enrichment.rs` plus image resolution in `replay-control-core-server/src/library/thumbnails/resolution.rs`.
-App orchestration in `replay-control-app/src/api/library/enrichment.rs`.
+Pure data logic in `crates/core-server/src/library/enrichment.rs` plus image resolution in `crates/core-server/src/library/thumbnails/resolution.rs`.
+App orchestration in `crates/app/src/api/library/enrichment.rs`.
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Pure data + native I/O — no web server state, no broadcast channels:
 - **`build_image_index()`** — pure filesystem walk + libretro manifest fold. Takes pre-loaded `Vec<(url_name, branch, Vec<ThumbnailManifestEntry>)>`; doesn't acquire any pool.
 - **`format_box_art_url()`** — converts a relative path to a URL path (`/media/{system}/...`).
 
-### App (`replay-control-app/src/api/library/`)
+### App (`crates/app/src/api/library/`)
 
 Thin orchestration wrapper that handles AppState, pool access, and side effects:
 
@@ -69,19 +69,20 @@ Each ROM may map to one or two normalized-title candidates; `match_launchbox_row
 
 ## Image Index
 
-`ImageIndex` (in `image_resolution.rs`) wraps:
+`ImageIndex` combines two sources for automatic matches.
 
 - **`DirIndex`** — `<storage>/.replay-control/media/<system>/boxart/` directory walk with four matching tiers (exact stem, case-insensitive, fuzzy `base_title`, version-stripped) plus an aggressive-normalization tier and an aggressive-compact tier (last-resort for spaces-vs-no-spaces mismatches like `"Galaga '88"` ↔ `"Galaga88"`).
-- **`db_paths`** — user box-art overrides from `user_data.db.box_art_overrides` (highest priority).
 - **`manifest`** — `ManifestFuzzyIndex` built from pre-loaded libretro repo data, used for on-demand image downloads when no local image exists.
 
-Built fresh per enrichment pass; not cached across requests.
+Each enrichment pass builds a fresh index. Library reads apply the [active cover selections](database-schema.md#active_covers) over the automatic matches.
 
 ## Box Art Resolution at Request Time
 
 `box_art_url` in `game_library` stores a URL path like `/media/snes/boxart/Name.png`. This is a pre-resolved path set during enrichment — there is no filesystem lookup at request time.
 
-If the enrichment pipeline finds no local image but the thumbnail manifest (from libretro) has a match, it queues a background download via `queue_on_demand_download()`. The download runs via the `ThumbnailDownloadOrchestrator`, saves the image to disk, updates `box_art_url` in the DB, and invalidates the response cache. The art appears on the next page load.
+Enrichment selects one community resource per game and image type, checking the game before its parent. A URL hash identifies the local file, so a rescan can reuse it offline. Missing images enter the same durable queue as Libretro matches. Each system refresh reconciles jobs against its new plan and preserves failed attempt counts for unchanged sources.
+
+The thumbnail worker checks public HTTPS destinations, limits community downloads to 8 MiB and decodes at most two images concurrently. It rejects dimensions above 4096 pixels, scales the longest side to at most 1280 pixels and saves a PNG atomically. Only a still-current job can update the library. The worker invalidates cached responses so the new artwork appears on the next page load.
 
 ## Data Sources
 

@@ -6,13 +6,13 @@ The core technical stack and infrastructure that powers Replay Control. For perf
 
 Host identity is detected once at startup from `/opt/replay` and sent to the browser as `HostKind` (`device` or `standalone`). It controls RePlayOS-only features. Storage is resolved separately: RePlayOS follows the active storage in `/media/sd/config/replay.cfg`; standalone uses a selected folder containing `roms/`. An explicit storage path cannot change the host identity.
 
-On standalone packages, a saved browser choice takes precedence over `REPLAY_STORAGE_PATH`, which optionally preconfigures the first path. Without a path, the package serves the local storage selector before creating `AppState`. Direct binary runs require a path. Package ownership is checked separately by the updater to choose APT, DNF, or the archive update path.
+On standalone packages, a saved browser choice takes precedence over `REPLAY_STORAGE_PATH`, which optionally preconfigures the first path. Without a path, the package serves the local storage selector before creating `AppState`. Direct binary runs require a path. Package ownership is checked separately by the updater to select APT or DNF. Unmanaged builds cannot update in place.
 
 The standalone storage ID combines the filesystem identity with the canonical selected folder path, so separate folders on one disk have separate host-side `library.db` indexes. The ID is persisted in each folder's `.replay-control/storage-id`, which keeps it stable after a move. Legacy standalone IDs derived only from the filesystem are replaced on first use; their indexes are rebuilt from ROMs while `user_data.db` and media stay in the selected folder. RePlayOS storage IDs retain their filesystem-based derivation.
 
 ## Crates
 
-The codebase is split into four crates inside a Cargo workspace.
+The Rust 2024 workspace under `crates/` contains the app, two libraries and two command-line tools. The libretro core has a separate workspace and release profile.
 
 ### replay-control-core (pure library)
 
@@ -26,10 +26,10 @@ This crate is the default home for new code. If code touches SQLite, fs, HTTP, o
 
 ### replay-control-core-server (native library)
 
-Server-only native implementation. Compiled for native targets only (never wasm). Pulls `rusqlite`, `deadpool-sqlite`, `tokio`, `reqwest`, and optional `quick-xml` for metadata-library tooling. Contains:
+Server-only native implementation. Compiled for native targets only (never wasm). Pulls `rusqlite`, `deadpool`, `tokio`, `reqwest`, and optional `quick-xml` for metadata-library tooling. Contains:
 
-- **DbPool**: generic `deadpool-sqlite` wrapper with read/write pools, journal mode detection, internal `WriteGate` (auto-activated on DELETE-mode pools only), `try_read`/`try_write` returning typed `DbError`, and atomic lifecycle (`reset_to_empty`, `replace_with_file`, drained `close`/`reopen`). App constructs `library_pool`, `external_metadata_pool`, and `user_data_pool` on top, sized 3 / 2 / 1 readers respectively.
-- **Catalog pool**: async read-only `deadpool-sqlite` pool for the bundled `catalog.sqlite` (game databases, arcade DB, series DB)
+- **DbPool**: generic `deadpool` wrapper with read/write pools, journal mode detection, internal `WriteGate` (auto-activated on DELETE-mode pools only), `try_read`/`try_write` returning typed `DbError`, and atomic lifecycle (`reset_to_empty`, `replace_with_file`, drained `close`/`reopen`). App constructs `library_pool`, `external_metadata_pool`, and `user_data_pool` on top, sized 3 / 2 / 1 readers respectively.
+- **Catalog pool**: async read-only `deadpool` pool for the bundled `catalog.sqlite` (game databases, arcade DB, series DB)
 - **Game DB queries**: native SQL lookups for arcade/console metadata, display name resolution, release dates
 - **Library scanning + uploads**: ROM discovery, favorites/recents I/O, hashing, disc-group detection, `roms::write_rom` for upload writes
 - **Metadata pipeline**: LaunchBox XML parsing (`launchbox::run_bulk_import` bridges sync XML parsing to the async pool, `import_launchbox_aliases` writes the alias table), thumbnail manifest download, image resolution, library DB writes, `thumbnails::update_image_paths_from_disk`
@@ -46,7 +46,7 @@ Feature-gated: the `library` feature enables `quick-xml` and `chd` (LaunchBox XM
 
 ### replay-control-app (web application)
 
-Leptos 0.7 SSR + WASM hydration app built on Axum. Depends on `replay-control-core` unconditionally (both SSR and hydrate builds) and on `replay-control-core-server` only when the `ssr` feature is active. Contains:
+Leptos 0.8 SSR + WASM hydration app built on Axum. Depends on `replay-control-core` unconditionally (both SSR and hydrate builds) and on `replay-control-core-server` only when the `ssr` feature is active. Contains:
 
 - **Server functions**: ~70 registered server functions for all UI data needs
 - **API layer** (`src/api/`): `AppState` (owns the `DbPool` instances + activity broadcast), background pipeline + filesystem watchers, activity system, durable library population (`api/library/`), thin Axum handlers (upload, recents, favorites, etc.). Pure I/O — pool wrappers, update HTTP, ROM writes, pipeline cores — lives in core-server.
@@ -63,27 +63,27 @@ Standalone cdylib (not in the workspace) that implements the libretro API. Runs 
 
 | Concern | Path |
 |---------|------|
-| App entry point | `replay-control-app/src/main.rs` |
-| AppState (owns pool instances) | `replay-control-app/src/api/mod.rs` |
-| DbPool / SqliteManager | `replay-control-core-server/src/db_pool.rs` |
-| Storage id (`<kind>-<8 hex>`) | `replay-control-core-server/src/storage_id.rs` |
-| Central data dir resolver | `replay-control-core-server/src/data_dir.rs` |
-| Background pipeline + watchers | `replay-control-app/src/api/background.rs` |
-| Update polling + asset download (HTTP/fs) | `replay-control-core-server/src/update.rs` |
-| Activity system | `replay-control-app/src/api/activity.rs` |
-| App-side enrichment orchestration | `replay-control-app/src/api/library/enrichment.rs` |
-| Image resolution | `replay-control-core-server/src/library/thumbnails/resolution.rs` |
-| DB schema | `replay-control-core-server/src/library/db/mod.rs` |
-| User data DB | `replay-control-core-server/src/user_data/db.rs` |
-| Catalog pool | `replay-control-core-server/src/catalog_pool.rs` |
-| ROM tag parsing | `replay-control-core/src/game/rom_tags.rs` |
-| Image matching | `replay-control-core-server/src/library/thumbnails/matching.rs` |
-| HTTP client | `replay-control-core-server/src/http.rs` |
-| Shared test fixtures | `replay-control-core-server/src/test_utils.rs` |
+| App entry point | `crates/app/src/main.rs` |
+| AppState (owns pool instances) | `crates/app/src/api/mod.rs` |
+| DbPool / SqliteManager | `crates/core-server/src/db_pool.rs` |
+| Storage id (`<kind>-<8 hex>`) | `crates/core/src/storage_id.rs` |
+| Central data dir resolver | `crates/core-server/src/data_dir.rs` |
+| Background pipeline + watchers | `crates/app/src/api/background/mod.rs` |
+| Update polling + asset download (HTTP/fs) | `crates/core-server/src/update.rs` |
+| Activity system | `crates/app/src/api/activity.rs` |
+| App-side enrichment orchestration | `crates/app/src/api/library/enrichment.rs` |
+| Image resolution | `crates/core-server/src/library/thumbnails/resolution.rs` |
+| DB schema | `crates/core-server/src/library/db/mod.rs` |
+| User data DB | `crates/core-server/src/user_data/db.rs` |
+| Catalog pool | `crates/core-server/src/catalog_pool.rs` |
+| ROM tag parsing | `crates/core/src/game/rom_tags.rs` |
+| Image matching | `crates/core-server/src/library/thumbnails/matching.rs` |
+| HTTP client | `crates/core-server/src/http.rs` |
+| Shared test fixtures | `crates/core-server/src/test_utils.rs` |
 
 ## Stack
 
-**Leptos 0.7 SSR with WASM hydration** — the server renders full HTML pages on the Pi, then the browser hydrates with a lightweight WASM bundle for client-side interactivity. Six compilation profiles handle the dual-target build:
+**Leptos 0.8 SSR with WASM hydration** — the server renders full HTML pages on the Pi, then the browser hydrates with a lightweight WASM bundle for client-side interactivity. Six compilation profiles handle the dual-target build:
 
 | Environment | SSR Server | WASM Client |
 |-------------|-----------|-------------|
@@ -103,6 +103,8 @@ Pages use Leptos `Resource::new_blocking` for critical-path data (page structure
 
 ~34K console ROMs across 20+ systems (No-Intro + TheGamesDB + libretro-database) and broad arcade metadata (MAME 0.289 + MAME 2003+ + FBNeo + Flycast/Naomi/Atomiswave) are baked into a read-only `catalog.sqlite` shipped alongside the binary. The catalog pool serves SQL lookups from ROM filename stem or CRC32 hash to canonical game data (title, year, genre, developer, players) with no filesystem access beyond the `mmap`-ed catalog file.
 
+The metadata download converts the [RePlayOS ScummVM game ID table](https://www.replayos.com/scummvm_db/) into a validated offline snapshot. The catalog builder indexes the qualified IDs and unique short IDs in `scummvm_name`. Scans include resolved names in the fingerprints for ScummVM and Native Games, so a new title refreshes the affected library without forcing a global rescan.
+
 For arcade ROMs the catalog stores **one row per (rom_name, source)** so each upstream's curation is preserved; the runtime merges fields per system using `arcade_source_priority`. See [Database Schema](database-schema.md#per-system-arcade-merge) for the merge semantics.
 
 Arcade entries are retained when they appear in the source metadata, including categories such as gambling, slot machine, computer, handheld, and electromechanical. This lets Replay Control identify ROMs that exist in user libraries even when they are outside the usual coin-op game set.
@@ -111,13 +113,17 @@ Systems with bundled data include SG-1000, 32X, and all major consoles from the 
 
 See [Design Decisions #10](design-decisions.md) for the trade-offs and the migration from the older PHF-based design.
 
-**Files**: `tools/build-catalog/src/main.rs`, `replay-control-core-server/src/catalog_pool.rs`, `replay-control-core-server/src/game/arcade_db.rs`, `replay-control-core-server/src/game/game_db.rs`
+**Files**: `crates/build-catalog/src/main.rs`, `crates/core-server/src/catalog_pool.rs`, `crates/core-server/src/game/arcade_db.rs`, `crates/core-server/src/game/game_db.rs`
 
 ## Embedded Series Database
 
-~5,720 Wikidata series entries compiled at build time. Provides game franchise identification, sequel/prequel chains (P155/P156), and ordinals. Bidirectional links are filled at build time so both forward and backward navigation work even when Wikidata only has one direction.
+The monthly Wikidata refresh stores game and series IDs, platform evidence, English aliases, ordinals and sequel links in `data/wikidata/series.json`. The extractor ignores self-links and ambiguous branches and fills unambiguous inverse links. It also fetches games listed only as sequel targets. A same-named franchise needs a direct Wikidata relationship to a video game series. Its broader membership is added after sequel inference so that numbered positions stay within the subseries. The catalog builder infers memberships from directly linked games and resolves references to an original game with a single namesake series.
 
-**Files**: `replay-control-core-server/src/game/series_db.rs`
+During enrichment, `crates/core-server/src/library/matching/series.rs` builds a process-wide lookup index on first use. Platform evidence breaks ties, while unique canonical titles can match across systems. Arcade clone families must agree. Weak subtitle matches can assign a franchise without assigning the installment or its sequel links. Each successful system pass replaces its derived memberships in a transaction. Page requests read the library database.
+
+Run `python3 scripts/audit-wikidata-series.py > review.csv` to inspect source inconsistencies. Add `--library library.csv` with a private metadata export to review possible aliases and platform gaps. The refresh workflow supplies the raw sequel bindings via `--links` to include rejected edges. Review findings against sources before editing Wikidata.
+
+Run `cargo run --release -p replay-control-core-server --features library --example series_bench -- catalog.sqlite /path/to/library.db` to time matching against a read-only library. Sum microseconds by run. Run zero includes index construction.
 
 ## CRC32 ROM Identification
 
@@ -135,7 +141,7 @@ See [ROM Classification](rom-classification.md) for the full tier system and tag
 
 ## Connection Pooling
 
-`deadpool-sqlite` connection pool with separate read/write pools per database. Async API (`pool.get().await` + `conn.interact().await`) prevents tokio worker starvation. Library pool is sized at 3 readers / 1 writer, external metadata at 2 / 1, and user_data at 1 / 1. Filesystem-aware journal mode selection. Pool-internal write gate auto-activates around writes on DELETE-mode pools only — WAL pools never block readers. WAL pools rely on SQLite auto-checkpointing rather than broad manual post-scan checkpoints. `try_read`/`try_write` return typed `DbError`; cascade gates must distinguish "pool unavailable" from "no rows".
+`deadpool` connection pool with separate read/write pools per database. Async API (`pool.get().await` + `conn.interact().await`) prevents tokio worker starvation. Library pool is sized at 3 readers / 1 writer, external metadata at 2 / 1, and user_data at 1 / 1. Filesystem-aware journal mode selection. Pool-internal write gate auto-activates around writes on DELETE-mode pools only — WAL pools never block readers. WAL pools rely on SQLite auto-checkpointing rather than broad manual post-scan checkpoints. `try_read`/`try_write` return typed `DbError`; cascade gates must distinguish "pool unavailable" from "no rows".
 
 See [Connection Pooling](connection-pooling.md) for the full architecture.
 
@@ -170,11 +176,11 @@ The ID value is intentionally open so future custom-skin support does not requir
 
 ## Shared HTTP Client
 
-All outbound HTTP requests use a shared `reqwest` client (`replay-control-core-server/src/http.rs`, `shared_client()`). The client is initialized once with sensible defaults (timeouts, connection pooling) and reused across the app. This replaced earlier curl subprocess calls, reducing overhead and enabling connection reuse for GitHub API, LaunchBox downloads, and thumbnail fetches.
+All outbound HTTP requests use a shared `reqwest` client (`crates/core-server/src/http.rs`, `shared_client()`). The client is initialized once with sensible defaults (timeouts, connection pooling) and reused across the app. This replaced earlier curl subprocess calls, reducing overhead and enabling connection reuse for GitHub API, LaunchBox downloads, and thumbnail fetches.
 
 ## Analytics Infrastructure
 
-Optional anonymous usage analytics. When the user opts in via Settings, the app collects anonymous usage data (feature usage, library stats) to help improve the product. No personal information or game library contents are transmitted.
+When anonymous statistics are enabled, the update loop sends an install event for each new Replay Control version and a heartbeat on subsequent daily checks. Both include a random installation ID, app version, CPU architecture and update channel. The optional `replayos_version` field contains only the numeric release from the cached Net Control status, including a known unsupported release. Standalone installations and devices without a readable version omit it. Analytics never probes the device or sends status errors, build labels or library contents.
 
 ## Cross-Compilation
 
@@ -198,19 +204,19 @@ See [Libretro Core](../features/libretro-core.md) for the API contract.
 
 The app checks GitHub releases for new versions and handles the full download-install-restart cycle from the web UI.
 
-**Update check**: A background task runs 60 seconds after startup and every 24 hours. It queries the GitHub releases API, comparing against the current version. The update channel (stable or beta) determines whether prereleases are considered. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdateAvailable` events.
+**Update check**: A background task runs 60 seconds after startup and every 24 hours. It queries the GitHub releases API, comparing against the current version. The effective update preference combines offline RC Insider eligibility, early access and beta consent. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdatesChecked` events.
 
-**Update state**: The `UpdateState` enum (`None` → `Available` → `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
+**Update state**: The `UpdateState` enum (`Checked` or `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
 
-**Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. Archive installations continue to download and verify the tarballs, then run the swap script (`/var/tmp/replay-control-do-update.sh`). The updating page reloads when the new version responds. Archive rollback is supported via `.bak` of the previous binary. See [Package Distribution](package-distribution.md).
+**Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. The updating page reads the result after reconnecting. Unmanaged binaries cannot update themselves. See [Package Distribution](package-distribution.md).
 
-**Configuration**: `UpdateChannel` (stable/beta) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
+**Configuration**: `UpdateChannel` (`stable`, `beta`, `insiders` or `insiders-beta`) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
 
-Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `replay-control-core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `replay-control-core-server/src/update.rs` (gated on `http`). Server functions in `replay-control-app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `replay-control-app/src/api/background.rs`. UI in `replay-control-app/src/pages/updating.rs` and `replay-control-app/src/pages/settings.rs`.
+Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `crates/core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `crates/core-server/src/update.rs` (gated on `http`). Server functions in `crates/app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `crates/app/src/api/background/mod.rs`. UI in `crates/app/src/pages/updating.rs` and `crates/app/src/pages/settings.rs`.
 
 ## Internationalization
 
-Full UI available in English, Spanish, and Japanese. Translation keys are defined as an enum in `replay-control-app/src/i18n/keys.rs` with per-language match arms. Locale is auto-detected from the browser or manually selected in Settings. SSR renders in the correct language from the first byte — the `<html lang>` attribute is set server-side.
+Full UI available in English, Spanish, and Japanese. Translation keys are defined as an enum in `crates/app/src/i18n/keys.rs` with per-language match arms. Locale is auto-detected from the browser or manually selected in Settings. SSR renders in the correct language from the first byte — the `<html lang>` attribute is set server-side.
 
 ## PWA and Service Worker
 

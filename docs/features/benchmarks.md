@@ -1,249 +1,272 @@
 # Performance Benchmarks
 
-Last updated: 2026-07-14
-Primary benchmark build: `main` at commit `f7af461`. Measured over HTTPS (on by default) with an authenticated session, so server times include the TLS handshake and the session check — a few ms above the earlier plain-HTTP figures. USB figures (page loads, CPU, stress) were re-measured on this build, including the stress tables (the load harness now authenticates). NFS figures are carried from the 1.0.0/0.9.0 rounds and marked where used.
+Replay Control 2.0.0-beta.1 · Modern interface · 28 December 2026
 
-Replay Control is designed to run quietly on a Raspberry Pi while still handling large game libraries. The practical result from the 1.0.0 measurements is:
+## How fast is Replay Control?
 
-- Normal browsing is fast. Home renders in about 9 ms of server time over HTTPS (TLS + session check included), system and game pages in 5-6 ms, and common searches in about 35 ms (USB) on a Pi 5.
-- Idle CPU is negligible: effectively 0% of one core with no requests, and under 1% (USB) while one person browses.
-- Idle memory settles to about 99 MB resident (41 MB heap) within ~3 minutes of startup. It is modestly higher than earlier releases, mostly because the on-device game catalog is memory-mapped for fast lookups — shared, file-backed cache the kernel reclaims under pressure, not heap. See [Regressions and Analysis](#regressions-and-analysis).
-- Heavy artificial load peaks variably (around 0.7-1.1 GB across runs, as large result sets are built in memory) and the service stays responsive; it settles back to roughly 190-250 MB, though the allocator retains the grown heap rather than returning fully to idle.
-- Search cost scales with the number of games, not with where they are stored. The larger (NFS-sourced) test library makes broad search heavier purely because it has more rows. The library database that search reads is on the Pi's local disk regardless of storage mode; the user database (favorites, recents, custom box art) does live on the ROM storage, but search does not read it.
+**Home was ready in under 0.15 seconds on repeat visits.** Even with nearly 98,000 games on a network drive, all four game pages we tested were ready to use in under a quarter of a second.
 
-Two libraries were measured on the same Pi 5: a **USB** library with **26,777** games and a larger **NFS** development library with **103,896** games. Page rendering and memory are nearly identical between the two because the catalog and library databases live on the Pi's local disk; storage mode mostly affects scanning and search-result volume.
+For a little *Blast Processing* perspective, that trip back to Home takes about as long as 9 frames of a game running at 60 fps.
 
-## Tested Hardware
+| Open or search | USB · 24,412 games | Network · 97,984 games |
+|---|---:|---:|
+| Home | 138 ms | 145 ms |
+| Favourites | 182 ms | 130 ms |
+| FinalBurn Neo library | 140 ms | 139 ms |
+| Sonic the Hedgehog 2 | 129 ms | 140 ms |
+| Ecco the Dolphin | 124 ms | 135 ms |
+| DoDonPachi SaiDaiOuJou | 155 ms | 221 ms |
+| Dai-Fukkatsu Black Label | 151 ms | 209 ms |
+| Search “sonic” | 148 ms | 219 ms |
+| Search “an” | 246 ms | 728 ms |
 
-| Platform | Status |
-|---|---|
-| Raspberry Pi 5, 2 GB RAM | Measured |
-| Raspberry Pi 4 | Measurements pending |
+These are typical repeat visits on a Raspberry Pi 5 with 2 GB of RAM. We timed five visits in desktop Chromium on the local network and took the middle result. The clock stops when the loading screen disappears. Pictures may still be loading. Game times cover opening the page, before you press Play.
 
-## Everyday Use
+**First visit?** The browser downloads Replay Control once and can reuse it later. Home took 216 ms on USB and 235 ms on the network drive on the first visit.
 
-### CPU Use
+**Why does “an” take longer?** It matches far more titles than “sonic”. Adding a few letters narrows the results, especially in a large library.
 
-CPU is reported as percent of one core. On a Pi 5, 100% means one core is fully busy; 400% would be the whole Pi.
+### Does Replay Control affect gameplay?
 
-| State | Pi 5 - USB (26,777) | Pi 5 - NFS (103,896) | Pi 4 |
-|---|---:|---:|---|
-| Idle, no requests | 0.10% | 0.03% | _pending_ |
-| One user browsing, no game running | 0.90% | 2.13% | _pending_ |
-| Heavy concurrent load | see [Stress Tests](#stress-tests) | see [Stress Tests](#stress-tests) | _pending_ |
+At the request of the creator of RePlayOS, **Replay Control runs only on cores 1–3** on a four-core Raspberry Pi, leaving core 0 free for the emulator. Browsing your library or refreshing artwork won’t compete for CPU time on core 0.
 
-The larger NFS library costs more CPU per request because each search and listing touches more rows.
+These tests measured browsing speed. We didn’t measure game performance or input lag.
 
-### Memory Use
+### How much of the Pi does it use?
 
-Memory is the resident set (VmRSS) for the `replay-control` process; "heap" is the anonymous portion (RssAnon). The rest is shared, file-backed cache (mostly the memory-mapped catalog), which the kernel reclaims under pressure. Memory is essentially storage-independent — the catalog and library databases sit on the Pi's local disk regardless of storage mode — so these were measured on the larger NFS library (the worst case for heap and load peaks). Each state is sampled right after the event, then 1, 3, and 5 minutes later; "Peak" is Linux's high-water mark (VmHWM) since process start.
+| Activity | USB | Network |
+|---|---:|---:|
+| CPU while idle | 0.03% | 0.03% |
+| CPU while browsing | 1.52% | 3.02% |
+| Memory after browsing | 166 MiB | 196 MiB |
 
-| State | right after | +1 min | +3 min | +5 min | Peak |
-|---|---:|---:|---:|---:|---:|
-| Idle after startup — resident | 60 MB | 113 MB | 99 MB | 99 MB | 131 MB |
-| Idle after startup — heap | 37 MB | 57 MB | 41 MB | 41 MB | — |
-| After full load test — resident | 212-257 MB | 193-251 MB | 193-251 MB | 193-251 MB | 0.7-1.1 GB |
-| After full load test — heap | 148-191 MB | 129-186 MB | 129-186 MB | 129-186 MB | — |
+CPU percentages refer to one core. We spent a minute browsing, pausing two seconds between pages.
 
-Idle settles to about 99 MB resident (41 MB heap) within ~3 minutes; the 1-minute bump is startup verification touching catalog pages, which the kernel then reclaims. Heavy broad-search stress peaks **variably — between about 730 MB and 1.1 GB across runs** — as large result sets are built in memory, then settles to roughly 190-250 MB; the allocator retains the grown heap (~130-190 MB) rather than returning to the idle 41 MB. The peak is run-dependent because it tracks how many concurrent broad searches overlap, which is exactly what the broad-search cap in [Regressions and Analysis](#regressions-and-analysis) would bound. The 2 GB Pi stayed up with headroom throughout (≥1.5 GB reported available).
+### Several people browsing at once
 
-### Startup
+All **3,300 requests** in the beta’s load tests succeeded across the two drives. Here’s how the Pi handled 50 requests for DoDonPachi SaiDaiOuJou with ten in flight at a time.
 
-A warm restart on an unchanged library settles in a few seconds (the per-system stats stay fresh, so only verification runs). A cold storage switch triggers a rescan: switching to the 26,777-game USB library and reaching "all systems fresh" took under a minute this round. First scans and full rebuilds of large libraries do much more work and are covered in [Library Maintenance on NFS](#library-maintenance-on-nfs).
+| Measurement | USB | Network |
+|---|---:|---:|
+| Requests per second | 37.64 | 17.04 |
+| Time for 95% of requests to finish | 300 ms | 744 ms |
+| Memory after the full load test | 207 MiB | 250 MiB |
 
-## Page Load Times
+### Library checks and media counts
 
-Warm, single-user requests on Pi 5. "Server time" is time-to-first-byte (SSR processing); "Total" includes transfer.
+Replay Control checks the ROM folders and counts images in the background. A catalog update can also refresh game information. These timings cover individual steps in separate runs on 27–28 December. The network library had about four times as many games as the USB library.
 
-| Page | USB server time | USB total | NFS server time | NFS total | Notes |
-|---|---:|---:|---:|---:|---|
-| Home | 7.8 ms | 11.0 ms | 8.9 ms | 9.3 ms | Main library view |
-| System list (NES) | 5.2 ms | 6.2 ms | 5.2 ms | 11.8 ms | NFS NES list is larger |
-| System list (Arcade) | 5.4 ms | 11.0 ms | 5.3 ms | 12.4 ms | |
-| Game detail | ~3 ms | ~3 ms | ~1 ms | ~2 ms | From load test, c=1 median |
-| Search "mario" | 42 ms | — | 114 ms | — | c=1 median, scales with library |
-| Search "street fighter" | 35 ms | — | 89 ms | — | c=1 median |
-| Search "a" | 294 ms | — | 1,357 ms | — | Broad worst-case search |
+| Step | USB | Network |
+|---|---:|---:|
+| Images counted | 47,977 | 119,097 |
+| Routine ROM folder check | 1.6 s | 36.0 s |
+| Routine media count | 0.7 s | 20.8 s |
+| Library refresh after a catalog change | 85 s | 376 s |
+| Media count after that refresh | 1.0 s | 17.7 s |
 
-NFS page/search figures are from the 1.0.0 round (2026-06-28).
+## Earlier USB tests · 26 December
 
-## Download Sizes
+The 26 December tests used the Modern interface, the optimized release build, the full catalog and a USB library of **24,366 games across 28 systems**. The library had 69 favourites, two manual playlists and one smart playlist. Replay Control used cores 1–3.
 
-The web app's static files. WASM is served gzip-compressed by the server.
+### How fast do pages open on USB?
 
-| File | Raw | Gzip | Brotli |
+These 26 December figures predate the game page improvements. See [current page speeds](#how-fast-is-replay-control) for the latest results.
+
+| Page | First byte | Complete HTML | Interactive |
 |---|---:|---:|---:|
-| WASM bundle | 4,773 KB | 1,436 KB | 948 KB |
-| CSS | 182 KB | 32 KB | - |
-| Home HTML | 63 KB | - | - |
+| Home | 8.7 ms | 14.5 ms | 150 ms |
+| NES | 6.1 ms | 8.0 ms | 120 ms |
+| Arcade | 7.6 ms | 13.6 ms | 138 ms |
+| SNES | 14.9 ms | 24.8 ms | 145 ms |
+| Mega Drive | 9.8 ms | 17.6 ms | 142 ms |
+| Sonic the Hedgehog 2 | 74.7 ms | 77.2 ms | 206 ms |
+| Favourites | 5.5 ms | 22.0 ms | 158 ms |
+| Playlists | 5.4 ms | 8.8 ms | 97 ms |
+| Manual playlist (4 games) | 5.9 ms | 7.7 ms | 103 ms |
+| Smart playlist (9 games) | 5.7 ms | 9.5 ms | 118 ms |
+| Search “mario” | 31.4 ms | 34.0 ms | 142 ms |
+| Search “sonic” | 30.7 ms | 37.7 ms | 151 ms |
+| Search “street fighter” | 16.9 ms | 32.6 ms | 132 ms |
+| Search “an” | 53.8 ms | 144.8 ms | 226 ms |
 
-The WASM bundle includes the `wasm-opt -Oz` pass. Browsers that accept `br` download **948 KB — about 498 KB (34%) smaller than gzip**; gzip remains the fallback for clients or builds without brotli.
+The first two columns show medians of 11 signed-in requests after one warm-up, each over a new HTTPS connection with compression. The Pi can send the start of a page while it prepares the results.
 
-A newer web-framework release (leptos 0.8) was evaluated in 2026-07 but not adopted: it grew the compressed WASM bundle by about a third and intermittently hung page responses under concurrent request load, so the framework stays on 0.7 until a release without those issues.
+The last column shows the median of five repeat visits in desktop Chromium over the local network. We timed each visit from navigation until the loading overlay disappeared. Artwork can continue loading after that.
 
-## Stress Tests
+**Why is “an” slower?** It matched 10,406 games. Search waits for two non-space characters before looking for matches. This avoids the expensive first search while you type. In a separate test, a direct search for “a” returned no results in 5.8 ms. Before the change, searching the full library for that single letter took 269 ms.
 
-These numbers come from Apache Bench (`ab`) issuing 50 requests per endpoint at increasing concurrency. This is intentionally heavier than normal use; it is a regression and robustness check. `ab`'s "Failed" column counts response-size variance (search results differ run to run), not HTTP errors — all requests returned successfully.
+### Download sizes
 
-### USB Library (26,777 games)
+The browser downloads the application code once and can reuse it on later visits. Brotli reduced that download by **34%** compared with gzip. A dash means the Pi did not serve that format.
 
-#### Homepage
-
-| Concurrency | Req/s | P50 | P95 |
+| File | Uncompressed | Gzip | Brotli |
 |---|---:|---:|---:|
-| 1 | 121.6 | 8 ms | 10 ms |
-| 5 | 202.1 | 24 ms | 29 ms |
-| 10 | 206.2 | 47 ms | 51 ms |
-| 20 | 197.4 | 92 ms | 99 ms |
-| 30 | 203.3 | 124 ms | 149 ms |
+| Application (WebAssembly) | 8,039.6 KiB | 2,595.6 KiB | 1,706.2 KiB |
+| Stylesheet | 231.1 KiB | 40.5 KiB | — |
+| Home HTML | 71.6 KiB | 11.5 KiB | — |
+| NES HTML | 43.1 KiB | 6.4 KiB | — |
 
-#### Search
+### Startup and library checks
 
-| Query | c=1 Req/s | c=1 P50 | c=1 P95 | c=10 Req/s | c=10 P50 | c=10 P95 |
-|---|---:|---:|---:|---:|---:|---:|
-| "mario" | 23.9 | 41 ms | 45 ms | 26.4 | 370 ms | 390 ms |
-| "sonic" | 23.0 | 43 ms | 46 ms | 26.0 | 381 ms | 393 ms |
-| "street fighter" | 28.9 | 34 ms | 37 ms | 36.6 | 268 ms | 283 ms |
-| "a" | 3.4 | 293 ms | 299 ms | 4.9 | 1,978 ms | 2,145 ms |
+With this existing USB library, Replay Control finished checking the files **10 seconds** after it started accepting HTTPS connections. The check itself took **1.1 seconds**.
 
-#### System and Game Pages
+The catalog had changed, so Replay Control also refreshed game information in the background. That took **72.4 seconds**. All background checks finished **85.2 seconds** after HTTPS became available. No games needed new hashes.
 
-| Endpoint | c=1 Req/s | c=1 P50 | c=1 P95 | c=10 Req/s | c=10 P50 | c=10 P95 |
-|---|---:|---:|---:|---:|---:|---:|
-| SNES games | 362.8 | 3 ms | 3 ms | 1,110.5 | 8 ms | 10 ms |
-| Mega Drive games | 360.0 | 3 ms | 3 ms | 1,179.9 | 7 ms | 11 ms |
-| Game detail | 378.3 | 3 ms | 3 ms | 1,336.6 | 6 ms | 9 ms |
+### CPU and memory
 
-The c=1 light-page throughput is roughly half the 1.0.0 numbers; the cost is the richer
-per-game data added since then (now-playing, achievements, series, more metadata per row),
-measured to be feature work rather than any single regression.
+100% means one fully occupied CPU core. The load test used multiple cores.
 
-#### Mixed Concurrent Test
+| Activity | Sample length | Replay Control CPU |
+|---|---:|---:|
+| Idle | 60 s | 0.03% |
+| Opening a page about every two seconds | 60 s | 1.52% |
+| First part of the load test | 30 s | 173.30% |
 
-Four endpoints hit at the same time, each at concurrency 5.
+Resident memory includes files held in RAM, such as catalog data. The anonymous column shows the portion without a backing file. Available RAM is for the whole Pi.
 
-| Endpoint | Req/s | P50 | P95 |
+| When | Resident | Anonymous | Available RAM |
 |---|---:|---:|---:|
-| Home | 10.3 | 518 ms | 554 ms |
-| Search "mario" | 9.7 | 538 ms | 563 ms |
-| Search "sonic" | 9.4 | 537 ms | 563 ms |
-| Search "street fighter" | 9.2 | 539 ms | 569 ms |
+| Service ready | 27 MiB | 6 MiB | 1,681 MiB |
+| 1 minute after restart | 117 MiB | 42 MiB | 1,679 MiB |
+| 3 minutes after restart | 113 MiB | 38 MiB | 1,682 MiB |
+| 5 minutes after restart | 113 MiB | 37 MiB | 1,683 MiB |
+| After casual browsing | 242 MiB | 89 MiB | 1,638 MiB |
+| Immediately after the load test | 261 MiB | 117 MiB | 1,595 MiB |
+| 1 minute later | 238 MiB | 94 MiB | 1,634 MiB |
+| 3 minutes later | 236 MiB | 92 MiB | 1,636 MiB |
+| About 5 minutes later | 236 MiB | 92 MiB | 1,634 MiB |
 
-### NFS Library (103,896 games)
+The restart used an up-to-date catalog and peaked at **194 MiB**. The separate browsing session included a catalog refresh and peaked at **437 MiB** before the load test.
 
-Search is much heavier here because the NFS development library is roughly four times larger.
+### Several people browsing at once
 
-#### Homepage
+All **2,100 requests** succeeded. Each test sent 50 requests per page over HTTPS without compression. The median (P50) is the middle response time. The 95th percentile (P95) shows how long the slower requests took.
 
-| Concurrency | Req/s | P50 | P95 |
+#### Home
+
+| Concurrent requests | Requests/s | P50 | P95 |
+|---:|---:|---:|---:|
+| 1 | 82.9 | 12 ms | 13 ms |
+| 5 | 142.6 | 34 ms | 40 ms |
+| 10 | 145.3 | 67 ms | 74 ms |
+| 20 | 145.2 | 129 ms | 146 ms |
+| 30 | 144.2 | 162 ms | 217 ms |
+
+#### Search and browsing
+
+Each cell shows **requests per second** followed by **P50 / P95 in milliseconds**.
+
+| Page | 1 at a time | 5 at a time | 10 at a time |
 |---|---:|---:|---:|
-| 1 | 168.4 | 6 ms | 7 ms |
-| 5 | 262.1 | 18 ms | 25 ms |
-| 10 | 282.7 | 33 ms | 37 ms |
-| 20 | 295.7 | 61 ms | 71 ms |
-| 30 | 292.7 | 86 ms | 111 ms |
+| “mario” | 30.8 · 32 / 35 | 37.1 · 133 / 140 | 36.1 · 270 / 297 |
+| “sonic” | 27.6 · 36 / 40 | 33.7 · 147 / 154 | 34.0 · 291 / 298 |
+| “street fighter” | 32.0 · 31 / 32 | 44.8 · 110 / 120 | 44.4 · 220 / 231 |
+| “an” | 6.9 · 144 / 152 | 8.6 · 545 / 637 | 8.8 · 1,123 / 1,152 |
+| SNES | 41.9 · 23 / 27 | 69.3 · 70 / 79 | 69.0 · 141 / 152 |
+| Mega Drive | 62.6 · 15 / 19 | 119.7 · 40 / 48 | 122.4 · 79 / 88 |
+| Sonic the Hedgehog 2 | 13.2 · 75 / 77 | 21.1 · 223 / 312 | 18.9 · 483 / 704 |
+| Favourites | 51.3 · 19 / 20 | 93.6 · 53 / 61 | 96.9 · 100 / 130 |
+| Playlists | 142.7 · 7 / 7 | 396.1 · 12 / 15 | 417.1 · 22 / 26 |
+| Manual playlist | 162.3 · 5 / 13 | 533.2 · 9 / 11 | 614.1 · 15 / 20 |
+| Smart playlist | 134.4 · 7 / 8 | 376.3 · 13 / 16 | 396.8 · 22 / 32 |
 
-#### Search
+#### Mixed browsing
 
-| Query | c=1 Req/s | c=1 P50 | c=1 P95 | c=10 Req/s | c=10 P50 | c=10 P95 |
-|---|---:|---:|---:|---:|---:|---:|
-| "mario" | 8.8 | 114 ms | 118 ms | 9.3 | 1,071 ms | 1,081 ms |
-| "sonic" | 8.6 | 113 ms | 120 ms | 9.4 | 1,065 ms | 1,071 ms |
-| "street fighter" | 11.2 | 89 ms | 92 ms | 12.9 | 771 ms | 784 ms |
-| "a" | 0.7 | 1,357 ms | 1,407 ms | 1.1 | 9,443 ms | 9,530 ms |
+The four pages below ran simultaneously, with five concurrent requests to each. Most Home requests stayed fast, but the slowest took over a second.
 
-#### System and Game Pages
-
-| Endpoint | c=1 Req/s | c=1 P50 | c=1 P95 | c=10 Req/s | c=10 P50 | c=10 P95 |
-|---|---:|---:|---:|---:|---:|---:|
-| SNES games | 572.7 | 2 ms | 2 ms | 1,296.3 | 7 ms | 10 ms |
-| Mega Drive games | 628.7 | 1 ms | 2 ms | 1,370.9 | 7 ms | 9 ms |
-| Game detail | 662.2 | 1 ms | 2 ms | 1,471.0 | 6 ms | 8 ms |
-
-#### Mixed Concurrent Test
-
-Four endpoints hit at the same time, each at concurrency 5.
-
-| Endpoint | Req/s | P50 | P95 |
+| Page | Requests/s | P50 | P95 |
 |---|---:|---:|---:|
-| Home | 3.7 | 1,430 ms | 1,526 ms |
-| Search "mario" | 3.5 | 1,510 ms | 1,561 ms |
-| Search "sonic" | 3.4 | 1,506 ms | 1,522 ms |
-| Search "street fighter" | 3.3 | 1,509 ms | 1,530 ms |
+| Home | 11.6 | 39 ms | 1,198 ms |
+| “mario” | 12.1 | 409 ms | 419 ms |
+| “sonic” | 12.6 | 409 ms | 423 ms |
+| “street fighter” | 12.5 | 407 ms | 419 ms |
 
-## Library Maintenance on NFS
+## Performance history
 
-NFS is a harder workload because scans must walk a remote ROM tree and rebuilds may stream large files to recompute CRCs. Current builds keep the catalog, library database, and external-metadata database on the Pi, so normal page rendering is much less tied to NFS latency than library maintenance is.
+### Comparison with 1.3.2
 
-The following are earlier (0.4.0-era) NFS library-maintenance measurements; they were not re-timed in the 0.9.0 round and are kept here as directional references.
+Across the four games we tested, the wait to open a game page fell by **12–57% on USB** and **64–93% on NFS**. DoDonPachi SaiDaiOuJou saw the biggest drop on NFS, from **3,088 ms to 221 ms**. After a catalog change, the beta also checks the library and counts images once instead of twice.
 
-Maintenance on a 95,495-ROM development library:
+On 28 December we tested the official ARM64 release of 1.3.2 and a release build of 2.0.0-beta.1 with the Modern interface. Both ran on cores 1–3 of the same Pi with RePlayOS 2.5.2. We used the same ROMs and artwork, separate database copies and each release’s own catalog. We waited for background scans to finish before measuring.
 
-| Operation | Duration | Hash behavior |
-|---|---:|---|
-| Startup library verification, already fresh | ~4.5 s from service start | No system rescan needed |
-| Manual rescan | 194.1 s | Reused 17,490 exact stored CRC entries and 16 same-size entries; recomputed 2 hashes |
-| Manual rebuild | 636.0 s | Forced 17,508 CRC reads; skipped 2 CD/image entries in hybrid folders |
+Both builds reported 24,412 games on USB. On NFS, 1.3.2 reported 97,978 and the beta reported 97,984. The six extra entries were all in ScummVM. The USB drive used exFAT. The network share used NFSv4.
 
-Deferred-identity pipeline on a 99,964-ROM NFS library:
+Percentages in parentheses show the change from the older release, rounded to the nearest whole percent. Lower is better for time, CPU and memory. Higher is better for requests per second.
 
-| Operation | Duration | Hash behavior |
-|---|---:|---|
-| Foreground populate | 280.1 s | Reconciled every visible system and enriched rows before identity finished |
-| Background identity | 437.9 s | Forced 19,019 hash-eligible rows through two 200-row workers |
-| End-to-end build | 718.0 s | Library remained browsable while identity continued |
+#### Time to interaction
 
-The key result is responsiveness: the foreground library becomes available before the hash tail finishes, and the app stays usable during the remaining NFS reads.
+Each value is the median of five repeat visits in desktop Chromium, from navigation until the loading overlay disappeared. The browser checked that each game title appeared. Art can continue loading afterward.
 
-## Historical Comparison
+| Page | USB 1.3.2 | USB beta | NFS 1.3.2 | NFS beta |
+|---|---:|---:|---:|---:|
+| SaiDaiOuJou (FinalBurn Neo) | 358 ms | **155 ms** (−57%) | 3,088 ms | **221 ms** (−93%) |
+| Dai-Fukkatsu Black Label (MAME) | 177 ms | **151 ms** (−15%) | 2,145 ms | **209 ms** (−90%) |
+| Sonic the Hedgehog 2 (Mega Drive) | 151 ms | **129 ms** (−15%) | 415 ms | **140 ms** (−66%) |
+| Ecco the Dolphin (Game Gear) | 141 ms | **124 ms** (−12%) | 380 ms | **135 ms** (−64%) |
+| Home | 122 ms | 138 ms (+13%) | 131 ms | 145 ms (+11%) |
+| Favourites | 142 ms | 182 ms (+28%) | 112 ms | 130 ms (+16%) |
+| FinalBurn Neo library | 123 ms | 140 ms (+14%) | 131 ms | 139 ms (+6%) |
+| Search “sonic” | 117 ms | 148 ms (+26%) | 183 ms | 219 ms (+20%) |
+| Search “an” | 222 ms | 246 ms (+11%) | 702 ms | 728 ms (+4%) |
 
-0.9.0 keeps normal browsing in the same fast range as 0.4.0 while the library has grown and gained much richer per-game metadata (achievements, resources, series, expanded catalog). The two visible costs are a modest rise in idle memory (the memory-mapped catalog, plus heap the allocator retains after heavy load) and heavier worst-case search on very large libraries.
+**Why game pages improved.** SaiDaiOuJou’s catalog title includes “Japan” but its artwork filenames omit it. Finding the right pictures previously meant walking 4,375 screenshots and 4,382 title images on USB on every visit. The beta reuses filenames from the media count and checks only likely matches on disk. It also looks up just the current arcade game’s family when finding other versions.
 
-| Metric | Pre-optimization | v0.2.0 | v0.3.0 | 0.4.0 | 0.9.0 |
-|---|---:|---:|---:|---:|---:|
-| Home page, warm c=1 (server time) | 940 ms | 19 ms | 14 ms | 9 ms | 6 ms |
-| Search "mario", c=1 (USB) | 348 ms | 63 ms | 47 ms | 29 ms | 35 ms |
-| Search "a", c=1 (NFS) | - | - | 194 ms | 800 ms* | 1,357 ms |
-| Mixed homepage stress (USB) | 0.60 req/s | 8.3 req/s | 11.8 req/s | 26.1 req/s | 11.1 req/s |
-| Steady memory after startup | 324 MB | 67 MB | 67 MB | 45-61 MB | ~99 MB |
-| WASM gzip | - | 1,778 KB | 995 KB | 1,014 KB | 1,110 KB |
+**What takes longer.** Modern Home includes quick launch, recent saves and playlists. It took an extra 14–16 ms on repeat visits. The compressed application download grew from 1,024 to 1,707 KiB. On the first visit to Home, including the download, the USB run took 180 ms in 1.3.2 and 216 ms in the beta. The NFS run took 177 and 235 ms respectively. Search also took longer to become interactive, even where the server returned the HTML sooner.
 
-\* The 0.4.0 "a" figure is from its NFS section (102 K library); the 0.4.0 USB "a" was 158 ms.
+#### Complete HTML
 
-## Regressions and Analysis
+Medians of 11 signed-in HTTPS requests after one warm-up, using a new connection and compression for each request. System browsing used the system list in 1.3.2 and filtered search in Modern.
 
-Two metrics moved the wrong way versus 0.4.0. Both are understood; neither is a correctness bug.
+| Page | USB 1.3.2 | USB beta | NFS 1.3.2 | NFS beta |
+|---|---:|---:|---:|---:|
+| SaiDaiOuJou | 295.8 ms | 41.3 ms (−86%) | 3,018.5 ms | 90.2 ms (−97%) |
+| Dai-Fukkatsu Black Label | 120.2 ms | 40.1 ms (−67%) | 2,067.1 ms | 85.7 ms (−96%) |
+| Sonic the Hedgehog 2 | 74.0 ms | 18.1 ms (−76%) | 346.7 ms | 20.6 ms (−94%) |
+| Ecco the Dolphin | 68.5 ms | 13.6 ms (−80%) | 299.5 ms | 22.7 ms (−92%) |
+| Home | 10.9 ms | 14.8 ms (+36%) | 10.8 ms | 16.0 ms (+48%) |
+| Favourites | 17.0 ms | 18.7 ms (+10%) | 16.4 ms | 20.8 ms (+27%) |
+| FinalBurn Neo library | 11.9 ms | 14.5 ms (+22%) | 14.5 ms | 23.3 ms (+61%) |
+| Search “sonic” | 40.0 ms | 37.9 ms (−5%) | 120.6 ms | 113.8 ms (−6%) |
+| Search “an” | 142.7 ms | 151.6 ms (+6%) | 596.5 ms | 616.6 ms (+3%) |
 
-### Higher memory use (idle ≈55 MB → ≈99 MB; heap retained after load)
+#### Browsing and load
 
-**What it is.** Settled idle memory is about 99 MB resident (41 MB heap) — up from 0.4.0's 45-61 MB, but far less than an early mis-measurement suggested. Resident memory taken right after startup is lower (~60 MB) and briefly bumps to ~113 MB during startup verification before the kernel reclaims it. The more durable effect is after heavy load: resident settles to roughly 190-250 MB and the allocator holds onto ~130-190 MB of heap rather than returning to the idle 41 MB. The transient peak during broad-search stress is run-dependent and ranged ~0.7-1.1 GB across repeats.
+| Measurement | USB 1.3.2 | USB beta | NFS 1.3.2 | NFS beta |
+|---|---:|---:|---:|---:|
+| Idle CPU, one core | 0.03% | 0.03% (0%) | 0.02% | 0.03% (+50%) |
+| Browsing CPU, one core | 3.35% | 1.52% (−55%) | 5.82% | 3.02% (−48%) |
+| Resident memory after browsing | 267 MiB | 166 MiB (−38%) | 399 MiB | 196 MiB (−51%) |
+| Resident memory after load testing | 338 MiB | 207 MiB (−39%) | 415 MiB | 250 MiB (−40%) |
+| SaiDaiOuJou requests per second | 5.09 | 37.64 (+639%) | 1.51 | 17.04 (+1,028%) |
+| SaiDaiOuJou P95 | 2,413 ms | 300 ms (−88%) | 7,843 ms | 744 ms (−91%) |
 
-**Cause.** Two things. First, the on-device game catalog is memory-mapped for fast lookups (about 64 MB of mapping against a ~62 MB catalog) and the catalog has grown; those pages are shared, file-backed, and reclaimable, not heap. Second, the allocator (jemalloc) retains freed pages after a memory spike (broad-search stress) instead of returning them to the OS, so heap stays elevated until the next spike reuses it. Available system memory stayed around 1.6 GB throughout on the 2 GB Pi.
+CPU samples lasted 60 seconds each. The browsing loop paused for two seconds between pages and included SaiDaiOuJou. Each version handled 1,650 load-test requests per drive without failures. The last two rows show 50 requests with ten in flight. P95 is the time by which 95% of requests finished.
 
-**Options.**
-- Accept it — idle stays ~99 MB, well within the 2 GB budget and mostly reclaimable cache.
-- Apply the already-investigated allocator tuning (a `MALLOC_CONF` setting) to return freed pages sooner; it shrinks the retained heap after load at no measured throughput cost.
-- Reduce the catalog memory-map size (`REPLAY_CATALOG_MMAP_MB`, default 64). Measured on the device: capping it at 16 MB cut process resident memory by ~19 MB with no change to warm page times — but it did **not** free system RAM. `MemAvailable` was unchanged because the catalog pages simply relocate from the process's mmap into the kernel page cache. So this lowers the *reported* process RSS for monitoring, not actual memory pressure. (A value of `0` is ignored — the env reader treats it as unset — so use a small positive value to reduce, not disable.)
+The memory samples include earlier startup work. Version 1.3.2 refreshed metadata in the test copies before timing, while the beta started with up-to-date data. Memory differences may partly reflect that history.
 
-### Heavier worst-case search on very large libraries
+#### Series matching in 1.3.2 and the beta
 
-**What it is.** Common multi-word searches are on par with 0.4.0, but the pathological single-letter query ("a") is about 1.7× slower on the larger library (c=1 800 ms → 1,357 ms). The same query on the smaller library is far cheaper (304 ms), and longer queries (e.g. "street fighter") actually improved at c=1.
+On 27 December 2026, a separate Raspberry Pi 5 release benchmark used an NFS library of 97,976 ROMs across 50 systems. The first pass includes building the new lookup index. Repeat times are the median of three more passes over the same library.
 
-**This is about library size, not storage.** The catalog, library, and metadata databases live on the Pi's local disk for every storage mode; only the user database (favorites, recents, custom box art) lives on the ROM storage. Search reads just the local library database — not the user database — so it never waits on NFS. Custom box art is a good example: overrides are kept in the user database but are folded into the local library rows during enrichment, so they are not looked up per search result. The USB-vs-NFS labels here are therefore just "small library" vs "large library"; the protocol is irrelevant to search, and the cost tracks the number of matched rows. (User-data-backed features such as favorites, recents, and saving resources are the ones that do feel storage latency, since they read the user database on the ROM share.)
+| Matcher and catalog | First pass | Repeat pass |
+|---|---:|---:|
+| 1.3.2 matcher and snapshot | 608 ms | 622 ms |
+| 2.0.0-beta.1 matcher and snapshot | 207 ms (−66%) | 91 ms (−85%) |
 
-**Cause.** Text search matches a substring anywhere in each game's searchable text, then loads *every* match into memory and ranks it before paginating — there is no early cap. Measured on the device, the database scan itself is cheap (~46 ms even for a query that matches 99,943 of 103,896 rows); the expense is **materializing and ranking ~100k full rows in Rust**, amplified by how much metadata each result now carries (which has grown since 0.4.0). The ~4× small-vs-large gap (26,777 vs 103,896 games) confirms row count is the dominant factor, not an algorithmic regression.
+Both matchers ran in the same release benchmark harness. These times cover matching in memory across all systems. They exclude reading the library, scanning folders, saving results and opening a game page.
 
-**Options.**
-- Require a minimum query length — ignore free-text queries shorter than 2 characters after trimming whitespace. This removes the single-character worst case outright and matches common search-box behavior. Keep the threshold at **two, not three**: two-character board shorthands like "f3" (Taito F3) and "cps" must keep working. Those already resolve through the separate arcade-board recognizer (a board-tag lookup, independent of free-text search), so they return results regardless of this guard or the text index. Cheapest guard, but it only eliminates 1-character queries; 2+ character broad free-text queries still scan and materialize.
-- Cap the candidate set with a generous in-database limit before ranking, so even a broad query never loads the entire library into memory. This also lowers the broad-search load-test memory peak (observed ~0.7-1.1 GB), which comes from the same unbounded materialization.
-- Add a full-text index for the searchable text. A leading-wildcard substring match cannot use a normal index, so today every text search is a full scan. Measured on the device, an FTS5 index over the search column costs about 6-9 s to build at library-build time and ~20 MB on disk (trigram, which supports substring matching), and turns the per-query lookup from ~46-67 ms into well under 1 ms while returning only matching rows to rank. Trigram matches need ≥3 characters, so two-character free-text queries would keep a `LIKE` fallback (rare and cheap — few rows match), and board shorthands stay on the recognizer path. It pairs naturally with the minimum-length guard above. This is the deeper fix.
+In a separate comparison of 47,199 system and title pairs from the same library, 9,797 had series suggestions with 1.3.2 and 10,234 with the beta. Of these, 489 gained results and 52 lost their last result. Some former suggestions were alternate names for the same game. Ambiguous records can still leave gaps.
 
-## Test Methodology
+### Comparison with 1.1.3
 
-- **CPU**: `tools/pi-cpu.sh` reads `/proc/<pid>/stat` and reports CPU relative to one core. `--browse` simulates one user clicking through home, system pages, search, game detail, and manuals every ~2 s.
-- **Memory**: `tools/pi-memory.sh` reads `/proc/<PID>/status`: VmRSS (memory in use), VmHWM (peak since process start), and RssAnon (heap).
-- **Page and asset benchmarks**: `tools/bench.sh`, with Lighthouse skipped for the recorded release runs.
-- **Stress tests**: `tools/load-test.sh`, which uses Apache Bench (`ab`) with 50 requests per endpoint.
-- **Storage switching**: the USB and NFS rounds were measured on the same Pi by switching the active storage and rebooting, then waiting for the rescan to settle (all systems reporting fresh stats) before measuring.
-- All measurements were taken on a Pi 5 (4 cores, 2 GB), no game running, default allocator configuration. USB figures: `main` at commit `f7af461` (2026-07-15). NFS figures: the 1.0.0 (`433e899`) and 0.9.0 (`ac518f9`) rounds.
-- Raw results are stored in `tools/bench-results/`.
+The July 2026 build of 1.1.3 used 26,777 games. The 26 December beta used 24,366 games. The comparison gives a sense of scale. Changes to the interface, library and network can all affect these figures.
+
+| Raspberry Pi 5 with USB storage | 1.1.3 | 26 December beta |
+|---|---:|---:|
+| Home, complete HTML | 11.0 ms | 14.5 ms (+32%) |
+| Application download with Brotli | 948 KiB | 1,706 KiB (+80%) |
+| Idle CPU, one core | 0.10% | 0.03% (−70%) |
+| Casual browsing CPU, one core | 0.90% | 1.52% (+69%) |
+| Search “mario”, single request P50 | 41 ms | 32 ms (−22%) |
+| Search “sonic”, single request P50 | 43 ms | 36 ms (−16%) |
+| Search “street fighter”, single request P50 | 34 ms | 31 ms (−9%) |

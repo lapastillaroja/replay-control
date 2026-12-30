@@ -1,0 +1,39 @@
+name: Package delivery readiness
+
+on:
+  workflow_dispatch:
+    inputs:
+      check_public:
+        description: Verify the temporary object through packages.replaycontrol.com
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: packages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check approved certificate and sign a temporary challenge
+        env:
+          PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+          PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
+        run: python3 scripts/sign-packages.py --check-key packaging/replay-control.asc
+      - run: python3 -m pip install 'boto3>=1.36,<2'
+      - name: Write, read and remove a random R2 test object
+        env:
+          CHECK_PUBLIC: ${{ inputs.check_public }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          args=(--check-bucket)
+          if [[ "$CHECK_PUBLIC" == true ]]; then args+=(--check-public); fi
+          python3 scripts/publish_packages.py "${args[@]}"

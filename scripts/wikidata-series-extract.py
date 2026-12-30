@@ -12,13 +12,13 @@ Queries the Wikidata SPARQL endpoint for:
 - P155 (follows) / P156 (followed by) for sequel/prequel chains
 - P400 (platform) — fetched but not used as a filter
 
-Outputs JSON to stdout: array of objects with game_title, series_name,
-series_order, system, follows, followed_by fields.
+Outputs game and series identities, platform, aliases, ordinal and sequel links as JSON.
 
 Usage:
     python3 scripts/wikidata-series-extract.py > data/wikidata/series.json
 """
 
+from collections import defaultdict
 import csv
 import json
 import os
@@ -91,16 +91,21 @@ PLATFORM_MAP = {
     "Q188642": "nintendo_gba",      # Game Boy Advance
     "Q184839": "nintendo_n64",      # Nintendo 64
     "Q170323": "nintendo_ds",       # Nintendo DS
+    "Q182172": "nintendo_gc",       # Nintendo GameCube
+    "Q8079": "nintendo_wii",        # Wii
+    "Q164651": "nintendo_vb",       # Virtual Boy
     # Sega
     "Q10676": "sega_smd",           # Mega Drive / Genesis
     "Q209868": "sega_sms",          # Master System
     "Q751719": "sega_gg",           # Game Gear
-    "Q200912": "sega_saturn",       # Saturn
+    "Q200912": "sega_st",           # Saturn
     "Q184198": "sega_dc",           # Dreamcast
     "Q1047516": "sega_cd",          # Sega CD / Mega-CD
     "Q1063978": "sega_32x",         # Sega 32X
     # Sony
     "Q10677": "sony_psx",           # PlayStation
+    "Q10680": "sony_ps2",           # PlayStation 2
+    "Q170325": "sony_psp",          # PlayStation Portable
     # NEC
     "Q1057377": "nec_pce",          # TurboGrafx-16 / PC Engine
     "Q10854461": "nec_pcecd",       # TurboGrafx-CD / PC Engine CD
@@ -110,13 +115,32 @@ PLATFORM_MAP = {
     "Q753600": "atari_7800",        # Atari 7800
     "Q650601": "atari_jaguar",      # Atari Jaguar
     "Q753657": "atari_lynx",        # Atari Lynx
+    "Q2739670": "atari_jaguarcd",   # Atari Jaguar CD
     # Other consoles
     "Q229429": "panasonic_3do",     # 3DO Interactive Multiplayer
     "Q1023103": "philips_cdi",      # Philips CD-i
+    "Q939881": "snk_ngp",           # Neo Geo Pocket
+    "Q1977455": "snk_ngp",          # Neo Geo Pocket Color
+    "Q2703883": "snk_ngcd",         # Neo Geo CD
+    # Computers
     "Q853547": "microsoft_msx",     # MSX
     "Q11232203": "microsoft_msx",   # MSX2
-    # Arcade platforms — all map to arcade_fbneo (primary arcade emulator;
-    # series data is shared across all arcade system variants)
+    "Q478829": "amstrad_cpc",       # Amstrad CPC
+    "Q100047": "commodore_ami",     # Commodore Amiga
+    "Q471094": "commodore_ami",     # Amiga 1200
+    "Q471144": "commodore_ami",     # Amiga 4000
+    "Q695161": "commodore_amicd",   # Amiga CD32
+    "Q99775": "commodore_c64",      # Commodore 64
+    "Q170434": "ibm_pc",            # DOS
+    "Q47604": "ibm_pc",             # MS-DOS
+    "Q1758277": "sharp_x68k",       # Sharp X68000
+    "Q23882": "sinclair_zx",        # ZX Spectrum
+    "Q9132410": "sinclair_zx",      # ZX Spectrum 128K+
+    "Q11232199": "microsoft_msx",   # MSX2+
+    # Arcade
+    "Q113726751": "arcade_fbneo",   # Arcade game
+    "Q909109": "arcade_fbneo",      # Sega System 16
+    "Q11703697": "arcade_fbneo",    # Sega X Board
     "Q631229": "arcade_fbneo",      # Arcade game (generic)
     "Q210167": "arcade_fbneo",      # Arcade video game
     "Q192851": "arcade_fbneo",      # Arcade video game machine (coin-operated)
@@ -128,8 +152,7 @@ PLATFORM_MAP = {
     "Q1054350": "arcade_fbneo",     # Neo Geo (general)
     "Q3338058": "arcade_fbneo",     # Neo Geo MVS (arcade)
     "Q64428080": "arcade_fbneo",    # Neo Geo AES (alternate QID)
-    "Q2703883": "arcade_fbneo",     # Neo Geo CD
-    "Q1369174": "arcade_fbneo",     # Sega NAOMI
+    "Q1369174": "arcade_dc",        # Sega NAOMI
     "Q843916": "arcade_fbneo",      # Sega NAOMI 2
     "Q4386178": "arcade_fbneo",     # Sega Model 2
     "Q3142301": "arcade_fbneo",     # Sega Model 3
@@ -567,6 +590,102 @@ def classify_row(row, arcade_names):
     return None
 
 
+def fetch_aliases():
+    # Keep aliases separate to avoid multiplying series × platforms × names.
+    result = sparql_query("""
+        SELECT DISTINCT ?game ?alias WHERE {
+          ?game wdt:P31 wd:Q7889; wdt:P179 ?series; skos:altLabel ?alias.
+          FILTER(LANG(?alias)="en")
+        }
+    """)
+    aliases = {}
+    for row in result["results"]["bindings"]:
+        aliases.setdefault(qid_from_uri(row["game"]["value"]), set()).add(row["alias"]["value"])
+    return aliases
+
+
+def resolve_links(rows):
+    """Resolve unique links before filtering platforms or discarding branches."""
+    direct = defaultdict(dict)
+    inverse = defaultdict(dict)
+    for row in rows:
+        game = qid_from_uri(row["game"]["value"])
+        title = row.get("gameLabel", {}).get("value", game)
+        for prop, key, reverse in (("follows", "follows", "followed_by"),
+                                   ("followedBy", "followed_by", "follows")):
+            if prop not in row:
+                continue
+            target = qid_from_uri(row[prop]["value"])
+            if target == game:
+                continue
+            direct[game, key][target] = row.get(prop + "Label", {}).get("value", target)
+            inverse[target, reverse][game] = title
+
+    resolved = {}
+    for edge in direct.keys() | inverse.keys():
+        candidates = direct.get(edge) or inverse[edge]
+        if len(candidates) == 1:
+            resolved[edge] = next(iter(candidates.items()))
+    for game, key in list(resolved):
+        previous = resolved.get((game, "follows"))
+        following = resolved.get((game, "followed_by"))
+        if previous and following and previous[0] == following[0]:
+            del resolved[game, "follows"]
+            del resolved[game, "followed_by"]
+    return resolved
+
+
+def annotate_parent_series(entries):
+    """Keep subseries ordinals local and also index the same-named franchise."""
+    by_name = defaultdict(set)
+    for row in entries:
+        by_name[row["series_name"]].add(row["series_id"])
+    ids = sorted(qid for group in by_name.values() if len(group) > 1 for qid in group)
+    if not ids:
+        return
+    values = " ".join("wd:" + qid for qid in ids)
+    result = sparql_query(f"""
+        SELECT DISTINCT ?child ?parent WHERE {{
+          VALUES ?child {{ {values} }}
+          ?child wdt:P31 wd:Q7058673 ; (wdt:P361|wdt:P8345) ?parent .
+        }}
+    """)
+    parents = defaultdict(set)
+    for link in result["results"]["bindings"]:
+        parents[qid_from_uri(link["child"]["value"])].add(qid_from_uri(link["parent"]["value"]))
+    for row in entries:
+        child = row["series_id"]
+        candidates = parents.get(child, set()) & by_name[row["series_name"]]
+        if len(candidates) == 1:
+            parent = next(iter(candidates))
+            if child != parent and child not in parents.get(parent, ()):
+                row["parent_series_id"] = parent
+
+
+def fetch_incoming_games(entries, sequel_rows, aliases):
+    """Include games known only as the target of another game's P155/P156."""
+    targets = {entry[key] for entry in entries for key in ("follows_id", "followed_by_id")}
+    known = {entry["game_id"] for entry in entries}
+    known.update(qid_from_uri(row["game"]["value"]) for row in sequel_rows)
+    missing = sorted(targets - known - {""})
+    for start in range(0, len(missing), 100):
+        values = " ".join("wd:" + qid for qid in missing[start:start + 100])
+        result = sparql_query(f"""
+            SELECT DISTINCT ?game ?gameLabel ?platform ?alias WHERE {{
+              VALUES ?game {{ {values} }}
+              ?game wdt:P31 wd:Q7889 .
+              OPTIONAL {{ ?game wdt:P400 ?platform . }}
+              OPTIONAL {{ ?game skos:altLabel ?alias . FILTER(LANG(?alias)="en") }}
+              SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul" . }}
+            }}
+        """)
+        for row in result["results"]["bindings"]:
+            game = qid_from_uri(row["game"]["value"])
+            if "alias" in row:
+                aliases.setdefault(game, set()).add(row["alias"]["value"])
+            yield row
+
+
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -582,16 +701,21 @@ def main():
     sequel_rows = fetch_sequel_data()
     print(f"  Sequel query returned {len(sequel_rows)} rows", file=sys.stderr)
 
-    # Build sequel lookup: game_qid -> {follows_label, followed_by_label}
-    sequel_map = {}
-    for row in sequel_rows:
-        game_qid = qid_from_uri(row["game"]["value"])
-        if game_qid not in sequel_map:
-            sequel_map[game_qid] = {"follows": None, "followed_by": None}
-        if "follows" in row and "followsLabel" in row:
-            sequel_map[game_qid]["follows"] = row["followsLabel"]["value"]
-        if "followedBy" in row and "followedByLabel" in row:
-            sequel_map[game_qid]["followed_by"] = row["followedByLabel"]["value"]
+    if path := os.environ.get("WIKIDATA_SEQUEL_EXPORT"):
+        with open(path, "w", encoding="utf-8") as output:
+            json.dump(sequel_rows, output)
+    aliases = fetch_aliases()
+    sequel_map = resolve_links(sequel_rows)
+
+    def identity(game, series, row):
+        data = {"game_id": game, "series_id": series,
+                "aliases": sorted(aliases.get(game, ())),
+                "platform_inferred": qid_from_uri(row.get("platform", {}).get("value")) not in PLATFORM_MAP}
+        for key in ("follows", "followed_by"):
+            target, title = sequel_map.get((game, key), ("", ""))
+            data[key] = title
+            data[key + "_id"] = target
+        return data
 
     # Statistics counters
     stats = {
@@ -602,11 +726,14 @@ def main():
         "discarded": 0,
     }
 
+    def platform_rank(row):
+        return qid_from_uri(row.get("platform", {}).get("value")) not in PLATFORM_MAP
+
     # Process series rows into output entries
     entries = []
     seen = set()  # Deduplicate (game_qid, system, series_qid)
 
-    for row in series_rows:
+    for row in sorted(series_rows, key=platform_rank):
         game_qid = qid_from_uri(row["game"]["value"])
         series_qid = qid_from_uri(row["series"]["value"])
 
@@ -637,20 +764,12 @@ def main():
             except (ValueError, TypeError):
                 pass
 
-        # Get sequel/prequel info
-        sequel_info = sequel_map.get(game_qid, {})
-
-        # Always emit all 6 keys with stable defaults (series_order: null,
-        # follows/followed_by: "") so the snapshot has a uniform shape that the
-        # workflow's strict validator accepts. Absent values use the same
-        # defaults the consumer (build-catalog) already treats as "missing".
         entry = {
             "game_title": game_title,
             "series_name": series_name,
             "system": system,
             "series_order": ordinal if ordinal is not None else None,
-            "follows": sequel_info.get("follows") or "",
-            "followed_by": sequel_info.get("followed_by") or "",
+            **identity(game_qid, series_qid, row),
         }
 
         entries.append(entry)
@@ -660,9 +779,12 @@ def main():
         else:
             stats["console_matches"] += 1
 
+    annotate_parent_series(entries)
+
     # Also add sequel-only entries (games with P155/P156 but no P179 series)
     series_game_qids = {qid_from_uri(r["game"]["value"]) for r in series_rows}
-    for row in sequel_rows:
+    incoming = list(fetch_incoming_games(entries, sequel_rows, aliases))
+    for row in sorted(sequel_rows + incoming, key=platform_rank):
         game_qid = qid_from_uri(row["game"]["value"])
 
         if game_qid in series_game_qids:
@@ -682,15 +804,12 @@ def main():
             continue
         seen.add(dedup_key)
 
-        # Sequel-only entries have no series; emit the full 6-key shape with
-        # series_name "" and series_order null to match the series-row rows.
         entry = {
             "game_title": game_title,
             "series_name": "",
             "system": system,
             "series_order": None,
-            "follows": row.get("followsLabel", {}).get("value", ""),
-            "followed_by": row.get("followedByLabel", {}).get("value", ""),
+            **identity(game_qid, "", row),
         }
 
         entries.append(entry)
@@ -710,7 +829,7 @@ def main():
     entries.sort(key=lambda e: (
         e["game_title"],
         e["system"],
-        e["series_name"],
+        e["series_name"], e["game_id"], e["series_id"],
         e["series_order"] if e["series_order"] is not None else 999999,
     ))
 
@@ -722,7 +841,6 @@ def main():
     print(f"  Arcade matches:      {stats['arcade_matches']}", file=sys.stderr)
     print(f"  Discarded:           {stats['discarded']}", file=sys.stderr)
     print(f"  Output entries:      {len(entries)}", file=sys.stderr)
-    # All 6 keys are always present now, so count by non-default value.
     print(f"    With series:       {sum(1 for e in entries if e['series_name'])}", file=sys.stderr)
     print(f"    With ordinal:      {sum(1 for e in entries if e['series_order'] is not None)}", file=sys.stderr)
     print(f"    With sequel info:  {sum(1 for e in entries if e['follows'] or e['followed_by'])}", file=sys.stderr)

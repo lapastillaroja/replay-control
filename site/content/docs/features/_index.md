@@ -40,7 +40,7 @@ Replay Control is a web-based companion app for [RePlayOS](https://www.replayos.
 - [Settings](settings.md) — Region, language, text size, skin/theme sync, first-run setup checklist
 - [WiFi, NFS & Pi Setup](configuration.md) — WiFi, NFS shares, hostname, SSH password, system info, logs, restart/reboot
 - [Storage](storage.md) — Auto-detects SD/USB/NVMe/NFS storage, automatic library refresh, corruption recovery
-- [Auto-Updates](updates.md) — Stable and beta channels, one-click install with rollback support
+- [Auto-Updates](updates.md) — Public releases, early access, optional beta testing and one-click updates
 
 ## Technical
 

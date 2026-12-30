@@ -15,8 +15,10 @@ Usage:
 """
 
 import atexit
+from contextlib import contextmanager
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -54,16 +56,11 @@ PI_PASS = "replayos"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "container"))
 from mock_github import MOCK_BETA_VERSION, MOCK_STABLE_VERSION  # noqa: E402
 
-# Mock server port/control URL. Container runs can set MOCK_CONTROL_URL when
-# the mock server is reachable somewhere other than localhost.
-MOCK_PORT = os.environ.get("MOCK_PORT", "9999")
-MOCK_CONTROL_URL = os.environ.get("MOCK_CONTROL_URL", f"http://127.0.0.1:{MOCK_PORT}")
-
 # CSS selectors
 SEL_BANNER = ".update-banner"
 SEL_UPDATING_PAGE = ".updating-page"
 SEL_HYDRATED_UPDATE_CONTROLS = ".update-controls-row.is-hydrated"
-SEL_CHANNEL_SELECT = ".update-controls-row select"
+SEL_BETA = ".update-controls-row .update-beta"
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -137,10 +134,6 @@ def exec_cmd(cmd: str, timeout: int = 30) -> str:
     return result.stdout.strip()
 
 
-# Alias for backward compatibility (used in test_update_install.py)
-ssh_cmd = exec_cmd
-
-
 def get_pi_version() -> dict:
     raw = exec_cmd(f"curl -s http://localhost:{DEFAULT_HTTP_PORT}/api/version")
     return json.loads(raw)
@@ -165,21 +158,10 @@ def set_channel(channel: str):
 def clean_update_state():
     exec_cmd(
         "rm -rf /var/tmp/replay-control-update "
-        "/var/tmp/replay-control-update.lock "
-        "/var/tmp/replay-control-do-update.sh 2>/dev/null; "
+        "/var/tmp/replay-control-update.lock 2>/dev/null; "
         'sed -i "/^skipped_version/d" '
         "/media/usb/.replay-control/settings.cfg 2>/dev/null"
     )
-
-
-def set_mock_downloads(fail: bool):
-    """Toggle mock server download failures (for error testing)."""
-    from urllib.request import urlopen
-    mode = "fail" if fail else "ok"
-    try:
-        urlopen(f"{MOCK_CONTROL_URL}/mock/downloads/{mode}", timeout=5)
-    except Exception:
-        pass
 
 
 # ── Helpers for tests ────────────────────────────────────────────
@@ -187,18 +169,15 @@ def set_mock_downloads(fail: bool):
 
 def goto_settings(page):
     """Navigate to /settings and wait for the update controls to be hydrated."""
-    page.goto(f"{PI_URL}/settings", wait_until="load", timeout=30000)
+    goto_hydrated(page, "/settings?section=settings-updates")
+    page.locator(".modern-settings #settings-updates").wait_for()
     page.locator(SEL_HYDRATED_UPDATE_CONTROLS).wait_for(timeout=15000)
-    page.locator(SEL_CHANNEL_SELECT).wait_for(timeout=10000)
-
-
-# Backward-compatible alias
-goto_more = goto_settings
+    page.locator(".update-controls-row .update-early").wait_for(timeout=10000)
 
 
 def click_check(page):
     """Click the 'Check for Updates' button."""
-    page.locator("button").filter(has_text="Check").click()
+    page.locator(SEL_HYDRATED_UPDATE_CONTROLS).get_by_role("button", name="Check").click()
 
 
 def wait_for_banner(page, timeout=30000):
@@ -209,11 +188,11 @@ def wait_for_banner(page, timeout=30000):
 
 
 def wait_for_banner_text(page, text: str, timeout=30000):
-    """Wait for the update banner to be visible and contain specific text."""
+    """Wait for the offered version, which can also appear in release notes."""
     from playwright.sync_api import expect
 
     banner = wait_for_banner(page, timeout=timeout)
-    expect(banner).to_contain_text(text, timeout=timeout)
+    expect(banner.locator(".update-banner-title")).to_contain_text(text, timeout=timeout)
     return banner
 
 
@@ -301,6 +280,7 @@ def pi_url():
 @pytest.fixture()
 def clean_pi():
     """Ensure target is in a clean state before each test."""
+    _require_container()
     clean_update_state()
     set_channel("beta")
     time.sleep(2)
@@ -318,7 +298,7 @@ def clean_pi():
 # wait for the background scan to make the seeded ROM queryable.
 #
 # Paths mirror `StorageLocation` in
-# replay-control-core-server/src/platform/storage.rs:
+# crates/core-server/src/platform/storage.rs:
 #   roms      -> /media/usb/roms/<system>/<file>
 #   captures  -> /media/usb/captures/<system>/<rom>_<ts>.png
 #   recents   -> /media/usb/roms/_recent/<system>@<rom>.rec   (content = rom path)
@@ -515,19 +495,10 @@ def library_status() -> dict:
 
 
 def wait_for_library_ready(expect_systems=(), timeout: int = 120) -> dict:
-    """Wait until each system in `expect_systems` reports refresh state 'Fresh'
-    (its scan completed and its ROMs are queryable) and nothing is scanning.
+    """Wait for startup and scanning to finish with all expected systems Fresh.
 
-    Polls the typed `/api/core/status` contract rather than grepping the app's log
-    text — a log-line rename can't silently break this the way the old
-    "L2 populate: done" grep did. Callers that wipe library.db before restarting
-    (the seed fixtures do) see systems appear only after the new scan, so there is
-    no stale-state race.
-
-    With no `expect_systems` (an intentionally empty library), fall back to the
-    top-level `ready` flag, which is gated on the boot populate having completed —
-    so it can't false-positive during the pre-scan boot window. Returns the full
-    status payload; raises on timeout.
+    Existing rows can already look fresh before the boot scan starts, so also
+    require the top-level ready flag. Return the final core status payload.
     """
     deadline = time.monotonic() + timeout
     expect = list(expect_systems)
@@ -537,7 +508,7 @@ def wait_for_library_ready(expect_systems=(), timeout: int = 120) -> dict:
         systems = payload.get("systems", {})
         expected_fresh = all(systems.get(s, {}).get("state") == "Fresh" for s in expect)
         settled = not payload.get("scanning", True)
-        base_ready = payload.get("ready", False) if not expect else True
+        base_ready = payload.get("ready", False)
         if expected_fresh and settled and base_ready:
             return payload
         time.sleep(0.3)
@@ -549,7 +520,7 @@ def wait_for_library_ready(expect_systems=(), timeout: int = 120) -> dict:
 def restart_app_and_scan(expect_systems=("nintendo_nes",), timeout: int = 120):
     """Restart the service and wait for the seeded systems' scan to complete.
 
-    Readiness is the typed `/api/library/status` contract reporting each expected
+    Readiness is the typed `/api/core/status` contract reporting each expected
     system 'Fresh' (its ROMs are queryable) — not a grep of the app's log text,
     which silently broke when a log line was renamed. Then let the activity slot
     settle to Idle so background identity hashing doesn't collide with maintenance
@@ -561,15 +532,27 @@ def restart_app_and_scan(expect_systems=("nintendo_nes",), timeout: int = 120):
     wait_for_activity_idle(timeout=45)
 
 
+def library_db_path() -> str:
+    """Both hosts can leave a database for the same volume in the fixture."""
+    root = "/media/usb/.replay-control-data" if CONTAINER else "/var/lib/replay-control"
+    storage_id = exec_cmd("cat /media/usb/.replay-control/storage-id")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", storage_id):
+        pytest.fail("No valid storage identifier for the selected library")
+    path = f"{root}/storages/{storage_id}/library.db"
+    assert exec_cmd(f"test -f '{path}' && echo ok") == "ok", path
+    return path
+
+
 def reset_library():
     """Wipe the seeded library back to an empty, dismissed-setup state."""
-    exec_cmd(
-        "systemctl stop replay-control >/dev/null 2>&1 || true; "
+    _require_container()
+    exec_checked(
+        "set -e; systemctl stop replay-control; "
         f"rm -rf {ROMS_DIR}/* {CAPTURES_DIR}/* {MANUALS_DIR} {MEDIA_DIR}/* "
-        f"{RC_DIR}/library.db {RC_DIR}/library.db-* {RC_DIR}/user_data.db {RC_DIR}/user_data.db-* "
-        "2>/dev/null || true; "
+        f"{STORAGE_ROOT}/.replay-control-data/storages /var/lib/replay-control/storages "
+        f"{RC_DIR}/storages {RC_DIR}/user_data.db*; "
         f"mkdir -p {ROMS_DIR} {CAPTURES_DIR} {RECENTS_DIR} {MEDIA_DIR}; "
-        f"printf 'setup_dismissed = \"true\"\\n' > {RC_DIR}/settings.cfg"
+        f"printf 'analytics = \"false\"\\nsetup_dismissed = \"true\"\\n' > {RC_DIR}/settings.cfg"
     )
 
 
@@ -650,6 +633,26 @@ def http_status(path: str) -> tuple[int, str]:
         return 0, ""
 
 
+@pytest.fixture(scope="module")
+def modern_library():
+    """Provide real indexed rows for Modern journeys in the disposable container."""
+    if not CONTAINER:
+        yield
+        return
+    system = "nintendo_nes"
+    reset_library()
+    for rom in ("Example.nes", "Second.nes"):
+        seed_rom(system, rom)
+        seed_favorite(system, rom)
+    seed_recent(system, "Example.nes")
+    restart_app_and_scan([system])
+    try:
+        yield
+    finally:
+        reset_library()
+        restart_app_and_scan(expect_systems=())
+
+
 @pytest.fixture()
 def seeded_game():
     """Seed a single NES ROM and wait for it to be scanned into the library.
@@ -670,12 +673,7 @@ def seeded_game():
         "rom_path": f"/roms/{system}/{rom_filename}",
     }
     reset_library()
-    # Leave the service running with an empty library for the next test.
-    try:
-        exec_cmd("systemctl restart replay-control")
-        wait_for_app(60)
-    except Exception:  # noqa: BLE001
-        pass
+    restart_app_and_scan(expect_systems=())
 
 
 @pytest.fixture()
@@ -733,8 +731,8 @@ def _start_replayos(first_setup_done: bool):
         'sed -i "/^system_storage/d" /media/sd/config/replay.cfg 2>/dev/null || true; '
         'printf "system_storage = \\"usb\\"\\n" >> /media/sd/config/replay.cfg; '
         f"mkdir -p {REPLAYOS_SETTINGS_DIR}; "
-        f'sed -i "/^first_setup_done/d" {REPLAYOS_SETTINGS_DIR}/settings.cfg 2>/dev/null || true; '
-        f'printf "first_setup_done = \\"{done}\\"\\n" >> {REPLAYOS_SETTINGS_DIR}/settings.cfg; '
+        f'sed -i "/^first_setup_done/d; /^analytics/d" {REPLAYOS_SETTINGS_DIR}/settings.cfg 2>/dev/null || true; '
+        f'printf "analytics = \\"false\\"\\nfirst_setup_done = \\"{done}\\"\\n" >> {REPLAYOS_SETTINGS_DIR}/settings.cfg; '
         f"echo 'root:{ADMIN_PW}' | chpasswd"
     )
     exec_cmd(_REPLAYOS_LAUNCH)
@@ -752,17 +750,79 @@ def _stop_replayos():
     wait_for_app(timeout=60)
 
 
-@pytest.fixture(scope="module")
-def replayos_app():
-    """RePlayOS host with first-setup already done (guard enforces role gating)."""
-    _start_replayos(first_setup_done=True)
-    yield
-    _stop_replayos()
+@contextmanager
+def replayos_session(*, first_setup_done):
+    _start_replayos(first_setup_done)
+    try:
+        yield
+    finally:
+        _stop_replayos()
 
 
 @pytest.fixture(scope="module")
 def replayos_first_setup():
     """RePlayOS host with first-setup PENDING (the /first-setup flow is active)."""
-    _start_replayos(first_setup_done=False)
-    yield
-    _stop_replayos()
+    with replayos_session(first_setup_done=False):
+        yield
+
+
+@pytest.fixture(scope="module")
+def connected_replayos():
+    if not CONTAINER:
+        yield
+        return
+    reset_library()
+    seed_rom("nintendo_nes", "Featured.nes")
+    seed_rom("nintendo_gc", "Fixture.iso")
+    seed_rom("sony_ps2", "Fixture.iso")
+    seed_recent("nintendo_nes", "Featured.nes")
+    seed_favorite("nintendo_nes", "Featured.nes")
+    exec_checked(f"""
+        set -e
+        mkdir -p /tmp/net-control/api/v1 /media/usb/saves/nintendo_nes /etc/replay-control
+        echo '{{}}' > /tmp/net-control/api/v1/get_status
+        echo '{{"version":"RePlayOS v2.2.19"}}' > /tmp/net-control/api/v1/get_version
+        echo 'replay_api_token = "123456"' >> /etc/replay-control/settings.cfg
+        echo '{{"model":"Raspberry Pi 5","version":"2.2.19","insider_enabled":true}}' > /tmp/net-control/api/v1/get_info
+        echo '{{"type":"replay","config":{{"video_engine":"vulkan","video_monitor_x":0,"audio_system_volume":5}}}}' > /tmp/net-control/api/v1/get_config
+        cd /media/usb/saves/nintendo_nes
+        for slot in 1 2 3 4; do
+            touch -d "@$((1700000000 + slot))" "Featured.sst$slot"
+            echo '{PNG_1X1_B64}' | base64 -d > "Featured.sst$slot.png"
+        done
+        nohup python3 -m http.server 55356 -b 127.0.0.1 -d /tmp/net-control </dev/null >/dev/null 2>&1 &
+        echo $! > /tmp/net-control.pid
+    """)
+    try:
+        with replayos_session(first_setup_done=True):
+            wait_for_library_ready(["nintendo_nes", "nintendo_gc", "sony_ps2"])
+            yield
+    finally:
+        exec_checked("""
+            kill "$(cat /tmp/net-control.pid)"
+            sed -i '/^replay_api_token/d' /etc/replay-control/settings.cfg
+            rm -rf /tmp/net-control /tmp/net-control.pid /media/usb/saves/nintendo_nes/Featured.sst*
+        """)
+
+
+@pytest.fixture(scope="module")
+def running_game(connected_replayos):
+    if CONTAINER:
+        exec_checked("""
+            cd /tmp/net-control/api/v1
+            echo '{"available":true,"current_number":1,"count":2}' > get_media_status
+            echo '{"system":"nintendo_nes","game_file":"/media/usb/roms/nintendo_nes/Featured.nes","game_name":"Featured.nes","view":"game_play","view_id":2,"screen_type":"crt"}' > get_status
+        """)
+        yield "/games/nintendo_nes/Featured.nes"
+    else:
+        yield os.getenv("ACTIVE_GAME_DETAIL_PATH")
+
+
+def open_authenticated(page, path):
+    goto_hydrated(page, path, timeout=60000)
+    if "/login" in page.url:
+        password = page.locator("#login-admin-password")
+        password.fill(ADMIN_PW if CONTAINER else os.environ.get("PI_PASS", "replayos"))
+        page.locator("form").filter(has=password).locator("button").click()
+        page.wait_for_url(f"{PI_URL}{path}", timeout=60000)
+        wait_hydrated(page, timeout=60000)

@@ -1,7 +1,7 @@
 # Replay Control
 
 <p align="center">
-  <img src="replay-control-app/static/branding/logo-oneline-transparent.png" alt="Replay Control" width="400">
+  <img src="crates/app/static/branding/logo-oneline-transparent.png" alt="Replay Control" width="400">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://lapastillaroja.github.io/replay-control/">Documentation</a>
+  <a href="https://replaycontrol.com/">Documentation</a> · <a href="https://www.patreon.com/cw/ReplayControl">Patreon</a>
 </p>
 
 <p align="center">
@@ -124,7 +124,9 @@ Your browser will show a security warning because Replay Control uses a local se
 
 If `replay.local` does not resolve, find the Pi's IP address in RePlayOS or your router's connected-devices list, then use it for both SSH and the browser: `ssh root@<ip>` and `https://<ip>:8443`.
 
-For setup help and what to do next, see the [Getting Started guide](https://lapastillaroja.github.io/replay-control/docs/features/getting-started/).
+For setup help and what to do next, see the [Getting Started guide](https://replaycontrol.com/docs/features/getting-started/).
+
+For a standalone server, see the experimental [Docker Compose setup](docs/features/install.md#docker-compose) for AMD64 and ARM64.
 
 ## Install, Update, and Uninstall
 
@@ -145,7 +147,7 @@ curl -fsSL \
   bash -s -- --uninstall
 ```
 
-For specific versions, remote installation, a complete data purge, and other options, see the [Installation guide](https://lapastillaroja.github.io/replay-control/docs/features/installation/).
+For specific versions, remote installation, a complete data purge, and other options, see the [Installation guide](https://replaycontrol.com/docs/features/installation/).
 
 ## About RePlayOS
 
@@ -156,9 +158,9 @@ RePlayOS is a Linux distribution featuring a custom libretro frontend for retro 
 ## Tech Stack
 
 - **Rust** — single binary, cross-compiled for ARM (aarch64)
-- **Leptos 0.7** — SSR with WASM hydration
+- **Leptos 0.8** — SSR with WASM hydration
 - **Axum** — HTTP server, REST API, SSE
-- **SQLite** — metadata cache via deadpool-sqlite connection pool
+- **SQLite** — metadata cache via deadpool connection pool
 - **No cargo-leptos** — custom build pipeline (`build.sh`)
 
 ## Build & Run
@@ -181,9 +183,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, cross-compilation setu
 
 ```
 replay-control/
-├── replay-control-core/    — shared library (game DBs, ROM parsing, metadata, settings)
-├── replay-control-app/     — web app (Leptos SSR + WASM hydration, Axum server)
-├── replay-control-libretro/ — libretro core for TV display (.so)
+├── crates/
+│   ├── app/                         — Leptos web app and Axum server
+│   ├── core/                        — shared types and logic for server and browser
+│   ├── core-server/                 — storage, databases and device integration
+│   ├── build-catalog/               — metadata catalog builder
+│   ├── generate-test-fixtures/      — integration test data
+│   └── libretro/                    — independent TV core
 ├── scripts/                — data download scripts (No-Intro, TGDB, Wikidata)
 ├── tools/                  — analysis scripts, benchmarks, icon generation
 ├── docs/                   — feature and architecture documentation

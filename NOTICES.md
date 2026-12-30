@@ -7,6 +7,9 @@ ROM identification databases.
 Source: [libretro-database](https://github.com/libretro/libretro-database)
 License: MIT
 
+### RePlayOS ScummVM Game IDs
+Game identifiers and display names from [RePlayOS](https://www.replayos.com/scummvm_db/), by Rubén Tomás Alonso (RTA). The catalog includes the lookup mappings only.
+
 ### TheGamesDB
 Game metadata (year, genre, developer, publisher, players, coop, rating).
 Source: [TheGamesDB](https://thegamesdb.net/)
@@ -21,6 +24,10 @@ License: MIT / MAME License
 Game series relationships.
 Source: [Wikidata](https://www.wikidata.org/)
 License: CC0 (public domain)
+
+### Wikipedia
+
+The offline excerpts in [summaries.json](data/wikipedia/summaries.json) are by Wikipedia contributors and licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each entry lists the article URL and revision for attribution. Excerpts are shortened and whitespace is normalised. Spanish and Japanese entries linking to English articles are translations of those excerpts. The license applies to the excerpts.
 
 ### Shmups Wiki
 Page-title index used to deep-link the game-detail page to the canonical strategy article. Wiki prose is not embedded.

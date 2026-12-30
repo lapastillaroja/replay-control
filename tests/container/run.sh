@@ -116,7 +116,7 @@ cleanup() {
         wait "$MOCK_PID" 2>/dev/null || true
     fi
     # Stop and remove container
-    $ENGINE rm -f "$CONTAINER_NAME" 2>/dev/null || true
+    $ENGINE rm -fv "$CONTAINER_NAME" 2>/dev/null || true
     $ENGINE rm -f "$MOCK_CONTAINER_NAME" 2>/dev/null || true
     # Remove staged container build context
     if [[ -n "$BUILD_CONTEXT" ]]; then
@@ -212,16 +212,16 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
     MOCK_BUILD_CONTEXT="$(mktemp -d "${TMPDIR:-/tmp}/replay-control-mock.XXXXXX")"
     mkdir -p \
         "$MOCK_BUILD_CONTEXT/tests/container" \
-        "$MOCK_BUILD_CONTEXT/replay-control-app"
+        "$MOCK_BUILD_CONTEXT/crates/app"
     cp "$PROJECT_ROOT/tests/container/mock_github.py" \
         "$MOCK_BUILD_CONTEXT/tests/container/mock_github.py"
-    cp "$PROJECT_ROOT/replay-control-app/Cargo.toml" \
-        "$MOCK_BUILD_CONTEXT/replay-control-app/Cargo.toml"
+    cp "$PROJECT_ROOT/crates/app/Cargo.toml" \
+        "$MOCK_BUILD_CONTEXT/crates/app/Cargo.toml"
     {
         printf 'FROM %s\n' "$MOCK_BASE_IMAGE"
         printf 'WORKDIR /work\n'
         printf 'COPY tests/container/mock_github.py tests/container/mock_github.py\n'
-        printf 'COPY replay-control-app/Cargo.toml replay-control-app/Cargo.toml\n'
+        printf 'COPY crates/app/Cargo.toml crates/app/Cargo.toml\n'
         printf 'ENTRYPOINT ["python3", "tests/container/mock_github.py"]\n'
     } > "$MOCK_BUILD_CONTEXT/Containerfile"
     $ENGINE build "${PLATFORM_ARGS[@]}" -f "$MOCK_BUILD_CONTEXT/Containerfile" \
@@ -233,7 +233,6 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
         --network podman \
         --ip "$PODMAN_MOCK_IP" \
         --name "$MOCK_CONTAINER_NAME" \
-        -e "MOCK_GITHUB_PUBLIC_BASE_URL=http://$PODMAN_MOCK_IP:$MOCK_PORT" \
         "$MOCK_IMAGE_NAME" \
         --port "$MOCK_PORT"
     MOCK_CONTROL_URL="http://$PODMAN_MOCK_IP:$MOCK_PORT"
@@ -253,8 +252,7 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
     done
 else
     echo "Starting mock GitHub server on port $MOCK_PORT..."
-    MOCK_GITHUB_PUBLIC_BASE_URL="http://$MOCK_HOST:$MOCK_PORT" \
-        python3 "$SCRIPT_DIR/mock_github.py" --port "$MOCK_PORT" &
+    python3 "$SCRIPT_DIR/mock_github.py" --port "$MOCK_PORT" &
     MOCK_PID=$!
     MOCK_CONTROL_URL="http://127.0.0.1:$MOCK_PORT"
     APP_MOCK_URL="http://$MOCK_HOST:$MOCK_PORT"
@@ -280,7 +278,9 @@ fi
 
 # --- Step 4: Start the container ---
 echo "Starting container..."
-EXTRA_ARGS=()
+# Standalone and RePlayOS store their library databases on USB and SD respectively.
+# Give both a local filesystem with WAL support instead of the container overlay.
+EXTRA_ARGS=(--volume /media/usb --volume /var/lib/replay-control)
 if [[ "$ENGINE" == "docker" ]]; then
     EXTRA_ARGS+=(--add-host=host.docker.internal:host-gateway)
 fi
@@ -357,10 +357,10 @@ cd "$PROJECT_ROOT"
 RESULT=0
 read -r -a PYTEST_ARGS_ARRAY <<< "${PYTEST_ARGS:-tests/e2e/ -v}"
 APP_URL="$APP_URL" \
+BUILD_PROFILE="$BUILD_PROFILE" \
 CONTAINER="$CONTAINER_NAME" \
 CONTAINER_ENGINE="$ENGINE" \
 MOCK_PORT="$MOCK_PORT" \
-MOCK_CONTROL_URL="$MOCK_CONTROL_URL" \
     python3 -m pytest "${PYTEST_ARGS_ARRAY[@]}" || RESULT=$?
 
 # --- Step 7: Report results ---

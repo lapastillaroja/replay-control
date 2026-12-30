@@ -8,9 +8,13 @@ How user settings work — the preferences that customize your app experience wi
 
 User settings are accessible from the **Settings** page (`/settings`) and control how the app displays information, which regional variants you prefer, and how it communicates with external services.
 
-On desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
+Modern is the default. During the beta, choose **Appearance → Interface** to switch between Modern and Classic in this browser. If the page won’t open, visit /interface on your device to return to Classic.
 
-The seven sections are: **Appearance**, **Library & Games**, **Device Network**, **Access & Security**, **RePlayOS**, **Updates**, and **System**.
+In Classic on desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
+
+Modern has a searchable overview with shortcuts to Wi-Fi and available updates. In **Appearance**, you can hide the save slots on the last played game and latest favourite. They are shown by default. This preference applies to the current browser and leaves the saves on your device untouched.
+
+The eight sections are **Appearance**, **Library & Games**, **Device Network**, **Access & Security**, **RePlayOS**, **Updates**, **System**, and **RC Insiders**.
 
 On standalone Debian and Fedora package installs, **Library & Games > Storage location** opens the same folder selector used at first startup. Open Replay Control through `localhost` on the computer running it. When you connect through a LAN address, the row stays visible but is disabled and explains how to open it locally; remote browsers cannot browse or change host folders. Choose the storage root containing `roms/`, with `bios/`, `saves/`, `captures/`, `config/`, and `skins/` as optional siblings. Replay Control checks the new location before switching; if it cannot start with the new library, it restores the previous selection. This control is not shown on RePlayOS.
 
@@ -75,6 +79,14 @@ Wi-Fi, NFS, and RetroAchievements settings use the same apply flow: Replay Contr
 
 On RePlayOS 2.0 and newer, Wi-Fi security is selected automatically, so the older security-mode control is hidden and is not sent when saving Wi-Fi settings.
 
+## RC Insiders
+
+[Join RC Insiders on Patreon](https://www.patreon.com/cw/ReplayControl) for €3 a month. Insider features will be available in the Replay Control 2.0 beta.
+
+Once the beta is available, sign in as an administrator on RePlayOS over HTTPS. Copy the current code from the members-only post into **Settings → RC Insiders** and save. The device checks the code offline. When it expires, use the replacement from Patreon. Your existing playlists stay available.
+
+RC Insiders adds unlimited [playlists](search.md#my-playlists), custom playlist artwork and favourites backups. To back up your shortlist, open **Favourites → Back up favourites → Export ZIP**. The backup contains favourite markers and their folders. It does not include games. To restore, select a ZIP and preview the import. Check the counts before importing. Existing files are preserved and entries for unavailable games are skipped.
+
 ## RePlayOS Insider
 
 Eligible beta users can configure the token supplied by RePlayOS from **Settings > RePlayOS**. The token is write-only: the field is blank whenever the page opens, and Replay Control only reports whether a token is already saved.
@@ -134,11 +146,11 @@ Optional [GitHub](https://github.com/) personal access token for downloading thu
 
 ## Update Channel
 
-Choose between **Stable** (default) and **Beta** release channels. See [Auto-Updates](updates.md) for details.
+Public releases are always included. Choose **Early access** for RC Insider releases or **Join beta testing** to try experimental builds. See [Auto-Updates](updates.md) for details.
 
 ## Analytics
 
-Optional anonymous usage analytics. Opt in or out from the Settings page. When enabled, the app collects anonymous usage data to help improve the product. No personal information or game library contents are transmitted.
+You can turn **Anonymous usage statistics** on or off in Settings. The daily report includes a random installation ID, Replay Control version, CPU architecture, update channel and the RePlayOS version when available. Standalone installations omit the RePlayOS version. Your games and library contents stay on your device.
 
 ## System Info
 
