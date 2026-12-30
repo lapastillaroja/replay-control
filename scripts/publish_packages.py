@@ -398,7 +398,7 @@ def extract_promotion(assets, root, version, fingerprint):
     return public
 
 
-def check_bucket(client, bucket):
+def check_bucket(client, bucket, *, check_public=False):
     data = secrets.token_bytes(32)
     key = f"readiness/{secrets.token_hex(16)}"
     try:
@@ -406,6 +406,10 @@ def check_bucket(client, bucket):
         with client.get_object(Bucket=bucket, Key=key)["Body"] as body:
             if body.read() != data:
                 raise ValueError("R2 probe failed read-back")
+        if check_public:
+            if public_digest(key) != hashlib.sha256(data).hexdigest():
+                raise ValueError("Public download differs from the R2 probe")
+            print(f"Verified temporary download through {PUBLIC}")
     finally:
         client.delete_object(Bucket=bucket, Key=key)
 
@@ -413,15 +417,16 @@ def check_bucket(client, bucket):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-bucket", action="store_true")
+    parser.add_argument("--check-public", action="store_true")
     parser.add_argument("tag", nargs="?")
     parser.add_argument("root", nargs="?", type=Path)
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--promote", action="store_true")
     args = parser.parse_args()
     if args.check_bucket and not args.tag and not args.publish and not args.promote:
-        return check_bucket(r2_client(), os.environ["R2_BUCKET"])
-    if args.check_bucket or not args.root:
-        parser.error("Expected TAG ROOT [--publish] or --check-bucket")
+        return check_bucket(r2_client(), os.environ["R2_BUCKET"], check_public=args.check_public)
+    if args.check_bucket or args.check_public or not args.root:
+        parser.error("Expected TAG ROOT [--publish] or --check-bucket [--check-public]")
     version = args.tag.removeprefix("v")
     release_number(version)
     fingerprint = os.environ["PACKAGE_SIGNING_FINGERPRINT"].upper()

@@ -357,6 +357,26 @@ def test_broken_public_endpoint_blocks_release():
         verify_public({"keys/replay-control.asc": "missing"})
 
 
+@pytest.mark.parametrize("stale", [False, True])
+def test_public_probe_verifies_the_temporary_object_and_cleans_up(client, stale):
+    def download(url, timeout):
+        assert url.startswith(PUBLIC + "/readiness/")
+        key = url.removeprefix(PUBLIC + "/")
+        data = client.get_object(Bucket=BUCKET, Key=key)["Body"].read()
+        response = BytesIO(b"stale" if stale else data)
+        response.url, response.status = url, 200
+        return response
+
+    with patch("scripts.publish_packages.urlopen", side_effect=download) as fetch:
+        if stale:
+            with pytest.raises(ValueError, match="Public download differs"):
+                check_bucket(client, BUCKET, check_public=True)
+        else:
+            check_bucket(client, BUCKET, check_public=True)
+        fetch.assert_called_once()
+    assert not keys(client)
+
+
 def test_bucket_rehearsal_cleans_up_on_failed_read(client):
     client.put_object(Bucket=BUCKET, Key="keep", Body=b"previous")
     check_bucket(client, BUCKET)

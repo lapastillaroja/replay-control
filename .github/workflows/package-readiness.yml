@@ -1,6 +1,12 @@
 name: Package delivery readiness
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      check_public:
+        description: Verify the temporary object through packages.replaycontrol.com
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,8 +28,12 @@ jobs:
       - run: python3 -m pip install 'boto3>=1.36,<2'
       - name: Write, read and remove a random R2 test object
         env:
+          CHECK_PUBLIC: ${{ inputs.check_public }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: python3 scripts/publish_packages.py --check-bucket
+        run: |
+          args=(--check-bucket)
+          if [[ "$CHECK_PUBLIC" == true ]]; then args+=(--check-public); fi
+          python3 scripts/publish_packages.py "${args[@]}"
