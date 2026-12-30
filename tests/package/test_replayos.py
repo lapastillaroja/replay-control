@@ -329,7 +329,7 @@ with sqlite3.connect('/media/sd/.replay-control/user_data.db') as db:
     container.exec(*installer, "--version", "beta")
     assert not container.exists("/usr/local/bin/replay-control-app")
     assert json.loads(container.wait_http())["version"] == package.app_version
-    assert "Suites: stable beta" in container.read("/etc/apt/sources.list.d/replay-control.sources")
+    assert "Suites: public" in container.read("/etc/apt/sources.list.d/replay-control.sources")
     assert package_version(container, "deb") == package.version
     _assert_migrated_data(container, settings, game)
     next_path = os.environ.get("PACKAGE_TEST_NEXT_DEB")
@@ -373,10 +373,10 @@ def _update_to_next_beta(container, path):
     assert "beta" in call("get_update_channel")
     source = "/etc/apt/sources.list.d/replay-control.sources"
     call("save_update_channel", "channel=stable")
-    assert "Suites: stable" in container.read(source).splitlines()
+    assert "Suites: public" in container.read(source).splitlines()
     assert package.app_version not in call("check_for_updates")
     call("save_update_channel", "channel=beta")
-    assert "Suites: stable beta" in container.read(source).splitlines()
+    assert "Suites: public" in container.read(source).splitlines()
     available = call("check_for_updates")
     assert package.app_version in available, available
     previous_pid = container.read("/run/replay-control-test.pid")

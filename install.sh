@@ -227,10 +227,19 @@ resolve_version() {
         info "Querying GitHub for the newest stable or beta release..."
         local tag releases
         releases=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100")
-        # The public endpoint excludes drafts. Sort prereleases before the final version.
-        tag=$(printf '%s\n' "$releases" |
-            grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?"' |
-            cut -d '"' -f4 | sed 's/-beta/~beta/' | sort -V | tail -1 | sed 's/~beta/-beta/' || true)
+        command -v python3 >/dev/null || fatal "Beta discovery requires python3. You can also specify an exact version."
+        tag=$(python3 -c '
+import json, re, sys
+versions = {}
+for release in json.load(sys.stdin):
+    if release.get("draft") or (release.get("name") or "").startswith(("[Insiders]", "[Testers]")):
+        continue
+    tag = release["tag_name"]
+    match = re.fullmatch(r"v2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", tag)
+    if match and (match[3] or not release.get("prerelease")):
+        versions[int(match[1]), int(match[2]), match[3] is None, int(match[3] or 0)] = tag
+print(versions[max(versions)] if versions else "")
+' <<< "$releases")
         if [[ -z "$tag" ]]; then
             fatal "No releases found. Check https://github.com/$REPO/releases"
         fi
@@ -316,10 +325,6 @@ install_release() (
     local version=$1 arch channel=$2
     arch=$(dpkg --print-architecture)
     [[ "$arch" == arm64 || "$arch" == amd64 ]] || exit 1
-    local suites=stable
-    if [[ "$channel" == beta ]]; then
-        suites="stable beta"
-    fi
     local base="https://github.com/lapastillaroja/replay-control/releases/download/v$version"
     local package="replay-control_${version}_${arch}.deb"
     local source=/etc/apt/sources.list.d/replay-control.sources
@@ -350,7 +355,7 @@ install_release() (
         echo '# Managed by Replay Control install.sh'
         echo 'Types: deb'
         echo 'URIs: https://packages.replaycontrol.com/apt'
-        echo "Suites: $suites"
+        echo "Suites: public"
         echo 'Components: main'
         echo "Architectures: $arch"
         echo 'Signed-By:'
@@ -364,7 +369,7 @@ install_release() (
     pending=$(mktemp "${source}.XXXXXX")
     install -m 644 replay-control.sources "$pending"
     mv -f "$pending" "$source"
-    echo "Configured signed Replay Control $channel updates through APT."
+    echo "Configured signed public APT updates. Replay Control update preference: $channel."
 )
 
 install_local_file() {

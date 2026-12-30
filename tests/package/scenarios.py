@@ -2,6 +2,9 @@
 
 import json
 import re
+import subprocess
+import tempfile
+from pathlib import Path
 
 from support import ROOT, assert_owned, eventually, package_version
 
@@ -58,9 +61,9 @@ def install_release(container, package, *, on_pi):
     if not on_pi:
         args.append("--package")
     source = "/etc/apt/sources.list.d/replay-control.sources"
-    for path in ("/root/checksums.sha256", f"/srv/apt/dists/{channel}/InRelease"):
+    for path in ("/root/checksums.sha256", "/srv/apt/dists/public/InRelease"):
         original = container.read(path) + "\n"
-        container.write(path, original.replace(channel, "fake") if channel in original else "bad\n")
+        container.write(path, "bad\n")
         rejected = container.exec(*args, check=False)
         assert rejected.returncode != 0
         assert not container.exists(source)
@@ -75,11 +78,11 @@ def install_release(container, package, *, on_pi):
     container.exec("mv", deb + ".good", deb)
     container.exec(*args)
     assert f'update_channel = "{channel}"' in container.read("/etc/replay-control/settings.cfg")
-    suites = "stable beta" if channel == "beta" else "stable"
-    assert f"Suites: {suites}" in container.read(source).splitlines()
+    assert "Suites: public" in container.read(source).splitlines()
     assert "BEGIN PGP PUBLIC KEY BLOCK" in container.read(source)
     refresh_signed_source(container)
-    assert "file:/srv/apt" in container.output("apt-cache", "policy", "replay-control")
+    if channel == "stable":
+        assert "file:/srv/apt" in container.output("apt-cache", "policy", "replay-control")
 
 
 def refresh_signed_source(container):
@@ -185,8 +188,18 @@ def prepare_mock_release(container, package):
     container.exec("mkdir", "-p", "/root/mock/repos/lapastillaroja/replay-control/releases/tags")
     container.exec("ln", "-f", f"/root/{name}", f"/root/mock/{name}")
     checksum = container.output("sha256sum", f"/root/mock/{name}").split()[0]
-    container.write("/root/mock/checksums.sha256", f"{checksum}  {name}\n")
-    assets = [name, "checksums.sha256"]
+    with tempfile.TemporaryDirectory() as home:
+        gpg = ["gpg", "--homedir", home, "--batch", "--passphrase", ""]
+        subprocess.run([*gpg, "--quick-gen-key", "Update Test", "rsa2048", "sign", "1d"], check=True)
+        key = Path(home) / "test.gpg"
+        subprocess.run([*gpg, "--output", key, "--export"], check=True)
+        container.copy(key, "/usr/share/replay-control/replay-control.gpg")
+        manifest = Path(home) / "checksums.sha256"
+        manifest.write_text(f"{checksum}  {name}\n")
+        subprocess.run([*gpg, "--armor", "--detach-sign", manifest], check=True)
+        for asset in (manifest, manifest.with_suffix(".sha256.asc")):
+            container.copy(asset, f"/root/mock/{asset.name}")
+    assets = [name, "checksums.sha256", "checksums.sha256.asc"]
     release = {
         "tag_name": "v" + package.app_version,
         "prerelease": "-beta." in package.app_version,
@@ -233,11 +246,16 @@ def run_update_now(container, package):
     valid_checksums = container.read(manifest)
     installed = package_version(container, package.kind)
     container.write(manifest, f"{'0' * 64}  {package.path.name}\n")
+    eventually(lambda: begin("signature verification failed"), "reject modified manifest", timeout=180, interval=3)
+    container.write(manifest, valid_checksums + "\n")
+    payload = f"/root/mock/{package.path.name}"
+    container.exec("unlink", payload)
+    container.write(payload, "corrupted package")
     eventually(lambda: begin("checksum mismatch"), "Update Now to reject bad checksum", timeout=180, interval=3)
     assert package_version(container, package.kind) == installed
     assert container.read("/run/replay-control-test.pid") == old_pid
 
-    container.write(manifest, valid_checksums)
+    container.exec("ln", "-f", f"/root/{package.path.name}", payload)
     eventually(begin, "Update Now to start", timeout=180, interval=3)
     def finished_result():
         status, body = container.http("/api/update-result")

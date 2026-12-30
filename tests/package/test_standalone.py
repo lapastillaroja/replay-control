@@ -246,7 +246,7 @@ def test_update_channel_switch(package, container_factory):
         source = "/etc/apt/sources.list.d/replay-control.sources"
 
         def render(channel):
-            suites = "stable beta" if channel == "beta" else "stable"
+            suites = "public insiders" if channel == "insiders" else "public"
             return f"# Managed by Replay Control install.sh\nSuites: {suites}\nSigned-By:\n key"
 
     route = container.output("grep", "-aoE", "/sfn/save_update_channel[0-9]+",
@@ -258,6 +258,9 @@ def test_update_channel_switch(package, container_factory):
                                        "accept: application/x-www-form-urlencoded"))
 
     container.write(source, render(default) + "\n")
+    status, body = save("insiders")
+    assert status != 200 or "ServerError" in body, body
+    assert container.read(source) == render(default)
     for channel in ("stable", "beta"):
         status, body = save(channel)
         assert status == 200 and "ServerError" not in body, body
