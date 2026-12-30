@@ -78,3 +78,28 @@ def test_delete_one_recent_keeps_others(page, seeded_game):
     wait_until(lambda: len(_rec_markers()) == 1)
     remaining = _rec_markers()
     assert len(remaining) == 1, f"exactly one recent marker should remain, found {remaining}"
+
+
+def test_failed_delete_restores_recent_order(page, seeded_game):
+    system = seeded_game["system"]
+    second = "E2E Second Game.nes"
+    seed_rom(system, second)
+    seed_recent(system, seeded_game["rom_filename"])
+    seed_recent(system, second)
+    goto_hydrated(page, "/")
+
+    cards = page.locator(".recent-card-wrapper a")
+    expect(cards).to_have_count(2)
+    original = [card.get_attribute("href") for card in cards.all()]
+
+    def fail_delete(route):
+        expect(cards).to_have_count(1)
+        expect(cards.first).to_have_attribute("href", original[1])
+        route.abort()
+
+    page.route("**/sfn/delete_recent*", fail_delete)
+    page.locator(".recent-delete-btn").first.click()
+    with page.expect_event("requestfailed", predicate=lambda req: "/sfn/delete_recent" in req.url):
+        confirm_in_app_dialog(page, "Remove from recents")
+    expect(cards).to_have_count(2)
+    assert [card.get_attribute("href") for card in cards.all()] == original

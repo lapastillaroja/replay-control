@@ -1,7 +1,7 @@
 # RetroAchievements data
 
 This directory holds per-system RetroAchievements title lists that the catalog
-build (`tools/build-catalog`) ingests into `canonical_game.retroachievements_id`.
+build (`crates/build-catalog`) ingests into `canonical_game.retroachievements_id`.
 
 ## File format
 

@@ -16,9 +16,8 @@ Configure WiFi connectivity directly from the web UI — no SSH or terminal requ
 1. Navigate to **Settings** > **WiFi**
 2. Enter your WiFi SSID (network name) and password
 3. Select your country code (for regulatory compliance)
-4. Choose security mode: WPA2, WPA3, or transitional (auto-detect)
-5. Check "Hidden network" if your network doesn't broadcast its name
-6. Changes take effect on reboot
+4. Check "Hidden network" if your network doesn't broadcast its name
+5. Changes take effect on reboot
 
 **Note:** The password is write-only — it is never sent back to the browser for security.
 

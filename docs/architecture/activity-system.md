@@ -1,6 +1,6 @@
 # Activity System
 
-Defined in `replay-control-app/src/api/activity.rs`. Provides mutual exclusion for long-running operations and real-time progress broadcasting to the UI.
+Defined in `crates/app/src/api/activity.rs`. Provides mutual exclusion for long-running operations and real-time progress broadcasting to the UI.
 
 ## Design
 

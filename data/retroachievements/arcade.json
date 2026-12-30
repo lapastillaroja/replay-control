@@ -404,6 +404,15 @@
  },
  {
   "hashes": [
+   "7c9fb847d117531433435b68b61f91f6",
+   "803f963a8849b54e033eb2e8a60071c8"
+  ],
+  "num_achievements": 14,
+  "ra_id": "14993",
+  "title": "Alpine Ski"
+ },
+ {
+  "hashes": [
    "bc80ce3199cfe7265644e711e7919013",
    "ffd3fe067fcc35a30e5ba34415e01507"
   ],
@@ -2181,6 +2190,15 @@
  },
  {
   "hashes": [
+   "81809fe369a17929c309b26871a2912d",
+   "a8f7667ef18ac0f8d206faa6bdd52cd6"
+  ],
+  "num_achievements": 30,
+  "ra_id": "12297",
+  "title": "Liquid Kids"
+ },
+ {
+  "hashes": [
    "fb5485bf674f4b24a2fe84a184ceba9c"
   ],
   "num_achievements": 6,
@@ -3636,6 +3654,15 @@
  },
  {
   "hashes": [
+   "ae3d25d3963895f9adcd3e1a9e755dc0",
+   "f4db3cf9f8c33ca5e220bb9ab3eb6ebe"
+  ],
+  "num_achievements": 41,
+  "ra_id": "20629",
+  "title": "Sonic the Fighters"
+ },
+ {
+  "hashes": [
    "78ab5f405b8c5f733036301fe75b7684",
    "be3303a2d4f876dc61786b0e0cad5c76"
   ],
@@ -4269,6 +4296,14 @@
  },
  {
   "hashes": [
+   "c2d9a2f40369d00d479f573eaa305ce3"
+  ],
+  "num_achievements": 29,
+  "ra_id": "22516",
+  "title": "The Maze of the Kings"
+ },
+ {
+  "hashes": [
    "b66fea7a9d1df4ecc1b80377debaaea6",
    "ed04fef824534f2b8e0aef0ba765a811",
    "fe88df538b400a9195abd35b9faff812"
@@ -4342,6 +4377,14 @@
   "num_achievements": 17,
   "ra_id": "12509",
   "title": "Thunder Fox"
+ },
+ {
+  "hashes": [
+   "f22152afec12017f351f1cb7a6285863"
+  ],
+  "num_achievements": 15,
+  "ra_id": "15004",
+  "title": "Timber"
  },
  {
   "hashes": [
@@ -4524,6 +4567,14 @@
   "num_achievements": 45,
   "ra_id": "11797",
   "title": "Waku Waku 7"
+ },
+ {
+  "hashes": [
+   "cf7549120c48837e48f266721ef8c15e"
+  ],
+  "num_achievements": 7,
+  "ra_id": "18418",
+  "title": "Waku Waku Sonic Patrol Car"
  },
  {
   "hashes": [

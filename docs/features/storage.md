@@ -15,11 +15,13 @@ Replay Control reads the storage mode from the [RePlayOS](https://www.replayos.c
 
 The storage mode can be changed in the RePlayOS configuration. When the mode changes, the app detects it automatically and refreshes the library.
 
-RePlayOS can separately keep saves, save states, and captures on its local SD card while ROMs remain on another storage device. Replay Control follows that data-location setting and shows its current value on the RePlayOS settings page. Older RePlayOS versions that do not offer the setting continue using ROM storage.
+RePlayOS can separately keep saves, save states, and captures on its local SD card while ROMs remain on another storage device. Replay Control follows that data-location setting and shows its current value on the RePlayOS settings page. On RePlayOS 2.5, favorites and recently played games also follow this setting. Switching the data location shows the lists on the selected drive. RePlayOS handles migration. Earlier versions continue to use the lists stored alongside the games.
 
 ## Automatic Library Updates
 
 On local storage (SD, USB, NVMe), the app monitors the `roms/` directory for changes. New, modified, or deleted ROMs trigger an automatic library update for the affected system after a short debounce window.
+
+If you keep your games on NFS and your favorites and recently played games on the local SD card, Replay Control still watches the SD card for changes.
 
 On NFS, live ROM-change detection is intentionally disabled because filesystem notifications do not reliably report changes made by other NFS clients, and periodic probing of a stale hard-mounted share can block. Startup scans still reconcile the library with the current share contents, but changes made while Replay Control is already running should be followed by **Rescan Library** from **Settings > Library & Games > Game Library**.
 
@@ -57,12 +59,15 @@ If the library database becomes corrupted (e.g., due to unexpected power loss), 
 
 ## App Data Directory
 
-The app keeps data that belongs to a ROM collection on that storage device:
+On RePlayOS, **Data Location** controls where Replay Control keeps playlists, custom covers, manuals, saved links and game overrides. Each ROM collection has separate data.
 
-- **User data** -- favorites, overrides, and other library-specific choices
-- **Media** -- downloaded box art, screenshots, and title screen images
+- **Local SD** keeps your choices on this Pi. Choose this on each Pi if several devices use the same network library.
+- **Storage Unit** keeps those choices with your games. Avoid editing the same network library from multiple devices at once.
+- If your games are on the SD card, both options use the same data.
 
-This data travels with the ROM collection if you move the storage device to another computer. The library index and downloaded metadata sources stay on the computer running Replay Control.
+On the first upgrade, Replay Control copies existing customizations to the selected location and keeps the original files. Changing the setting later opens the data already there, or starts empty. Switch back to see your previous choices. The two locations never merge automatically.
+
+Downloaded game images stay with the ROMs, so devices sharing a library can reuse them. The library index and metadata sources stay on each computer.
 
 In standalone mode, the selected folder is remembered on that computer. Changing folders does not erase your app preferences; each library keeps its own favorites, artwork, and other library data. You can switch between folders on the same disk; each gets its own library index. Existing standalone folders that previously shared an index are scanned again after upgrading. Standalone mode is **work in progress and unsupported**.
 

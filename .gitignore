@@ -133,6 +133,7 @@ PLAN.md
 # Populate with: ./scripts/download-arcade-data.sh
 data/*
 !data/README.md
+!data/wikipedia/
 !data/wikidata/
 !data/wikidata/series.json
 !data/shmups-wiki/

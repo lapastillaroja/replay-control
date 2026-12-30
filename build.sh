@@ -58,12 +58,12 @@ else
     catalog_args=(--output catalog.sqlite)
 
     if [[ "${BUILD_CATALOG_STUB:-}" == "1" ]]; then
-        # Build from the committed replay-control-core/fixtures/ tree instead
+        # Build from the committed crates/core/fixtures/ tree instead
         # of data/upstream — no downloads, no third-party hosts, no TGDB key.
         # Only a handful of games, so this validates that the build pipeline
         # itself works (compiles, links, wasm-opts); it does not validate real
         # catalog coverage. See test-full.yml for the full-data build that does.
-        echo "==> BUILD_CATALOG_STUB=1: building catalog from replay-control-core/fixtures (no downloads)."
+        echo "==> BUILD_CATALOG_STUB=1: building catalog from crates/core/fixtures (no downloads)."
         catalog_args+=(--stub)
     else
         # Probe every downloaded input the catalog's preflight requires (mirror of
@@ -78,6 +78,7 @@ else
             upstream/mame2003plus.xml \
             upstream/mame0289-arcade.xml \
             upstream/no-intro \
+            upstream/scummvm-names.json \
             upstream/thegamesdb-latest.json \
             upstream/catver.ini \
             upstream/catver-mame-current.ini \
@@ -143,6 +144,8 @@ cargo build -p "$CRATE" --lib \
 
 echo "==> Running wasm-bindgen..."
 mkdir -p "$PKG_DIR"
+# A previous dev build can leave extra bundles that would ship in every package.
+rm -f "$PKG_DIR/$CRATE_SNAKE."*.wasm{,.gz,.br} "$PKG_DIR/$CRATE_SNAKE."*.js
 wasm-bindgen \
   "$TARGET_DIR/wasm32-unknown-unknown/wasm-release/${CRATE_SNAKE}.wasm" \
   --out-dir "$PKG_DIR" \
@@ -201,10 +204,10 @@ BR_SIZE=$(stat -c%s "${HASHED_WASM}.br" 2>/dev/null || echo 0)
 echo "    ${HASHED_WASM}.br: ${BR_SIZE} bytes"
 
 # Copy static assets
-cat replay-control-app/style/_*.css > "$OUT_DIR/style.css"
+cat crates/app/style/_*.css > "$OUT_DIR/style.css"
 rm -rf "$OUT_DIR/icons" "$OUT_DIR/branding"
-cp -r "replay-control-app/static/icons" "$OUT_DIR/icons" 2>/dev/null || true
-cp -r "replay-control-app/static/branding" "$OUT_DIR/branding" 2>/dev/null || true
+cp -r "crates/app/static/icons" "$OUT_DIR/icons" 2>/dev/null || true
+cp -r "crates/app/static/branding" "$OUT_DIR/branding" 2>/dev/null || true
 
 fi
 
@@ -269,7 +272,8 @@ echo "  Site:   $OUT_DIR/"
 if [[ -n "$TARGET" ]]; then
     echo ""
     echo "Deploy to Pi with:"
-    echo "  bash install.sh --local --ip <pi-address>"
+    echo "  ./scripts/package-deb.sh arm64"
+    echo "  bash install.sh --package replay-control_$(bash scripts/app-version.sh)_arm64.deb --ip replay.local"
 else
     echo ""
     echo "Run with:"

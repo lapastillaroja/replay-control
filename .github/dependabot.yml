@@ -7,7 +7,7 @@ updates:
       interval: "weekly"
     # Ignore major bumps for Leptos-ecosystem crates — they must upgrade together
     # any_spawner uses a process-global OnceLock; two semver-incompatible copies
-    # create separate statics, so it must match the version Leptos pins (0.2)
+    # create separate statics, so it must match the version Leptos pins
     ignore:
       - dependency-name: "axum"
         update-types: ["version-update:semver-major"]
@@ -27,7 +27,7 @@ updates:
 
   # Standalone libretro core Cargo dependencies
   - package-ecosystem: "cargo"
-    directory: "/replay-control-libretro"
+    directory: "/crates/libretro"
     schedule:
       interval: "weekly"
     groups:

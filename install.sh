@@ -3,13 +3,13 @@ set -euo pipefail
 
 # ── Replay Control Installer ──────────────────────────────────────────
 #
-# Installs the Replay Control on a Raspberry Pi running RePlayOS.
+# Installs Replay Control on a Raspberry Pi running RePlayOS.
 #
 # Usage:
 #   curl -sSL https://github.com/lapastillaroja/replay-control/releases/latest/download/install.sh | bash -s -- --ip replay.local
 #   bash install.sh --ip 192.168.1.50
 #   bash install.sh --dry-run
-#   REPLAY_CONTROL_VERSION=v0.2.0 bash install.sh
+#   REPLAY_CONTROL_VERSION=v2.0.0 bash install.sh
 #   REPLAY_CONTROL_VERSION=beta bash install.sh
 
 # ── Constants ───────────────────────────────────────────────────────────────
@@ -24,8 +24,6 @@ SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 DEV_DROPIN="/etc/systemd/system/${SERVICE_NAME}.service.d/90-replay-control-dev.conf"
 ENV_FILE="/etc/default/${SERVICE_NAME}"
 AVAHI_FILE="/etc/avahi/services/${SERVICE_NAME}.service"
-DEFAULT_PORT="8080"
-DEFAULT_HTTPS_PORT="8443"
 
 SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"
 
@@ -78,26 +76,18 @@ ACTION="install"     # install or uninstall
 DRY_RUN=false
 PURGE_DATA=false     # uninstall additionally wipes settings, app data, and storage data
 ASSUME_YES=false     # skip the destructive-action confirmation prompt
-LOCAL=false
-LOCAL_DIR=""
 PACKAGE_REQUESTED=false
 PACKAGE_FILE=""
 PI_ADDR="${REPLAY_PI_ADDR:-}"
 VERSION="${REPLAY_CONTROL_VERSION:-latest}"
-TMPDIR_WORK=""
 
 # Candidate storage roots that may hold the .replay-control/ data dir.
-# Mirrors replay-control-core-server/src/platform/storage.rs.
-REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd /media/nfs)
+# Mirrors crates/core-server/src/platform/storage.rs.
+REPLAY_STORAGE_ROOTS=(/media/usb /media/nvme /media/sd)
 
 # ── Cleanup ─────────────────────────────────────────────────────────────────
 
-cleanup() {
-    if [[ -n "${TMPDIR_WORK:-}" ]] && [[ -d "${TMPDIR_WORK}" ]]; then
-        rm -rf "$TMPDIR_WORK"
-    fi
-}
-trap cleanup EXIT
+trap teardown_askpass EXIT
 
 # ── Usage ───────────────────────────────────────────────────────────────────
 
@@ -105,7 +95,7 @@ usage() {
     cat <<EOF
 ${BOLD}Replay Control Installer${RESET}
 
-Installs the Replay Control on a Raspberry Pi running RePlayOS.
+Installs Replay Control on a Raspberry Pi running RePlayOS.
 When run directly on a RePlayOS Pi, installs locally without SSH.
 
 ${BOLD}USAGE${RESET}
@@ -116,23 +106,20 @@ ${BOLD}FLAGS${RESET}
     --uninstall         Remove the app from a connected Pi via SSH
                         (preserves user data on storage, /var/lib/replay-control,
                         /etc/replay-control, and the env file)
-    --purge             Like --uninstall but also wipes ALL Replay Control
+    --purge             Like --uninstall but also wipes local Replay Control
                         data: /var/lib/replay-control/ (per-storage library
                         DBs + host-global external_metadata.db + cache),
                         /etc/replay-control (host settings),
-                        .replay-control/ on storage (user_data.db, downloaded
-                        media, storage-id), and the env file. ROMs, saves,
+                        .replay-control/ on local drives (user_data.db, downloaded
+                        media, storage-id), and the env file. NFS, ROMs, saves,
                         captures, and BIOS are NOT touched.
     --yes               Skip the confirmation prompt for --purge
     --ip ADDRESS        Skip Pi discovery, use this IP address
     --pi-pass PASSWORD  SSH password for the Pi (default: "replayos")
-    --version VERSION   Version to install: tag (v0.2.0), "latest", or "beta"
+    --version VERSION   Version to install: tag (v2.0.0), "latest", or "beta"
     --dry-run           Show what would be done without making changes
-    --local [DIR]       Use locally built artifacts instead of downloading
-                        (default: project root, expects target/release/ and target/site/)
-    --package [FILE]    Opt in to the Debian package. Without FILE, download
-                        the release .deb; with FILE, install that local .deb.
-                        The default install uses the release archives.
+    --package [FILE]    Install on this Debian machine unless --ip is given.
+                        Optionally provide a local Replay Control .deb.
 
 ${BOLD}ENVIRONMENT VARIABLES${RESET}
     REPLAY_CONTROL_VERSION  Release to install: tag, "latest" (default), or "beta"
@@ -150,13 +137,11 @@ ${BOLD}EXAMPLES${RESET}
         bash install.sh --ip 192.168.1.50
 
     ${BOLD}Install a specific version:${RESET}
-        REPLAY_CONTROL_VERSION=v0.2.0 bash install.sh
+        REPLAY_CONTROL_VERSION=v2.0.0 bash install.sh
 
-    ${BOLD}Install from local build:${RESET}
-        bash install.sh --local
 
-    ${BOLD}Install the release Debian package (opt in):${RESET}
-        bash install.sh --package
+    ${BOLD}Install a local package on a Pi:${RESET}
+        bash install.sh --ip replay.local --package replay-control_2.0.0_arm64.deb
 
     ${BOLD}Preview what would happen:${RESET}
         bash install.sh --dry-run
@@ -206,14 +191,6 @@ parse_args() {
                 PI_PASSWORD="$1"
                 shift
                 ;;
-            --local)
-                LOCAL=true
-                shift
-                if [[ $# -gt 0 ]] && [[ "$1" != --* ]]; then
-                    LOCAL_DIR="$1"
-                    shift
-                fi
-                ;;
             --package)
                 PACKAGE_REQUESTED=true
                 shift
@@ -237,9 +214,6 @@ parse_args() {
                 ;;
         esac
     done
-    if $PACKAGE_REQUESTED && $LOCAL; then
-        fatal "--package and --local are separate install methods"
-    fi
     if $PACKAGE_REQUESTED && [[ "$ACTION" != install ]]; then
         fatal "--package cannot be combined with uninstall or purge"
     fi
@@ -247,32 +221,30 @@ parse_args() {
 
 # ── Release URL resolution ─────────────────────────────────────────────────
 
-resolve_download_urls() {
-    local base_url
+resolve_version() {
 
     if [[ "$VERSION" == "beta" ]]; then
-        info "Querying GitHub for latest beta release..."
-        local tag
-        local releases
+        info "Querying GitHub for the newest stable or beta release..."
+        local tag releases
         releases=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100")
-        if command -v python3 >/dev/null; then
-            tag=$(printf '%s' "$releases" | python3 -c 'import json,sys; print(next((r["tag_name"] for r in json.load(sys.stdin) if r.get("prerelease") and not r.get("draft")), ""))')
-        elif command -v jq >/dev/null; then
-            tag=$(printf '%s' "$releases" | jq -r '[.[] | select(.prerelease == true and .draft == false) | .tag_name][0] // ""')
-        else
-            # GitHub's pretty-printed API response has one release field per
-            # line. Keep the archive installer's original shell-only baseline.
-            tag=$(printf '%s\n' "$releases" | awk -F '"' '
-                /"tag_name"[[:space:]]*:/ { tag=$4 }
-                /"prerelease"[[:space:]]*:[[:space:]]*true/ && tag ~ /^v/ { print tag; exit }
-            ')
-        fi
+        command -v python3 >/dev/null || fatal "Beta discovery requires python3. You can also specify an exact version."
+        tag=$(python3 -c '
+import json, re, sys
+versions = {}
+for release in json.load(sys.stdin):
+    if release.get("draft") or (release.get("name") or "").startswith(("[Insiders]", "[Testers]")):
+        continue
+    tag = release["tag_name"]
+    match = re.fullmatch(r"v2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", tag)
+    if match and (match[3] or not release.get("prerelease")):
+        versions[int(match[1]), int(match[2]), match[3] is None, int(match[3] or 0)] = tag
+print(versions[max(versions)] if versions else "")
+' <<< "$releases")
         if [[ -z "$tag" ]]; then
             fatal "No releases found. Check https://github.com/$REPO/releases"
         fi
         info "Found: $tag"
         VERSION="$tag"
-        base_url="https://github.com/$REPO/releases/download/$tag"
     elif [[ "$VERSION" == "latest" ]]; then
         # Check if a stable (non-prerelease) release exists via the API.
         local stable_tag
@@ -282,193 +254,153 @@ resolve_download_urls() {
         if [[ -n "$stable_tag" ]]; then
             info "Found stable release: $stable_tag"
             VERSION="$stable_tag"
-            base_url="https://github.com/$REPO/releases/download/$stable_tag"
         else
-            warn "No stable release found — falling back to latest beta"
-            VERSION="beta"
-            resolve_download_urls
+            fatal "Could not determine the latest stable release. Retry or specify --version."
+        fi
+    fi
+    [[ "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ || "$VERSION" == v1.3.2 ]] ||
+        fatal "No signed RC2 release found for $VERSION. Try --version beta."
+}
+
+# The RePlayOS menu requests latest. Retire this bridge when 2.0 is stable.
+install_stable_v1() (
+    set -euo pipefail
+    local script digest
+    script=$(mktemp)
+    trap 'rm -f "$script"' EXIT
+    curl -fsSL -o "$script" "https://github.com/$REPO/releases/download/v1.3.2/install.sh"
+    if command -v sha256sum >/dev/null; then
+        digest=$(sha256sum "$script")
+    else
+        digest=$(shasum -a 256 "$script")
+    fi
+    [[ ${digest%% *} == fce393e66819e20583010f391936eb94daf2d5284df875448b9dacb4bedeaac1 ]] ||
+        fatal "Invalid 1.3.2 installer checksum"
+    local args=(--version v1.3.2)
+    if [[ "$MODE" == ssh ]]; then args+=(--ip "$PI_ADDR"); fi
+    if $PACKAGE_REQUESTED; then args+=(--package); fi
+    PI_PASS="$PI_PASSWORD" bash "$script" "${args[@]}"
+)
+
+install_package() {
+    local destination="this machine"
+    if [[ "$MODE" == ssh ]]; then
+        discover_pi
+        check_ssh_connectivity
+        destination="$PI_ADDR"
+    fi
+    if $DRY_RUN; then
+        dry "Would install Debian package ${PACKAGE_FILE:-from release $VERSION} on $destination"
+        [[ -n "$PACKAGE_FILE" ]] || dry "Would configure signed APT updates for the release channel"
+        return
+    fi
+    if [[ -z "$PACKAGE_FILE" ]]; then
+        local channel=stable
+        if [[ "$VERSION" == beta || "$VERSION" == *-beta.* ]]; then channel=beta; fi
+        resolve_version
+        if [[ "$VERSION" == v1.3.2 ]]; then
+            install_stable_v1
             return
-        fi
-    else
-        base_url="https://github.com/$REPO/releases/download/$VERSION"
-    fi
-
-    BINARY_URL="${base_url}/replay-control-app-aarch64-linux.tar.gz"
-    SITE_URL="${base_url}/replay-site.tar.gz"
-    CATALOG_URL="${base_url}/replay-catalog.tar.gz"
-}
-
-# ── Download / prepare artifacts ───────────────────────────────────────────
-
-prepare_local_artifacts() {
-    local project_dir="${LOCAL_DIR:-$(pwd)}"
-    # Respect CARGO_TARGET_DIR (absolute or relative to project_dir), the same
-    # way build.sh does. Falls back to the in-tree `target/` directory.
-    local target_dir
-    if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
-        if [[ "$CARGO_TARGET_DIR" = /* ]]; then
-            target_dir="$CARGO_TARGET_DIR"
-        else
-            target_dir="$project_dir/$CARGO_TARGET_DIR"
-        fi
-    else
-        target_dir="$project_dir/target"
-    fi
-    local site_dir="$target_dir/site"
-
-    # dev.sh supplies its fast-profile binary for a first Pi installation.
-    local binary=""
-    if [[ -n "${REPLAY_LOCAL_BINARY:-}" ]]; then
-        binary="$REPLAY_LOCAL_BINARY"
-    elif [[ -f "$target_dir/aarch64-unknown-linux-gnu/release/replay-control-app" ]]; then
-        binary="$target_dir/aarch64-unknown-linux-gnu/release/replay-control-app"
-    elif [[ -f "$target_dir/release/replay-control-app" ]]; then
-        binary="$target_dir/release/replay-control-app"
-        local arch
-        arch="$(file "$binary" 2>/dev/null || true)"
-        if [[ "$arch" == *"x86-64"* ]] && [[ "$MODE" == "ssh" ]]; then
-            warn "Using x86_64 binary — this won't run on the Pi. Build with: ./build.sh --target aarch64"
-        fi
-    fi
-
-    if [[ -z "$binary" ]] || [[ ! -f "$binary" ]]; then
-        fatal "Local binary not found at:
-  $target_dir/aarch64-unknown-linux-gnu/release/replay-control-app
-  $target_dir/release/replay-control-app
-  Run ./build.sh first, or specify the project directory: --local /path/to/replay"
-    fi
-
-    if [[ ! -d "$site_dir" ]]; then
-        fatal "Local site assets not found: $site_dir
-  Run ./build.sh first, or specify the project directory: --local /path/to/replay"
-    fi
-
-    # The catalog lives at the project root in dev (mirrors dev.sh / build.sh).
-    local catalog="$project_dir/catalog.sqlite"
-    if [[ ! -s "$catalog" ]]; then
-        fatal "Local catalog not found or empty: $catalog
-  Run: cargo run -p build-catalog -- --output catalog.sqlite
-  Or run ./build.sh, which builds it as part of the release flow."
-    fi
-
-    TMPDIR_WORK="$(mktemp -d)"
-
-    info "Packaging local build artifacts..."
-
-    if $DRY_RUN; then
-        dry "Would package binary from: $binary"
-        dry "Would package site assets from: $site_dir"
-        dry "Would package catalog from: $catalog"
-        dry "Would save to temp directory: $TMPDIR_WORK"
-        return
-    fi
-
-    # Create the same tar archives the remote flow expects
-    tar -czf "$TMPDIR_WORK/replay-control-app-aarch64-linux.tar.gz" -C "$(dirname "$binary")" "$(basename "$binary")"
-    tar -czf "$TMPDIR_WORK/replay-site.tar.gz" -C "$(dirname "$site_dir")" "$(basename "$site_dir")"
-    tar -czf "$TMPDIR_WORK/replay-catalog.tar.gz" -C "$(dirname "$catalog")" "$(basename "$catalog")"
-
-    success "Packaged local artifacts"
-}
-
-download_artifacts() {
-    TMPDIR_WORK="$(mktemp -d)"
-
-    info "Downloading Replay Control (version: $VERSION)..."
-
-    if $DRY_RUN; then
-        dry "Would download: $BINARY_URL"
-        dry "Would download: $SITE_URL"
-        dry "Would download: $CATALOG_URL"
-        dry "Would save to temp directory: $TMPDIR_WORK"
-        return
-    fi
-
-    if ! curl -fSL --progress-bar -o "$TMPDIR_WORK/replay-control-app-aarch64-linux.tar.gz" "$BINARY_URL"; then
-        if [[ "$VERSION" != "latest" ]]; then
-            fatal "Release $VERSION not found. Check https://github.com/$REPO/releases for available versions."
-        else
-            fatal "Cannot download release. Check your internet connection."
-        fi
-    fi
-
-    if ! curl -fSL --progress-bar -o "$TMPDIR_WORK/replay-site.tar.gz" "$SITE_URL"; then
-        fatal "Cannot download site assets. Check your internet connection."
-    fi
-
-    # The catalog is required at startup (init_catalog opens catalog.sqlite
-    # next to the binary). Older betas (< 0.4.0-beta.5) didn't ship it as a
-    # release asset; warn rather than abort so users on those versions can
-    # still get the binary in place and add the catalog manually.
-    if ! curl -fSL --progress-bar -o "$TMPDIR_WORK/replay-catalog.tar.gz" "$CATALOG_URL"; then
-        warn "Could not download catalog from $CATALOG_URL"
-        warn "The service will not start without catalog.sqlite next to the binary."
-        warn "If this release predates the catalog asset, build it locally and copy it to ${INSTALL_DIR}/."
-        rm -f "$TMPDIR_WORK/replay-catalog.tar.gz"
-    fi
-
-    success "Downloaded release artifacts"
-}
-
-
-fetch_artifacts() {
-    if $LOCAL; then
-        prepare_local_artifacts
-    else
-        resolve_download_urls
-        download_artifacts
-    fi
-}
-
-# Install the explicitly requested package. Return a failure when the release
-# lacks an eligible package; never switch methods without the user's request.
-try_package_install() {
-    TMPDIR_WORK="$(mktemp -d)"
-    local package arch=arm64
-    if [[ "$MODE" != ssh ]]; then
-        arch=$(dpkg --print-architecture)
-    fi
-    [[ "$arch" == arm64 || "$arch" == amd64 ]] || return 1
-    if [[ -n "$PACKAGE_FILE" ]]; then
-        [[ -s "$PACKAGE_FILE" ]] || fatal "Package file not found: $PACKAGE_FILE"
-        package=$(basename "$PACKAGE_FILE")
-        [[ "$package" =~ ^replay-control_([0-9A-Za-z.+~-]+)_(arm64|amd64)\.deb$ ]] || fatal "Unexpected package filename: $package"
-        VERSION="v${BASH_REMATCH[1]}"
-        cp "$PACKAGE_FILE" "$TMPDIR_WORK/$package"
-    else
-        command -v curl >/dev/null || return 1
-        package="replay-control_${VERSION#v}_${arch}.deb"
-        local base="https://github.com/$REPO/releases/download/$VERSION"
-        if ! curl -fsSL -o "$TMPDIR_WORK/$package" "$base/$package"; then
-            error "No Debian package in release $VERSION"
-            return 1
-        fi
-        curl -fsSL -o "$TMPDIR_WORK/checksums.sha256" "$base/checksums.sha256" || fatal "Package checksum manifest is unavailable"
-        local expected
-        expected=$(awk -v name="$package" '$2 == name {print $1}' "$TMPDIR_WORK/checksums.sha256")
-        [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || fatal "Package checksum is missing or invalid"
-        if command -v sha256sum >/dev/null; then
-            (cd "$TMPDIR_WORK" && printf '%s  %s\n' "$expected" "$package" | sha256sum -c -) || fatal "Package checksum mismatch"
-        else
-            (cd "$TMPDIR_WORK" && printf '%s  %s\n' "$expected" "$package" | shasum -a 256 -c -) || fatal "Package checksum mismatch"
         fi
     fi
     if [[ "$MODE" == ssh ]]; then
-        run_scp "$TMPDIR_WORK/$package" "${PI_USER}@${PI_ADDR}:/tmp/$package" || fatal "Could not transfer package"
+        setup_askpass
+    fi
+    if [[ -n "$PACKAGE_FILE" ]]; then
+        install_local_file || fatal "Debian package installation failed on $destination"
+        return
+    fi
+    if [[ "$MODE" == ssh ]]; then
+        run_ssh bash -s -- "${VERSION#v}" "$channel" < <(
+            declare -f install_release install_verified_package
+            printf 'install_release "$1" "$2"\n'
+        )
+    else
+        install_release "${VERSION#v}" "$channel"
+    fi
+}
+
+install_release() (
+    set -euo pipefail
+    local version=$1 arch channel=$2
+    arch=$(dpkg --print-architecture)
+    [[ "$arch" == arm64 || "$arch" == amd64 ]] || exit 1
+    local base="https://github.com/lapastillaroja/replay-control/releases/download/v$version"
+    local package="replay-control_${version}_${arch}.deb"
+    local source=/etc/apt/sources.list.d/replay-control.sources
+    local work file
+    command -v sqv >/dev/null || { echo 'Signed installation requires Debian 13 with sqv.' >&2; exit 1; }
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    cd "$work"
+    if [[ -f "$source" ]] && ! grep -qxF '# Managed by Replay Control install.sh' "$source"; then
+        echo "Existing custom APT source at $source. Move it aside before installing." >&2
+        exit 1
+    fi
+
+    # The public key is reviewed alongside this script, independently of release assets.
+    curl -fsSL -o key.asc https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc
+    for file in checksums.sha256 checksums.sha256.asc; do
+        curl -fsSL -o "$file" "$base/$file"
+    done
+    sqv --keyring=key.asc --signature-file=checksums.sha256.asc checksums.sha256
+    local expected
+    expected=$(awk -v name="$package" '$2 == name {print $1}' checksums.sha256)
+    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing signed checksum for $package" >&2; exit 1; }
+    curl -fsSL -o "$package" "$base/$package"
+    printf '%s  %s\n' "$expected" "$package" | sha256sum -c -
+
+    # Inline the key so changing channels requires one atomic file replacement.
+    {
+        echo '# Managed by Replay Control install.sh'
+        echo 'Types: deb'
+        echo 'URIs: https://packages.replaycontrol.com/apt'
+        echo "Suites: public"
+        echo 'Components: main'
+        echo "Architectures: $arch"
+        echo 'Signed-By:'
+        sed -e 's/^$/./' -e 's/^/ /' key.asc
+    } > replay-control.sources
+    apt-get -o Dir::Etc::sourcelist="$work/replay-control.sources" \
+        -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false \
+        --error-on=any update
+    install_verified_package "$work/$package" "$version" "$channel"
+    local pending
+    pending=$(mktemp "${source}.XXXXXX")
+    install -m 644 replay-control.sources "$pending"
+    mv -f "$pending" "$source"
+    echo "Configured signed public APT updates. Replay Control update preference: $channel."
+)
+
+install_local_file() {
+    [[ -s "$PACKAGE_FILE" ]] || fatal "Package file not found: $PACKAGE_FILE"
+    local package
+    package=$(basename "$PACKAGE_FILE")
+    [[ "$package" =~ ^replay-control_([0-9A-Za-z.+~-]+)_(arm64|amd64)\.deb$ ]] || fatal "Unexpected package filename: $package"
+    VERSION="v${BASH_REMATCH[1]}"
+    if [[ "$MODE" == ssh ]]; then
+        local remote_dir
+        remote_dir=$(run_ssh 'mktemp -d /tmp/replay-control.XXXXXXXXXX') || fatal "Could not stage the package"
+        [[ "$remote_dir" =~ ^/tmp/replay-control\.[a-zA-Z0-9]{10}$ ]] || fatal "Invalid staging directory"
+        if ! run_scp "$PACKAGE_FILE" "${PI_USER}@${PI_ADDR}:$remote_dir/$package"; then
+            run_ssh "rm -f $remote_dir/$package && rmdir $remote_dir" || true
+            fatal "Could not transfer package"
+        fi
         local install_result=0
-        run_ssh bash -s -- "/tmp/$package" "${VERSION#v}" \
+        run_ssh bash -s -- "$remote_dir/$package" "${VERSION#v}" \
             < <(declare -f install_verified_package; printf 'install_verified_package "$1" "$2"\n') \
             || install_result=$?
-        run_ssh "rm -f /tmp/$package" || true
+        run_ssh "rm -f $remote_dir/$package && rmdir $remote_dir" || true
         return "$install_result"
     else
-        install_verified_package "$TMPDIR_WORK/$package" "${VERSION#v}"
+        install_verified_package "$(realpath "$PACKAGE_FILE")" "${VERSION#v}"
     fi
 }
 
 install_verified_package() {
     local deb="$1"
     local app_version="$2"
+    local channel="${3:-}"
     if [[ -e /etc/systemd/system/replay-control.service.d/90-replay-control-dev.conf ]]; then
         echo 'A development build is active. Run dev.sh --pi --reset before installing a package.' >&2
         return 2
@@ -560,6 +492,13 @@ install_verified_package() {
             fi
         fi
     fi
+    if $migration_ok && [[ -n "$channel" ]]; then
+        if ! systemctl stop replay-control.service ||
+           ! /usr/bin/replay-control-app --set-update-channel "$channel"; then
+            migration_ok=false
+            if $was_packaged; then systemctl start replay-control.service || true; fi
+        fi
+    fi
     if $migration_ok; then
         # The old /etc unit overrides the package unit. Keep archive files
         # until the packaged service passes health.
@@ -627,6 +566,9 @@ install_verified_package() {
     rm -f /usr/local/bin/replay-control-app /usr/local/bin/catalog.sqlite
     rm -rf /usr/local/share/replay/site
     echo 'Replay Control Debian package installed and healthy'
+    local host=localhost
+    if [[ -e /opt/replay ]]; then host="$(hostname).local"; fi
+    echo "Open https://$host:$port in your browser"
 }
 
 # ── Local RePlayOS detection ────────────────────────────────────────────────
@@ -754,365 +696,6 @@ run_scp() {
     fi
 }
 
-# ── Systemd unit contents ──────────────────────────────────────────────────
-
-systemd_service_content() {
-    cat <<'UNIT'
-[Unit]
-Description=Replay Control
-After=network.target
-After=media-sd.mount
-
-[Service]
-Type=simple
-AllowedCPUs=1-3
-Environment=REPLAY_PORT=8080
-Environment=REPLAY_HTTPS_PORT=8443
-EnvironmentFile=-/etc/default/replay-control
-ExecStart=/usr/local/bin/replay-control-app \
-    --port ${REPLAY_PORT} \
-    --https-port ${REPLAY_HTTPS_PORT} \
-    --site-root ${REPLAY_SITE_ROOT}
-Restart=on-failure
-RestartSec=5
-StandardOutput=append:/var/log/replay-control.log
-StandardError=append:/var/log/replay-control.log
-SyslogIdentifier=replay-control
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-}
-
-env_file_content() {
-    cat <<'ENV'
-# Port for the web UI
-REPLAY_PORT=8080
-
-# HTTPS port for the main app
-REPLAY_HTTPS_PORT=8443
-
-# Path to static site assets
-REPLAY_SITE_ROOT=/usr/local/share/replay/site
-
-# Advanced: hash-identification workers for library rebuilds/rescans.
-# Default is 2 workers for every storage class. Valid range: 1-4.
-#REPLAY_CONTROL_IDENTITY_WORKERS=2
-
-# Log level (trace, debug, info, warn, error)
-RUST_LOG=replay_control_app=info,replay_control_core=info
-ENV
-}
-
-avahi_service_content() {
-    cat <<'AVAHI'
-<?xml version="1.0" standalone='no'?>
-<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
-<service-group>
-  <name>Replay Control</name>
-  <service>
-    <type>_https._tcp</type>
-    <port>8443</port>
-  </service>
-</service-group>
-AVAHI
-}
-
-# ── Local install (running directly on the Pi) ─────────────────────────────
-
-install_local() {
-    if $PACKAGE_REQUESTED; then
-        if $DRY_RUN; then
-            dry "Would install Debian package ${PACKAGE_FILE:-from release $VERSION} on this machine"
-            return
-        fi
-        [[ -n "$PACKAGE_FILE" ]] || resolve_download_urls
-        try_package_install || fatal "Debian package installation failed or is unsupported"
-        return
-    fi
-    if command -v dpkg-query >/dev/null && dpkg-query -S /usr/bin/replay-control-app >/dev/null 2>&1; then
-        fatal "Archive installer cannot replace package-owned files"
-    fi
-    fetch_artifacts
-
-    if $DRY_RUN; then
-        dry "Would extract binary to ${INSTALL_DIR}/replay-control-app"
-        dry "Would extract catalog to ${INSTALL_DIR}/catalog.sqlite"
-        dry "Would extract site assets to ${SITE_DIR}/site/"
-        dry "Would write systemd service to ${SERVICE_FILE}"
-        dry "Would write environment file to ${ENV_FILE} (only if not present)"
-        dry "Would write Avahi service to ${AVAHI_FILE} (if Avahi is available)"
-        dry "Would run: systemctl daemon-reload && systemctl enable && systemctl restart"
-        return
-    fi
-
-    info "Installing locally..."
-
-    # Create settings directory (Pi-level settings live here after migration)
-    mkdir -p /etc/replay-control
-    # Create central data directory for per-storage library DBs.
-    # Each ROM storage gets a `storages/<storage_id>/library.db` once attached.
-    mkdir -p /var/lib/replay-control/storages
-
-    # Extract binary
-    tar -xzf "$TMPDIR_WORK/replay-control-app-aarch64-linux.tar.gz" -C /tmp/
-    mkdir -p "$INSTALL_DIR"
-    install -m755 /tmp/replay-control-app "$INSTALL_DIR/replay-control-app"
-
-    # Extract catalog next to the binary so resolve_catalog_path picks it up
-    # without needing --catalog-path. Required for the service to start.
-    if [[ -s "$TMPDIR_WORK/replay-catalog.tar.gz" ]]; then
-        tar -xzf "$TMPDIR_WORK/replay-catalog.tar.gz" -C /tmp/
-        install -m644 /tmp/catalog.sqlite "$INSTALL_DIR/catalog.sqlite"
-    else
-        warn "No catalog tarball found — service will fail to start without ${INSTALL_DIR}/catalog.sqlite"
-    fi
-
-    # Extract site assets
-    rm -rf "$SITE_DIR/site"
-    mkdir -p "$SITE_DIR"
-    tar -xzf "$TMPDIR_WORK/replay-site.tar.gz" -C "$SITE_DIR/"
-
-    # Write systemd service + env + avahi (reuse shared helpers)
-    systemd_service_content > "$SERVICE_FILE"
-    cpu_count=$(getconf _NPROCESSORS_CONF)
-    (( cpu_count > 1 )) || fatal "Replay Control needs at least two CPUs to reserve CPU 0"
-    sed -i "s/^AllowedCPUs=.*/AllowedCPUs=1-$((cpu_count - 1))/" "$SERVICE_FILE"
-    if [[ ! -f "$ENV_FILE" ]]; then
-        env_file_content > "$ENV_FILE"
-    fi
-    if command -v avahi-daemon &>/dev/null; then
-        systemctl enable avahi-daemon 2>/dev/null || true
-        systemctl start avahi-daemon 2>/dev/null || true
-        [[ -d /etc/avahi/services ]] && avahi_service_content > "$AVAHI_FILE"
-    fi
-
-    # Reload and start
-    systemctl daemon-reload
-    systemctl enable "$SERVICE_NAME"
-    systemctl restart "$SERVICE_NAME"
-
-    # Cleanup
-    rm -f /tmp/replay-control-app-aarch64-linux.tar.gz /tmp/replay-site.tar.gz /tmp/replay-catalog.tar.gz /tmp/replay-control-app /tmp/catalog.sqlite
-
-    success "Installation complete"
-
-    # Verify
-    info "Verifying service..."
-    if systemctl is-active "$SERVICE_NAME" &>/dev/null; then
-        success "Service is running"
-    else
-        warn "Service may not have started yet. Check with: systemctl status ${SERVICE_NAME}"
-    fi
-
-    echo ""
-    success "${BOLD}Replay Control installed!${RESET}"
-    echo "  Open ${GREEN}https://$(hostname).local:${DEFAULT_HTTPS_PORT}${RESET} in your browser."
-    echo ""
-}
-
-# ── SSH install ────────────────────────────────────────────────────────────
-
-install_ssh() {
-    discover_pi
-    check_ssh_connectivity
-    setup_askpass
-    if $PACKAGE_REQUESTED; then
-        if $DRY_RUN; then
-            dry "Would install Debian package ${PACKAGE_FILE:-from release $VERSION} on ${PI_ADDR}"
-            teardown_askpass
-            return
-        fi
-        [[ -n "$PACKAGE_FILE" ]] || resolve_download_urls
-        try_package_install || fatal "Debian package installation failed or is unsupported on Pi"
-        teardown_askpass
-        return
-    fi
-    if run_ssh "dpkg-query -S /usr/bin/replay-control-app >/dev/null 2>&1"; then
-        fatal "Archive installer cannot replace package-owned files on Pi"
-    fi
-    fetch_artifacts
-
-    if $DRY_RUN; then
-        dry "Would set up SSH_ASKPASS for password automation"
-        dry "Would transfer replay-control-app-aarch64-linux.tar.gz to ${PI_USER}@${PI_ADDR}:/tmp/"
-        dry "Would transfer replay-site.tar.gz to ${PI_USER}@${PI_ADDR}:/tmp/"
-        dry "Would transfer replay-catalog.tar.gz to ${PI_USER}@${PI_ADDR}:/tmp/"
-        echo ""
-        dry "Would run installation commands on Pi via SSH:"
-        dry "  - Extract binary to ${INSTALL_DIR}/replay-control-app"
-        dry "  - Extract catalog to ${INSTALL_DIR}/catalog.sqlite"
-        dry "  - Extract site assets to ${SITE_DIR}/site/"
-        dry "  - Write systemd service to ${SERVICE_FILE}"
-        dry "  - Write environment file to ${ENV_FILE} (only if not present)"
-        dry "  - Write Avahi service to ${AVAHI_FILE} (if Avahi is available)"
-        dry "  - Run: systemctl daemon-reload"
-        dry "  - Run: systemctl enable ${SERVICE_NAME}"
-        dry "  - Run: systemctl restart ${SERVICE_NAME}"
-        dry "  - Clean up temp files on Pi"
-        echo ""
-        dry "Would verify service is running"
-        dry "App would be available at: https://${PI_ADDR}:${DEFAULT_HTTPS_PORT}"
-        return
-    fi
-
-    info "Transferring files to Pi..."
-
-    run_scp "$TMPDIR_WORK/replay-control-app-aarch64-linux.tar.gz" "${PI_USER}@${PI_ADDR}:/tmp/" || {
-        teardown_askpass
-        fatal "Failed to transfer binary archive. SSH authentication may have failed."
-    }
-
-    run_scp "$TMPDIR_WORK/replay-site.tar.gz" "${PI_USER}@${PI_ADDR}:/tmp/" || {
-        teardown_askpass
-        fatal "Failed to transfer site archive."
-    }
-
-    if [[ -s "$TMPDIR_WORK/replay-catalog.tar.gz" ]]; then
-        run_scp "$TMPDIR_WORK/replay-catalog.tar.gz" "${PI_USER}@${PI_ADDR}:/tmp/" || {
-            teardown_askpass
-            fatal "Failed to transfer catalog archive."
-        }
-    else
-        warn "No catalog tarball to transfer — service will fail to start without ${INSTALL_DIR}/catalog.sqlite"
-    fi
-
-    success "Files transferred"
-
-    info "Installing on Pi..."
-
-    run_ssh bash -s <<'REMOTE_INSTALL'
-set -euo pipefail
-
-# Create settings directory (Pi-level settings live here after migration)
-mkdir -p /etc/replay-control
-# Create central data directory for per-storage library DBs.
-# Each ROM storage gets a `storages/<storage_id>/library.db` once attached.
-mkdir -p /var/lib/replay-control/storages
-
-# Extract binary
-tar -xzf /tmp/replay-control-app-aarch64-linux.tar.gz -C /tmp/
-mkdir -p /usr/local/bin
-install -m755 /tmp/replay-control-app /usr/local/bin/replay-control-app
-
-# Extract catalog next to the binary so resolve_catalog_path picks it up
-# without --catalog-path. Required for the service to start.
-if [ -s /tmp/replay-catalog.tar.gz ]; then
-    tar -xzf /tmp/replay-catalog.tar.gz -C /tmp/
-    install -m644 /tmp/catalog.sqlite /usr/local/bin/catalog.sqlite
-else
-    echo "warning: catalog tarball missing — service will fail to start without /usr/local/bin/catalog.sqlite" >&2
-fi
-
-# Extract site assets
-rm -rf /usr/local/share/replay/site
-mkdir -p /usr/local/share/replay
-tar -xzf /tmp/replay-site.tar.gz -C /usr/local/share/replay/
-
-# Write systemd service file
-cat > /etc/systemd/system/replay-control.service << 'UNIT'
-[Unit]
-Description=Replay Control
-After=network.target
-After=media-sd.mount
-
-[Service]
-Type=simple
-AllowedCPUs=1-3
-Environment=REPLAY_PORT=8080
-Environment=REPLAY_HTTPS_PORT=8443
-EnvironmentFile=-/etc/default/replay-control
-ExecStart=/usr/local/bin/replay-control-app \
-    --port ${REPLAY_PORT} \
-    --https-port ${REPLAY_HTTPS_PORT} \
-    --site-root ${REPLAY_SITE_ROOT}
-Restart=on-failure
-RestartSec=5
-StandardOutput=append:/var/log/replay-control.log
-StandardError=append:/var/log/replay-control.log
-SyslogIdentifier=replay-control
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-
-cpu_count=$(getconf _NPROCESSORS_CONF)
-if [ "$cpu_count" -le 1 ]; then
-    echo "Replay Control needs at least two CPUs to reserve CPU 0" >&2
-    exit 1
-fi
-sed -i "s/^AllowedCPUs=.*/AllowedCPUs=1-$((cpu_count - 1))/" /etc/systemd/system/replay-control.service
-
-# Write default environment file (preserve existing)
-if [ ! -f /etc/default/replay-control ]; then
-    cat > /etc/default/replay-control << 'ENV'
-# Port for the web UI
-REPLAY_PORT=8080
-
-# HTTPS port for the main app
-REPLAY_HTTPS_PORT=8443
-
-# Path to static site assets
-REPLAY_SITE_ROOT=/usr/local/share/replay/site
-
-# Advanced: hash-identification workers for library rebuilds/rescans.
-# Default is 2 workers for every storage class. Valid range: 1-4.
-#REPLAY_CONTROL_IDENTITY_WORKERS=2
-
-# Log level (trace, debug, info, warn, error)
-RUST_LOG=replay_control_app=info,replay_control_core=info
-ENV
-fi
-
-# Enable Avahi for mDNS discovery (.local hostname)
-if command -v avahi-daemon &>/dev/null; then
-    systemctl enable avahi-daemon 2>/dev/null || true
-    systemctl start avahi-daemon 2>/dev/null || true
-
-    if [ -d /etc/avahi/services ]; then
-        cat > /etc/avahi/services/replay-control.service << 'AVAHI'
-<?xml version="1.0" standalone='no'?>
-<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
-<service-group>
-  <name>Replay Control</name>
-  <service>
-    <type>_https._tcp</type>
-    <port>8443</port>
-  </service>
-</service-group>
-AVAHI
-    fi
-fi
-
-# Reload and start
-systemctl daemon-reload
-systemctl enable replay-control
-systemctl restart replay-control
-
-# Cleanup
-rm -f /tmp/replay-control-app-aarch64-linux.tar.gz /tmp/replay-site.tar.gz /tmp/replay-catalog.tar.gz /tmp/replay-control-app /tmp/catalog.sqlite
-REMOTE_INSTALL
-
-    teardown_askpass
-
-    success "Installation complete"
-
-    # Verify service
-    info "Verifying service..."
-    setup_askpass
-    if run_ssh systemctl is-active "$SERVICE_NAME" &>/dev/null; then
-        success "Service is running"
-    else
-        warn "Service may not have started yet. Check with: ssh ${PI_USER}@${PI_ADDR} systemctl status ${SERVICE_NAME}"
-    fi
-    teardown_askpass
-
-    echo ""
-    success "${BOLD}Replay Control installed!${RESET}"
-    echo "  Open ${GREEN}https://${PI_ADDR}:${DEFAULT_HTTPS_PORT}${RESET} in your browser."
-    echo ""
-}
-
 # ── Uninstall / purge ───────────────────────────────────────────────────────
 
 # Confirms the destructive --purge action up front. Aborts the script if the
@@ -1121,14 +704,14 @@ maybe_confirm_purge() {
     $PURGE_DATA || return 0
     $DRY_RUN && return 0
     echo ""
-    warn "${BOLD}--purge${RESET}${YELLOW} will delete all Replay Control data on the Pi:${RESET}"
+    warn "${BOLD}--purge${RESET}${YELLOW} will delete local Replay Control data on the Pi:${RESET}"
     echo "  - ${ENV_FILE}"
     echo "  - /etc/replay-control/  (host settings)"
     echo "  - /var/lib/replay-control/  (central per-storage library DBs)"
     for root in "${REPLAY_STORAGE_ROOTS[@]}"; do
         echo "  - ${root}/.replay-control/  (user_data.db, downloaded media, storage-id)"
     done
-    echo "ROMs, saves, captures, and BIOS files are NOT touched."
+    echo "NFS shares, ROMs, saves, captures, and BIOS files are NOT touched."
     echo ""
     if ! confirm_destructive "Proceed with --purge?"; then
         fatal "Aborted by user"
@@ -1143,6 +726,7 @@ uninstall_local() {
            dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
             dry "Would run: apt-get remove -y replay-control"
         fi
+        dry "Would remove the installer-managed APT source"
         dry "Would stop and disable ${SERVICE_NAME}"
         dry "Would remove: ${SERVICE_FILE} ${AVAHI_FILE} ${INSTALL_DIR}/replay-control-app ${INSTALL_DIR}/catalog.sqlite"
         dry "Would remove: ${DEV_DROPIN}"
@@ -1164,6 +748,9 @@ uninstall_local() {
     info "Uninstalling locally..."
     if command -v dpkg-query >/dev/null && dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
         DEBIAN_FRONTEND=noninteractive apt-get remove -y replay-control
+    fi
+    if grep -qxF '# Managed by Replay Control install.sh' /etc/apt/sources.list.d/replay-control.sources 2>/dev/null; then
+        rm -f /etc/apt/sources.list.d/replay-control.sources
     fi
     systemctl stop "$SERVICE_NAME" 2>/dev/null || true
     systemctl disable "$SERVICE_NAME" 2>/dev/null || true
@@ -1244,6 +831,9 @@ set -euo pipefail
 if dpkg-query -W -f='${Status}' replay-control 2>/dev/null | grep -q 'install ok installed'; then
     DEBIAN_FRONTEND=noninteractive apt-get remove -y replay-control
 fi
+if grep -qxF '# Managed by Replay Control install.sh' /etc/apt/sources.list.d/replay-control.sources 2>/dev/null; then
+    rm -f /etc/apt/sources.list.d/replay-control.sources
+fi
 systemctl stop replay-control 2>/dev/null || true
 systemctl disable replay-control 2>/dev/null || true
 rm -f /etc/systemd/system/replay-control.service
@@ -1262,7 +852,7 @@ if [[ "${PURGE_DATA:-false}" == "true" ]]; then
         echo "Removing /var/lib/replay-control/"
         rm -rf /var/lib/replay-control
     fi
-    for root in /media/usb /media/nvme /media/sd /media/nfs; do
+    for root in /media/usb /media/nvme /media/sd; do
         if [[ -d "${root}/.replay-control" ]]; then
             echo "Removing ${root}/.replay-control/"
             rm -rf "${root}/.replay-control"
@@ -1300,27 +890,21 @@ main() {
         if is_replayos_host; then
             MODE="local"
             info "Detected RePlayOS — running locally (no SSH needed)"
-        elif $PACKAGE_REQUESTED && command -v dpkg >/dev/null &&
-             [[ $(dpkg --print-architecture) =~ ^(arm64|amd64)$ ]]; then
+        elif $PACKAGE_REQUESTED; then
+            command -v dpkg >/dev/null && [[ $(dpkg --print-architecture) =~ ^(arm64|amd64)$ ]] ||
+                fatal "Local installation requires arm64 or amd64 Debian. Use --ip to target a Pi."
             MODE="local"
             info "Installing the Debian package on this machine"
         fi
     fi
 
-    case "${ACTION}-${MODE}" in
-        install-local)
-            install_local
-            ;;
-        install-ssh)
-            install_ssh
-            ;;
-        uninstall-local)
-            uninstall_local
-            ;;
-        uninstall-ssh)
-            uninstall_ssh
-            ;;
-    esac
+    if [[ "$ACTION" == install ]]; then
+        install_package
+    elif [[ "$MODE" == local ]]; then
+        uninstall_local
+    else
+        uninstall_ssh
+    fi
 }
 
 main "$@"

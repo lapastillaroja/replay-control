@@ -15,7 +15,7 @@ fi
 PORT="${PORT:-8080}"
 
 get_pid() {
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    if [ -f "$PIDFILE" ] && grep -qE "^State:[[:space:]]+[^Z[:space:]]" "/proc/$(cat "$PIDFILE")/status" 2>/dev/null; then
         cat "$PIDFILE"
     else
         echo ""
@@ -44,14 +44,14 @@ do_stop() {
     if [ -n "$pid" ]; then
         kill "$pid" 2>/dev/null || true
         # Wait for process to exit
-        for i in $(seq 1 10); do
-            if ! kill -0 "$pid" 2>/dev/null; then
+        for i in $(seq 1 50); do
+            if [ -z "$(get_pid)" ]; then
                 break
             fi
-            sleep 0.5
+            sleep 0.1
         done
         # Force kill if still alive
-        kill -9 "$pid" 2>/dev/null || true
+        if [ -n "$(get_pid)" ]; then kill -9 "$pid" 2>/dev/null || true; fi
         rm -f "$PIDFILE"
         echo "Stopped replay-control (pid $pid)"
     else

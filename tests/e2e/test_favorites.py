@@ -89,13 +89,21 @@ def test_organize_by_system_and_board_collapses_console(page, seeded_game):
 
     goto_hydrated(page, "/favorites")
     page.locator(".organize-toggle").click()
-    selects = page.locator("select.form-input")
-    expect(selects.first).to_be_visible(timeout=10000)
-    selects.nth(0).select_option("system")
-    selects.nth(1).select_option("board")
+    choices = page.locator(".group-choices")
+    choices.first.get_by_role("button", name="By System", exact=True).click()
+    choices.last.get_by_role("button", name="By Board", exact=True).click()
+    expect(page.locator(".organize-preview-tree")).to_be_visible()
     page.get_by_role("button", name="Organize", exact=True).click()
 
     wait_until(lambda: 1 in _fav_marker_depths(marker))
     depths = _fav_marker_depths(marker)
     assert 1 in depths, f"favorite should be organized into one subfolder, got depths={depths}"
     assert 2 not in depths, f"favorite must not be double-nested, got depths={depths}"
+
+
+def test_modern_collection_favourite_count(page, seeded_game):
+    goto_hydrated(page, f"/search?system={seeded_game['system']}", timeout=60000)
+    counts = page.locator(".collection-counts span").nth(1)
+    expect(counts).to_have_text("0 favorites")
+    page.locator(".scoped-games .rom-fav-btn").first.click()
+    expect(counts).to_have_text("1 favorites", timeout=10000)

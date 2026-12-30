@@ -5,6 +5,8 @@ third-party inputs live under `upstream/` and are gitignored; curated and
 monthly-refreshed snapshots under `community/`, `wikidata/`,
 `retroachievements/`, and `shmups-wiki/` are tracked.
 
+The server also embeds the tracked Wikipedia snapshot directly. To refresh it, review the topic mappings in `data/wikipedia/topics.tsv` and run `python3 scripts/download-wikipedia.py` from the repo root. Review the diff for unexpected redirects before accepting it. Matching translations use the English article’s Wikidata ID. See [notices](../NOTICES.md#wikipedia) for attribution.
+
 ## First-time setup
 
 After cloning the repo, run the download scripts before building:
@@ -24,6 +26,7 @@ After cloning the repo, run the download scripts before building:
 | `upstream/no-intro/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | No-Intro DAT files (ROM identification by CRC32) |
 | `upstream/libretro-meta/genre/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | Genre classification by CRC32 |
 | `upstream/libretro-meta/maxusers/` | [libretro/libretro-database](https://github.com/libretro/libretro-database) | Player count by CRC32 |
+| `upstream/scummvm-names.json` | [RePlayOS ScummVM Game IDs](https://www.replayos.com/scummvm_db/) | Engine-qualified filename IDs and unambiguous short IDs mapped to display titles |
 | `upstream/thegamesdb-latest.json` | [TheGamesDB](https://thegamesdb.net) | Rich metadata (year, genre, developer, players) |
 
 ### Arcade metadata (`download-arcade-data.sh`)

@@ -25,9 +25,13 @@ By default, Replay Control sends a small anonymous ping once per day containing:
 | Field | Example | Purpose |
 |-------|---------|---------|
 | Random install ID | `550e8400-...` | Distinguish unique installs (not tied to you) |
+| Event | `heartbeat` | Distinguish a new app version from a recurring report |
 | App version | `0.3.1` | Track version distribution |
+| RePlayOS version (when available) | `2.2.19` | Track which RePlayOS releases need support |
 | CPU architecture | `aarch64` | Know what platforms are in use |
 | Update channel | `stable` | Understand channel distribution |
+
+Replay Control uses the version it already knows from Net Control. Standalone installations and devices without a known RePlayOS version omit that field.
 
 The random install ID is a UUID generated on first startup. It is not derived from your hardware, network, or identity. You can reset it at any time by deleting the `install_id` line from `.replay-control/settings.cfg`.
 

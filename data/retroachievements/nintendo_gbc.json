@@ -56,6 +56,14 @@
  },
  {
   "hashes": [
+   "8e04edb976363e2e1729ec3176f5b0bb"
+  ],
+  "num_achievements": 65,
+  "ra_id": "31952",
+  "title": "~Hack~ Pokémon Crystal Legacy"
+ },
+ {
+  "hashes": [
    "b59b68a73e51cc88fbe03a444ee99cce"
   ],
   "num_achievements": 124,
@@ -229,6 +237,14 @@
   "num_achievements": 9,
   "ra_id": "25397",
   "title": "~Homebrew~ ~Prototype~ Five Nights at Freddy's"
+ },
+ {
+  "hashes": [
+   "03c0e4090b71735a9b629e0d5ac6dd1b"
+  ],
+  "num_achievements": 14,
+  "ra_id": "49391",
+  "title": "~Homebrew~ ~Prototype~ Volvy's Adventure: DX"
  },
  {
   "hashes": [
@@ -560,9 +576,13 @@
  },
  {
   "hashes": [
+   "3ab1c7333497a3ebab4de48c3c4a33ad",
    "3ace5d7688deb77dec5df4305098ca7a",
    "3fbeae1569ea7c976a274e99f59cf02e",
    "452151fd8768842f4067fd4237364666",
+   "aea797f57a359bd41e99a420090bf419",
+   "bd95c7aa1dcaefbb2e4823f60f95e406",
+   "caa4445a648425c2f777d7c734394b35",
    "ebc1ee83f627cd6e8a0c50b939e720c5"
   ],
   "num_achievements": 21,
@@ -890,14 +910,6 @@
   "num_achievements": 50,
   "ra_id": "42846",
   "title": "~Homebrew~ Yume Tenshi"
- },
- {
-  "hashes": [
-   "03c0e4090b71735a9b629e0d5ac6dd1b"
-  ],
-  "num_achievements": 14,
-  "ra_id": "49391",
-  "title": "~Prototype~ ~Homebrew~ Volvy's Adventure: DX"
  },
  {
   "hashes": [

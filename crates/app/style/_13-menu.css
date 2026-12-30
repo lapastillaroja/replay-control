@@ -1,0 +1,399 @@
+/* ================================================================
+   Menu — Settings page sections, sidebar, menu list, info grid
+   ================================================================ */
+
+/* ── Standalone login ─────────────────────────────────────────── */
+
+.login-standalone {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    align-items: start;
+    justify-items: center;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: max(clamp(var(--space-8), 7dvh, var(--section-gap)), env(safe-area-inset-top)) max(var(--page-edge-padding), env(safe-area-inset-right)) max(clamp(var(--space-8), 7dvh, var(--section-gap)), env(safe-area-inset-bottom)) max(var(--page-edge-padding), env(safe-area-inset-left));
+    background: var(--surface-shell-bg);
+}
+
+.login-page {
+    width: min(34rem, 100%);
+    min-width: 0;
+}
+
+.login-brand {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(6.5rem, 22vw);
+    gap: var(--control-gap);
+    align-items: center;
+    margin-bottom: var(--panel-gap);
+}
+
+.login-logo {
+    display: block;
+    width: min(19rem, 68vw);
+    height: auto;
+    margin: 0;
+}
+
+.login-character {
+    display: block;
+    width: 100%;
+    max-height: 6.5rem;
+    object-fit: contain;
+    object-position: center right;
+}
+
+.https-guidance-language {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 2rem;
+    color: var(--text-secondary);
+    font-size: 14.4px;
+    line-height: 1.5;
+}
+
+.https-guidance-language-select {
+    min-height: 2rem;
+    border: 1px solid color-mix(in srgb, var(--accent), transparent 45%);
+    border-radius: 0.375rem;
+    padding: 0 2rem 0 0.625rem;
+    appearance: none;
+    background-color: #f9fafb;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-position: right 0.625rem center;
+    background-repeat: no-repeat;
+    background-size: 12px 12px;
+    color: #111827;
+    accent-color: var(--accent);
+    font: 13.3333px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    width: auto;
+}
+
+.https-guidance-language-select option {
+    background: #f9fafb;
+    color: #111827;
+}
+
+.login-title {
+    margin: 0 0 var(--control-gap);
+    color: var(--text);
+    font-size: var(--font-size-emphasis-default);
+    line-height: 1.15;
+}
+
+.login-intro {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: var(--line-height-body);
+}
+
+.login-form {
+    margin-top: var(--stack-gap-lg);
+}
+
+.login-form .info-grid {
+    margin-bottom: var(--stack-gap-lg);
+}
+
+.login-form .form-input {
+    --input-min-height: var(--control-height);
+    --input-font-size: 16px;
+}
+
+.login-form .form-btn {
+    width: 100%;
+}
+
+.login-form .login-field-error {
+    margin-top: var(--control-gap-tight);
+    margin-bottom: var(--control-gap);
+    padding: var(--control-gap-tight) var(--control-gap);
+}
+
+.login-form .form-btn + .form-btn,
+.login-form .apply-section + .form-btn {
+    margin-top: var(--control-gap);
+}
+
+.access-action-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--control-gap);
+}
+
+.access-action-stack .status-msg {
+    margin-top: 0;
+}
+
+.access-inline-admin {
+    margin: 0;
+}
+
+.access-inline-admin .form-input {
+    --input-font-size: 16px;
+}
+
+@media (min-width: 700px) and (min-height: 760px) {
+    .login-standalone {
+        align-items: center;
+    }
+}
+
+@media (max-width: 520px) {
+    .login-standalone {
+        padding-right: max(var(--page-edge-padding-mobile), env(safe-area-inset-right));
+        padding-left: max(var(--page-edge-padding-mobile), env(safe-area-inset-left));
+    }
+
+    .login-brand {
+        grid-template-columns: minmax(0, 1fr) min(5.25rem, 25vw);
+        gap: var(--control-gap-tight);
+    }
+
+    .login-logo {
+        width: min(15rem, 62vw);
+    }
+
+    .login-character {
+        max-height: 5.25rem;
+    }
+
+    .login-title {
+        font-size: var(--font-size-base-default);
+    }
+
+    .login-intro {
+        font-size: var(--font-size-regular-default);
+    }
+
+}
+
+/* ── Two-pane layout (desktop) ───────────────────────────────── */
+
+.settings-layout {
+    display: block;
+}
+
+.settings-sidebar {
+    display: none;
+}
+
+@media (min-width: 900px) {
+    .settings-layout {
+        display: grid;
+        width: 100%;
+        grid-template-columns: var(--wide-column-width-default) minmax(0, 1fr);
+        gap: var(--section-gap-compact);
+        align-items: start;
+    }
+
+    .settings-sidebar {
+        display: flex;
+        position: sticky;
+        top: var(--stack-gap-lg);
+    }
+
+    .settings-sidebar-item {
+        width: 100%;
+        border-radius: var(--radius-sm);
+        color: var(--text-secondary);
+        text-decoration: none;
+        border-left: var(--indicator-size-default) solid transparent;
+    }
+
+    .settings-sidebar-item.active {
+        color: var(--text);
+        border-left-color: var(--accent);
+        background: var(--surface-hover);
+    }
+}
+
+.settings-content {
+    min-width: 0;
+    width: 100%;
+}
+
+.settings-page > .page-title {
+    margin-bottom: var(--stack-gap-lg);
+}
+
+@media (max-width: 899px) {
+    .settings-page > .page-title {
+        display: none;
+    }
+}
+
+/* ── Settings sections ───────────────────────────────────────── */
+
+.settings-section {
+    margin-bottom: 0;
+    padding: var(--stack-gap-lg) 0 var(--space-5);
+    border-top: var(--divider-border);
+}
+
+.settings-section:first-child {
+    padding-top: 0;
+    border-top: none;
+}
+
+.settings-section-body {
+    padding-top: 0;
+}
+
+.settings-section-body > .menu-list {
+    margin-bottom: var(--space-5);
+}
+
+.settings-section-body > .menu-list:last-child {
+    margin-bottom: 0;
+}
+
+/* Keep bottom border on last menu item when other content follows in the section */
+.settings-section-body > .menu-list:not(:last-child) .menu-item:last-child {
+    border-bottom: var(--divider-border);
+}
+
+/* Inline settings (region, text size, locale, analytics) */
+.settings-page .text-size-btn {
+    width: var(--control-height);
+    height: var(--control-height);
+}
+
+.settings-page .form-input {
+    --input-padding: var(--input-padding-select-default);
+    --select-padding-right: var(--select-padding-right-default);
+}
+
+/* Menu list */
+.menu-list {
+    /* Stitched list: items connect via their dividers, no inter-item gap. */
+    --stack-gap: var(--stack-gap-none);
+    margin-bottom: var(--section-gap-compact);
+}
+
+.menu-icon {
+    font-size: var(--chrome-font-size-default);
+}
+
+.menu-chevron {
+    font-size: var(--chrome-font-size-default);
+    color: var(--text-secondary);
+    margin-left: auto;
+}
+
+.menu-item-disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.menu-item-disabled:hover {
+    background: transparent;
+}
+
+/* Info grid (settings, auth, and game detail rows) */
+.info-grid {
+    margin-bottom: var(--stack-gap-lg);
+}
+
+.info-grid .info-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 32%) minmax(0, 1fr);
+    column-gap: var(--space-9);
+    align-items: start;
+}
+
+.info-grid .info-label,
+.info-grid .info-value {
+    min-width: 0;
+}
+
+.info-grid .info-value {
+    --value-text-display: block;
+    --value-text-word-break: break-word;
+    text-align: left;
+}
+
+.update-version {
+    margin-bottom: var(--panel-gap);
+}
+
+.update-controls-row {
+    --row-wrap: wrap;
+    margin-bottom: var(--panel-gap);
+}
+
+.update-preferences {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
+.update-preferences .form-field-check {
+    margin-bottom: 0;
+    justify-content: space-between;
+}
+
+.update-preferences .form-hint + label {
+    margin-top: var(--panel-gap);
+}
+
+.update-controls-row .form-btn {
+    width: auto;
+    flex-shrink: 0;
+}
+
+/* ── /updating page ──────────────────────────────────────── */
+
+.updating-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: var(--block-padding-lg);
+    gap: var(--control-gap);
+}
+
+.updating-page h1 {
+    font-size: var(--font-size-emphasis-default);
+    margin-bottom: var(--panel-gap);
+}
+
+.update-do-not-navigate {
+    font-style: italic;
+}
+
+/* Analytics section within System — no bottom border */
+.settings-section-body > .settings-inline-setting:last-of-type {
+    border-bottom: none;
+}
+
+.analytics-details {
+    margin-top: var(--control-stack-gap-sm);
+}
+
+.analytics-details summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    user-select: none;
+}
+
+.analytics-fields {
+    margin: var(--control-gap-compact) 0 var(--control-gap-compact) var(--page-edge-padding);
+    padding: 0;
+}
+
+.analytics-not-collected {
+    margin-top: var(--control-gap-tight);
+    font-style: italic;
+}
+
+.analytics-section {
+    padding-top: var(--panel-gap);
+}
+
+@media (max-width: 520px) {
+    .info-grid .info-row {
+        grid-template-columns: minmax(6.5rem, 42%) minmax(0, 1fr);
+        column-gap: var(--control-gap);
+    }
+}

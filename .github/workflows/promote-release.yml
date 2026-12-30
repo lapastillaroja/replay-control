@@ -1,0 +1,67 @@
+name: Promote a finished Insider release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Insider tag (e.g. v2.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && vars.RC2_RELEASES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: packages
+    concurrency:
+      group: replay-control-package-publication
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository }}
+      PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify release eligibility and signed public indexes
+        env:
+          ENABLED: ${{ vars.PACKAGE_PUBLISH_ENABLED }}
+        run: |
+          [[ "$ENABLED" == true && "$TAG" =~ ^v2\.[0-9]+\.[0-9]+$ ]]
+          gh release view "$TAG" --json isDraft,isPrerelease,name |
+            jq -e '.isPrerelease and (.isDraft | not) and (.name | startswith("[Insiders] "))'
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          dpkg --compare-versions "${TAG#v}" gt "${latest#v}"
+          gh release download "$TAG" --dir assets
+          cmp packaging/replay-control.asc assets/replay-control.asc
+          python3 -m pip install 'boto3>=1.36,<2'
+          python3 scripts/publish_packages.py "$TAG" assets --promote
+      - uses: sigstore/cosign-installer@v4.1.4
+        if: vars.CONTAINER_PUBLISH_ENABLED == 'true'
+      - name: Verify the existing image before publishing
+        if: vars.CONTAINER_PUBLISH_ENABLED == 'true'
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          digest=$(docker buildx imagetools inspect "$IMAGE:${TAG#v}" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "^https://github.com/$GITHUB_REPOSITORY/.github/workflows/build-release[.]yml@(refs/heads/main|refs/tags/$TAG)$" \
+            "$IMAGE@$digest"
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Publish prepared public indexes
+        env:
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python3 scripts/publish_packages.py "$TAG" assets --promote --publish
+      - name: Promote the verified image
+        if: vars.CONTAINER_PUBLISH_ENABLED == 'true'
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+      - name: Make the existing release public
+        run: gh release edit "$TAG" --title "$TAG" --prerelease=false --latest

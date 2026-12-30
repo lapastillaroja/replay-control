@@ -1,43 +1,17 @@
 # Game Series and Franchises
 
-How game series and franchise relationships are displayed.
+Open a game to see other installments in your library, including games on other systems. For example, opening a Black Label edition of DoDonPachi can lead you to earlier DonPachi games across MAME and FinalBurn Neo.
 
-## Overview
+## How Replay Control finds related games
 
-Replay Control identifies games that belong to the same series or franchise and surfaces this on the game detail page. This enables sequel/prequel navigation, cross-system series browsing, and helps you discover related games.
+Replay Control uses an offline snapshot of [Wikidata](https://www.wikidata.org/). It considers the system, alternate titles, numbering and common edition names. Regional names such as Bare Knuckle and Streets of Rage can lead to the same series. Arcade games can also be identified through their parent and clone relationships.
 
-## Data Sources
+If a game belongs to several series, Replay Control prefers the one with the most distinct games in your library. It can fill gaps with similar titles that have no known series. A shared title may identify the franchise without revealing which installment you have.
 
-### Wikidata (Primary)
+## On the game page
 
-The primary source is [Wikidata](https://www.wikidata.org/), with ~5,720 entries covering both console and arcade systems. The data includes franchise membership, sequel/prequel chains, and series ordinals.
+- The series row shows other games in the franchise. Alternate editions of the same installment share a place in the row. Your region preferences help choose which version appears.
+- **Also Available On** lists other systems with the same title.
+- When the order is known, the page can show your position in the series and the previous and next games. You can open games you have installed. Missing games may appear as text.
 
-### Algorithmic Fallback
-
-When Wikidata has no series data for a game, the app groups games by title similarity. Games that share the same base title (e.g., "Sonic the Hedgehog", "Sonic the Hedgehog 2", "Sonic the Hedgehog 3") are grouped together automatically.
-
-### Cross-Name Aliases
-
-Regional title variants are also linked. For example, "Bare Knuckle" and "Streets of Rage" are recognized as the same franchise through alternate name databases.
-
-## Game Detail Display
-
-### Series Siblings
-
-On the game detail page, series siblings appear as a horizontal scroll of game cards with box art under the series name heading (e.g., "Streets of Rage"). These include:
-
-- Other games in the same series that exist in your library
-- Cross-system ports (the same game on other systems)
-- Cross-name aliases (regional title variants)
-
-### Sequel/Prequel Navigation
-
-A breadcrumb bar shows play order within the series:
-
-```
-< Prev Title  |  2 of 5  |  Next Title >
-```
-
-- Prev/Next links follow the series order
-- Games in your library link to their detail page; games not in your library show the title without a link
-- The "N of M" counter shows position within the series
+Some series have incomplete records or several games with the same name. Replay Control leaves uncertain links out. You can help improve future releases by adding sourced platform, series and sequel information on Wikidata.

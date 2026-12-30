@@ -13,45 +13,16 @@ state it started — even on test failure.
 """
 
 import os
+import re
 import time
 from urllib.request import urlopen
 
 import pytest
 
-from conftest import PI_URL, exec_cmd
+from conftest import CONTAINER, PI_URL, exec_cmd, library_db_path
 
 SEL_CORRUPTION_BANNER = ".corruption-banner"
 SEL_HYDRATED_CORRUPTION_BANNER = ".corruption-banner.is-hydrated"
-USER_DATA_DB = "/media/usb/.replay-control/user_data.db"
-# library.db moved to a per-host central location keyed by storage id in
-# v0.4.0-beta.5. Resolve at runtime via the marker file so the test doesn't
-# drift on storage swaps. The data dir is `/var/lib/replay-control` on Pi
-# (default) but `<storage>/.replay-control-data` when the app is started
-# with `--storage-path` (the container test runner does this); probe both.
-STORAGE_ID_MARKER = "/media/usb/.replay-control/storage-id"
-DATA_DIR_CANDIDATES = (
-    "/var/lib/replay-control/storages",
-    "/media/usb/.replay-control-data/storages",
-)
-
-
-def _library_db_path() -> str:
-    """Resolve the central library.db file for the currently-attached
-    storage."""
-    storage_id = exec_cmd(f"cat {STORAGE_ID_MARKER}").strip()
-    if not storage_id:
-        pytest.fail(
-            f"storage-id marker missing at {STORAGE_ID_MARKER}; "
-            "service hasn't attached this storage yet"
-        )
-    for root in DATA_DIR_CANDIDATES:
-        candidate = f"{root}/{storage_id}/library.db"
-        if exec_cmd(f"test -f {candidate} && echo ok").strip() == "ok":
-            return candidate
-    pytest.fail(
-        f"library.db missing under any known data dir for id {storage_id}; "
-        f"checked {DATA_DIR_CANDIDATES}"
-    )
 
 
 def _wait_for_server(timeout_s: int = 30) -> None:
@@ -105,7 +76,7 @@ def _preserve_db(db_path: str):
     if exec_cmd(f"test -f {snapshot_dir}/{db_name} && echo ok") != "ok":
         pytest.fail(f"snapshot setup failed: {db_path} not present in {snapshot_dir}")
 
-    yield
+    yield db_path
 
     exec_cmd("systemctl stop replay-control")
     exec_cmd(f"rm -f {db_path} {db_path}-wal {db_path}-shm {db_path}-journal")
@@ -120,12 +91,21 @@ def _preserve_db(db_path: str):
 
 @pytest.fixture()
 def preserve_user_data():
-    yield from _preserve_db(USER_DATA_DB)
+    if CONTAINER:
+        path = "/media/usb/.replay-control/user_data.db"
+    else:
+        config = exec_cmd("grep '^system_\\(storage\\|data_location\\)' /media/sd/config/replay.cfg")
+        assert re.search(r'^system_storage\s*=\s*"usb"', config, re.M), "Requires a disposable USB library"
+        suffix = exec_cmd("cat /media/usb/.replay-control/storage-id").split("-")[-1]
+        assert re.fullmatch("[0-9a-f]{8}", suffix)
+        data = "sd" if re.search(r'^system_data_location\s*=\s*"local_sd"', config, re.M) else "usb"
+        path = f"/media/{data}/.replay-control/storages/{suffix}/user_data.db"
+    yield from _preserve_db(path)
 
 
 @pytest.fixture()
 def preserve_library_db():
-    yield from _preserve_db(_library_db_path())
+    yield from _preserve_db(library_db_path())
 
 
 # ── user_data.db ─────────────────────────────────────────────────────────────
@@ -133,7 +113,7 @@ def preserve_library_db():
 
 def test_banner_appears_after_corrupt_and_restart(page, pi_url, preserve_user_data):
     """Init-payload path: corrupt + restart → banner shows on first load."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
 
@@ -159,7 +139,7 @@ def test_restore_from_backup_clears_banner_via_sse_push(
     """Clear-direction push: clicking Restore removes the banner without a
     navigation — proves the inverse `CorruptionChanged` event is delivered
     and the SseEventsListener wires it back to the context signal."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     _wait_for_hydrated_banner(page)
@@ -175,7 +155,7 @@ def test_reset_clears_banner_via_sse_push(page, pi_url, preserve_user_data):
     """Same path as Restore but exercises `repair_corrupt_user_data`'s
     delete-and-recreate flow on the pool, which also fires the callback via
     `reopen()`."""
-    _corrupt_db_and_restart(USER_DATA_DB)
+    _corrupt_db_and_restart(preserve_user_data)
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     _wait_for_hydrated_banner(page)
@@ -204,7 +184,7 @@ def test_library_clobbered_header_does_not_crash_service(
     """Service must not crash-loop on a clobbered library.db header at
     startup. `LibraryDb::open_at`'s pre-flight should detect the bad header
     and delete the file before `Connection::open` errors."""
-    _corrupt_db_and_restart(_library_db_path())
+    _corrupt_db_and_restart(library_db_path())
 
     page.goto(pi_url, wait_until="load", timeout=30000)
     page.wait_for_selector("body", timeout=10000)

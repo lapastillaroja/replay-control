@@ -7,7 +7,7 @@ import pytest
 
 @pytest.mark.parametrize("width", [375, 1280])
 def test_net_control_indicator_has_text_spacing(browser, width):
-    styles = Path(__file__).resolve().parents[2] / "replay-control-app" / "style"
+    styles = Path(__file__).resolve().parents[2] / "crates" / "app" / "style"
     page = browser.new_page(viewport={"width": width, "height": 720})
     try:
         page.set_content(
@@ -32,7 +32,7 @@ def test_net_control_indicator_has_text_spacing(browser, width):
 
 @pytest.mark.parametrize("width,expected_gap", [(375, "8px"), (1280, "24px")])
 def test_info_rows_use_mobile_spacing(browser, width, expected_gap):
-    styles = Path(__file__).resolve().parents[2] / "replay-control-app" / "style"
+    styles = Path(__file__).resolve().parents[2] / "crates" / "app" / "style"
     page = browser.new_page(viewport={"width": width, "height": 720})
     try:
         page.set_content('<div class="info-grid"><div class="info-row"><span>Label</span><span>Value</span></div></div>')
@@ -46,7 +46,7 @@ def test_info_rows_use_mobile_spacing(browser, width, expected_gap):
 @pytest.mark.parametrize("width", [320, 375, 540, 768, 1280])
 @pytest.mark.parametrize("label", ["Horizontal position", "Posición horizontal", "水平方向の画面位置"])
 def test_compact_override_controls_fit(browser, width, label):
-    styles = Path(__file__).resolve().parents[2] / "replay-control-app" / "style"
+    styles = Path(__file__).resolve().parents[2] / "crates" / "app" / "style"
     page = browser.new_page(viewport={"width": width, "height": 720})
     try:
         page.set_content('''<div class="page game-detail"><div class="active-game-settings-panel"><div class="active-game-overrides-grid">

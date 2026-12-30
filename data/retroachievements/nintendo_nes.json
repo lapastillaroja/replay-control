@@ -488,6 +488,14 @@
  },
  {
   "hashes": [
+   "1785c477adb0a0114e8708101c54887b"
+  ],
+  "num_achievements": 29,
+  "ra_id": "36992",
+  "title": "~Hack~ Miku Runner"
+ },
+ {
+  "hashes": [
    "e1ef9f35e552a78b4a0953282d6a95d2"
   ],
   "num_achievements": 58,
@@ -772,6 +780,14 @@
   "num_achievements": 32,
   "ra_id": "31880",
   "title": "~Hack~ Sonic the Hedgehog Vol. 2"
+ },
+ {
+  "hashes": [
+   "8880161474e7a3594aa165ad818bfefc"
+  ],
+  "num_achievements": 32,
+  "ra_id": "49960",
+  "title": "~Hack~ Super Adef Bros"
  },
  {
   "hashes": [
@@ -3596,6 +3612,15 @@
  },
  {
   "hashes": [
+   "8a67c9a6da2a20e6808a7c82a4839474",
+   "d7bc324c14363d3aaf58b3d3401e2aff"
+  ],
+  "num_achievements": 22,
+  "ra_id": "1570",
+  "title": "Battle Chess"
+ },
+ {
+  "hashes": [
    "a41a8a46771160e97ee5967365c07c83"
   ],
   "num_achievements": 18,
@@ -3667,7 +3692,7 @@
    "d637a96f17f7593340482f6f2d943739",
    "ee629f5fc76a3a2db00a2809e9670b65"
   ],
-  "num_achievements": 39,
+  "num_achievements": 37,
   "ra_id": "1580",
   "title": "Bionic Commando"
  },
@@ -4573,7 +4598,7 @@
    "a8b66296bd0975283fe9ae5774a925ea",
    "bc5f135b34f7fcf06c4eaf72970f654b"
   ],
-  "num_achievements": 30,
+  "num_achievements": 18,
   "ra_id": "1662",
   "title": "Double Dragon III: The Sacred Stones"
  },
@@ -5961,6 +5986,14 @@
  },
  {
   "hashes": [
+   "0d84c3d797344533eb9e0e83d9cf4a5b"
+  ],
+  "num_achievements": 8,
+  "ra_id": "7045",
+  "title": "Jeopardy! Junior Edition"
+ },
+ {
+  "hashes": [
    "224d24688e7b36ae464d4f4f7e09ccdd"
   ],
   "num_achievements": 12,
@@ -6041,7 +6074,7 @@
    "0bda46ab6243a07fb256bc866354e5bd",
    "b7ad9b9236eb92c85ca01aed6f883684"
   ],
-  "num_achievements": 22,
+  "num_achievements": 21,
   "ra_id": "1771",
   "title": "Jurassic Park"
  },
@@ -7379,7 +7412,6 @@
  {
   "hashes": [
    "2becf8af763509ccfc9f515dbb503433",
-   "b13b88ba50653822b399c8b8a1c40496",
    "f9fb9f00c9e56862d39fdb5350f5cfb2"
   ],
   "num_achievements": 28,
@@ -7614,7 +7646,7 @@
   "hashes": [
    "cfe4582eea2204633c0cb4f0f11d84b8"
   ],
-  "num_achievements": 52,
+  "num_achievements": 59,
   "ra_id": "1887",
   "title": "Princess Tomato in the Salad Kingdom"
  },
@@ -9198,6 +9230,14 @@
   "num_achievements": 26,
   "ra_id": "3578",
   "title": "The Smurfs"
+ },
+ {
+  "hashes": [
+   "81bdec267b0a1793e2af6b4d9f236148"
+  ],
+  "num_achievements": 16,
+  "ra_id": "2019",
+  "title": "The Terminator"
  },
  {
   "hashes": [

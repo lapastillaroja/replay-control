@@ -1,6 +1,6 @@
 #!/bin/bash
 # Measure CPU usage of replay-control on the Pi over SSH.
-# Uses the same askpass + StrictHostKeyChecking=no pattern as dev.sh / pi-memory.sh.
+# Set PI_KNOWN_HOSTS to pin the Pi SSH key.
 #
 # Reads /proc/<pid>/stat (utime + stime) at two timestamps and computes
 # Δticks / (Δwall_ticks * NCPU) for the service. The CPU% column reports
@@ -12,7 +12,7 @@
 #   tools/pi-cpu.sh --duration 30                # sample for 30s
 #   tools/pi-cpu.sh --browse                     # generate "one user browsing"
 #                                                # traffic in the background
-#   tools/pi-cpu.sh --browse --duration 30
+#   tools/pi-cpu.sh --external --duration 30     # measure a separate load-test.sh run
 #   tools/pi-cpu.sh --ip 192.168.1.50            # override IP/hostname
 #   tools/pi-cpu.sh --json                       # emit a compact JSON line
 #
@@ -23,26 +23,34 @@
 #   PI_PORT     HTTP port (default: 8080)
 #
 # The --browse load mimics one casual user: ~1 request every 2 seconds across
-# home, a system page, a game detail, the manuals deep link, and search. It
+# home, system filters, search, a game or favourites, and playlists. It
 # is intentionally light — under heavy load use load-test.sh instead.
 
 set -euo pipefail
+source "$(dirname "$0")/bench-paths.sh"
 
 PI_USER="${PI_USER:-root}"
 PI_PASSWORD="${PI_PASS:-replayos}"
 PI_IP="${PI_IP:-replay.local}"
 PI_PORT="${PI_PORT:-8080}"
-SERVICE="replay-control"
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"
+SERVICE=${PI_SERVICE:-replay-control}
+[[ $SERVICE =~ ^[a-zA-Z0-9_.@-]+$ ]] || { echo "Invalid PI_SERVICE" >&2; exit 2; }
+SSH_OPTS=(-o LogLevel=ERROR -o ConnectTimeout=10)
+if [[ -n ${PI_KNOWN_HOSTS:-} ]]; then
+    SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PI_KNOWN_HOSTS")
+else
+    SSH_OPTS+=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+fi
 
 DURATION=10
-BROWSE=false
+MODE=idle
 JSON=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --duration) DURATION="$2"; shift 2 ;;
-        --browse)   BROWSE=true; shift ;;
+        --browse)   MODE=browse; shift ;;
+        --external) MODE=external; shift ;;
         --ip)       PI_IP="$2"; shift 2 ;;
         --port)     PI_PORT="$2"; shift 2 ;;
         --json)     JSON=true; shift ;;
@@ -51,6 +59,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+[[ $DURATION =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive duration in seconds" >&2; exit 2; }
+
 ASKPASS="$(mktemp)"
 trap 'rm -f "$ASKPASS"; [[ -n "${BROWSE_PID:-}" ]] && kill "$BROWSE_PID" 2>/dev/null || true' EXIT
 printf '#!/bin/sh\necho "%s"\n' "$PI_PASSWORD" > "$ASKPASS"
@@ -58,16 +68,23 @@ chmod +x "$ASKPASS"
 
 run_ssh() {
     SSH_ASKPASS="$ASKPASS" SSH_ASKPASS_REQUIRE=force DISPLAY= \
-        ssh $SSH_OPTS "${PI_USER}@${PI_IP}" "$@"
+        ssh "${SSH_OPTS[@]}" "${PI_USER}@${PI_IP}" "$@"
 }
 
 # HTTPS / auth: set PI_SCHEME=https (+ PI_PORT=8443) for https-by-default builds,
-# and PI_COOKIE="ReplayControlSession=..." so the browse load hits the real app
+# and BENCH_COOKIE="ReplayControlSession=..." so the browse load hits the real app
 # instead of a login redirect / "Use HTTPS" page. Wrapping curl applies both.
 PI_SCHEME="${PI_SCHEME:-http}"
 CURL_EXTRA=()
-[[ "$PI_SCHEME" == https ]] && CURL_EXTRA+=(--insecure)
-[[ -n "${PI_COOKIE:-}" ]] && CURL_EXTRA+=(--cookie "$PI_COOKIE")
+if [[ "$PI_SCHEME" == https ]]; then
+    if [[ -n ${BENCH_CA_CERT:-} ]]; then
+        CURL_EXTRA+=(--cacert "$BENCH_CA_CERT")
+    else
+        CURL_EXTRA+=(--insecure)
+    fi
+fi
+PI_COOKIE="${PI_COOKIE:-${BENCH_COOKIE:-}}"
+[[ -n "$PI_COOKIE" ]] && CURL_EXTRA+=(--cookie "$PI_COOKIE")
 curl() { command curl "${CURL_EXTRA[@]}" "$@"; }
 
 # Sanity check.
@@ -77,20 +94,24 @@ if ! curl -s -o /dev/null --max-time 5 "${PI_SCHEME}://${PI_IP}:${PI_PORT}/manif
 fi
 
 # Background browsing load: one user clicking through pages every ~2s.
-if $BROWSE; then
+if [[ $MODE == browse ]]; then
     BROWSE_PATHS=(
         "/"
-        "/games/nintendo_nes"
-        "/games/sega_genesis"
+        "${system_prefix}nintendo_nes"
+        "${system_prefix}sega_smd"
         "/search?q=mario"
-        "/games/snes/Super%20Mario%20World%20%28USA%29.sfc"
-        "/games/snes/Super%20Mario%20World%20%28USA%29.sfc#manuals"
+        "${BENCH_GAME_PATH:-/favorites}"
     )
+    if $playlists; then BROWSE_PATHS+=("/playlists"); else BROWSE_PATHS+=("/favorites"); fi
     BASE="${PI_SCHEME}://${PI_IP}:${PI_PORT}"
+    for path in "${BROWSE_PATHS[@]}"; do
+        status=$(curl -sS -o /dev/null --compressed --max-time 30 -w '%{http_code}' "$BASE$path")
+        [[ $status == 200 ]] || { echo "Browse check failed for $path (HTTP $status)" >&2; exit 1; }
+    done
     (
         while true; do
             for p in "${BROWSE_PATHS[@]}"; do
-                curl -s -o /dev/null --compressed --max-time 30 "${BASE}${p}" || true
+                curl -fsS -o /dev/null --compressed --max-time 30 "${BASE}${p}" || exit 1
                 sleep 2
             done
         done
@@ -132,6 +153,11 @@ output=$(run_ssh "\
     echo \"LOADAVG=\$LOAD\"; \
 ")
 
+if [[ $MODE == browse ]] && ! kill -0 "$BROWSE_PID" 2>/dev/null; then
+    echo "Browse workload stopped before sampling finished" >&2
+    exit 1
+fi
+
 if $JSON; then
     pid=$(awk -F= '/^PID=/{print $2}' <<<"$output")
     ncpu=$(awk -F= '/^NCPU=/{print $2}' <<<"$output")
@@ -140,12 +166,10 @@ if $JSON; then
     proc_all=$(awk -F= '/^PROC_PCT_ALL_CORES=/{print $2}' <<<"$output")
     host=$(awk -F= '/^HOST_PCT=/{print $2}' <<<"$output")
     load=$(awk -F= '/^LOADAVG=/{print $2}' <<<"$output")
-    mode=$([[ "$BROWSE" == "true" ]] && echo "browse" || echo "idle")
     ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     printf '{"ts":"%s","mode":"%s","pid":%s,"ncpu":%s,"duration_s":%s,"proc_pct_one_core":%s,"proc_pct_all_cores":%s,"host_pct":%s,"loadavg":"%s"}\n' \
-        "$ts" "$mode" "$pid" "$ncpu" "$duration" "$proc_one" "$proc_all" "$host" "$load"
+        "$ts" "$MODE" "$pid" "$ncpu" "$duration" "$proc_one" "$proc_all" "$host" "$load"
 else
-    mode=$([[ "$BROWSE" == "true" ]] && echo "low-load (single-user browse)" || echo "idle")
-    echo "Mode: $mode"
+    echo "Mode: $MODE"
     echo "$output"
 fi

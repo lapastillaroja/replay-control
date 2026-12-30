@@ -21,6 +21,15 @@ The main Favorites view highlights the list from a few useful angles:
 
 {{< screenshot "favorites-grouped-mobile.png" "Favorites organized by system" >}}
 
+## Import and export favorites
+
+In Modern, open **Favourites → Import and export favourites** at the bottom of the page.
+
+- **Export ZIP** saves your RePlayOS favorites and their folders. Games are excluded.
+- Choose a backup ZIP to restore those folders, or select one or more `.fav` files to add individual favorites. For individual files, Replay Control matches the system and game filename even if the game is in a different folder.
+
+Select **Preview import** to check how many favorites will be added and which games are missing. Select **Import favourites** to confirm. Existing files are preserved. If a game is missing, add it to the library and scan again before retrying.
+
 ## Organization Preview
 
 {{< screenshot "favorites-organize-ui-mobile.png" "Organize favorites by developer" >}}
@@ -47,16 +56,6 @@ Use the star on a game card or game detail page to add or remove a favorite. The
 Removing a favorite asks for confirmation, so a stray tap does not silently remove a game from your shortlist.
 
 If you remove a favorite from inside an organized folder, the game disappears from that view immediately.
-
-## Importing Favorites
-
-If you already have a pack of RePlayOS favorite files (`.fav`) generated on a computer, you can install it from the Favorites page instead of copying files to the device by hand.
-
-1. Open the Favorites page and expand **Import Favorites**.
-2. Select one or more `.fav` files and start the import.
-3. Replay Control checks each marker against your local library and adds the games that are available.
-
-The result summary reports how many favorites were added and how many markers were skipped because their ROM was not found, were already favorites, or were not valid `.fav` files. Existing favorites are left untouched, and imported favorites appear on the Favorites page and in RePlayOS just like favorites added from a game page.
 
 ## Favorite-Based Recommendations
 

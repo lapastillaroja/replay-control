@@ -179,6 +179,15 @@
  },
  {
   "hashes": [
+   "027cc9534f530c4b4a9a6013d883459f",
+   "72ccfa636f1f84c506c63e38e800d3ce"
+  ],
+  "num_achievements": 13,
+  "ra_id": "30715",
+  "title": "3, 2, 1... SuperCrash!"
+ },
+ {
+  "hashes": [
    "0eed6c075c85318e9ae85f1df130ee15",
    "69f525ee1a1faf67c46e2f65b3321b38"
   ],
@@ -933,6 +942,14 @@
  },
  {
   "hashes": [
+   "9395f3c5d0e926542466183895f65136"
+  ],
+  "num_achievements": 138,
+  "ra_id": "29670",
+  "title": "Edge"
+ },
+ {
+  "hashes": [
    "a0b7d035ab80867ddd7855f863437cf0"
   ],
   "num_achievements": 34,
@@ -1320,6 +1337,15 @@
  },
  {
   "hashes": [
+   "4af5b7a2c05662dcf4e8794b446c9f9b",
+   "f733b2afe6069106addb8b8a58d9bab1"
+  ],
+  "num_achievements": 52,
+  "ra_id": "36476",
+  "title": "Higurashi no Naku Koro ni: Jan"
+ },
+ {
+  "hashes": [
    "7a5a78877e6466211280573e0775ff0a"
   ],
   "num_achievements": 12,
@@ -1349,6 +1375,14 @@
   "num_achievements": 18,
   "ra_id": "22454",
   "title": "I Must Run!"
+ },
+ {
+  "hashes": [
+   "d17dc4f209312e5f672cd9e19b4f2fea"
+  ],
+  "num_achievements": 33,
+  "ra_id": "18618",
+  "title": "Ikki Tousen: Eloquent Fist"
  },
  {
   "hashes": [
@@ -2056,6 +2090,18 @@
  },
  {
   "hashes": [
+   "0387482f0a819a3109cd67c5a88e9b1c",
+   "149862d676100ba4613e9d2983508d17",
+   "23cfc8d7034f6a8c263e51c6704c78f2",
+   "ce3aef49b6d24fb1dc79f99824283229",
+   "ea35726f9ca3ba51a33f2ecfe486b32e"
+  ],
+  "num_achievements": 243,
+  "ra_id": "18762",
+  "title": "Phantasy Star Portable 2 Infinity"
+ },
+ {
+  "hashes": [
    "16764bc820f39f842b390018102f0957",
    "a8ad322053a9ea380a0c91bd244ff407"
   ],
@@ -2083,6 +2129,7 @@
   "hashes": [
    "501e884a2accaf29b471cbc042e713b3",
    "951ca50d673abd38ba7b61e0284aa7dc",
+   "a8faa338519857a7fb474feebabe4f1e",
    "a962a5b8552fcf15ce8912c2b96c2992"
   ],
   "num_achievements": 12,
@@ -2822,6 +2869,14 @@
   "num_achievements": 45,
   "ra_id": "41220",
   "title": "Umineko no Naku Koro ni Portable 2"
+ },
+ {
+  "hashes": [
+   "3f3fafaed89acc20e34adcf53abc6664"
+  ],
+  "num_achievements": 38,
+  "ra_id": "17998",
+  "title": "UNO"
  },
  {
   "hashes": [

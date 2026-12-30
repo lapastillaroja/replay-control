@@ -11,6 +11,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  signing:
+    name: Package signatures and mock R2 publication
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install signing and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm flatpak ostree gnupg
+          python3 -m pip install pytest "moto[s3]>=5,<6" "boto3>=1.36,<2"
+      - run: tests/package/signing.sh
+      - run: tests/package/signing.sh 2.1.0-beta.2 public
+      - run: python3 -m pytest -q tests/package/test_publication.py
+
   # ── Quality & style checks ─────────────────────────────────────────
   lint:
     name: Lint
@@ -60,7 +76,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mold
 
       - name: Install wasm-bindgen-cli
-        run: cargo install wasm-bindgen-cli@0.2.130
+        run: |
+          version=$(scripts/wasm-bindgen-version.sh)
+          cargo install --locked "wasm-bindgen-cli@$version"
 
       - name: Install WASM compression tools
         run: sudo apt-get install -y brotli
@@ -75,7 +93,7 @@ jobs:
           echo "$PWD/binaryen-version_132/bin" >> "$GITHUB_PATH"
 
       - name: Build (x86_64)
-        # Builds the catalog from replay-control-core/fixtures/ (BUILD_CATALOG_STUB=1)
+        # Builds the catalog from crates/core/fixtures/ (BUILD_CATALOG_STUB=1)
         # instead of downloading real data — this job validates that the build
         # pipeline itself works, not catalog coverage, so it doesn't need live
         # third-party hosts or a TGDB key. test-full.yml builds from real data
@@ -128,7 +146,7 @@ jobs:
       - name: Generate CSS for integration tests
         run: |
           mkdir -p target/site
-          cat replay-control-app/style/_*.css > target/site/style.css
+          cat crates/app/style/_*.css > target/site/style.css
 
       - name: Unit tests (core)
         run: cargo test -p replay-control-core
@@ -218,12 +236,20 @@ jobs:
 
       - name: Read package version
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("replay-control-app/Cargo.toml", "rb"))["package"]["version"])')
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/app/Cargo.toml", "rb"))["package"]["version"])')
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build Debian package
         if: matrix.format == 'deb'
         run: ./scripts/package-deb.sh "$PACKAGE_VERSION" amd64
+
+      - name: Test standalone Docker image
+        if: matrix.format == 'deb'
+        run: |
+          scripts/container-context.sh image "replay-control_${PACKAGE_VERSION}_amd64.deb"
+          docker build --build-arg TARGETARCH=amd64 -t replay-control:ci image
+          python3 tests/package/container_smoke.py replay-control:ci
+          python3 tests/package/compose_smoke.py replay-control:ci
 
       - name: Build Fedora package
         if: matrix.format == 'rpm'
@@ -243,6 +269,37 @@ jobs:
           RUN_BROWSER_E2E: "1"
         run: tests/package/run-fedora.sh x86_64 "replay-control-${PACKAGE_VERSION}-1.x86_64.rpm"
 
+  container-arm64:
+    name: Standalone container (ARM64)
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: container-arm64
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - name: Cross-compile release server and test ARM64 image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mold gcc-aarch64-linux-gnu libc6-dev-arm64-cross dpkg-dev
+          sudo ln -sf /usr/bin/mold /usr/bin/aarch64-linux-gnu-ld.mold
+          ./build.sh aarch64 --server-only
+          ./scripts/package-deb.sh arm64
+          scripts/container-context.sh image replay-control_*_arm64.deb
+          docker buildx build --load --platform linux/arm64 -t replay-control:arm64 image
+          python3 tests/package/container_smoke.py replay-control:arm64
+
   flatpak-e2e:
     name: Flatpak E2E
     needs: build
@@ -260,11 +317,22 @@ jobs:
       - name: Install Flatpak build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder dbus-user-session
+          sudo apt-get install -y flatpak appstream-compose dbus-user-session
           flatpak remote-add --user --if-not-exists flathub \
             https://dl.flathub.org/repo/flathub.flatpakrepo
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install browser test dependencies
+        run: |
+          pip install playwright pytest
+          playwright install chromium --with-deps
+
       - name: Build and test installed Flatpak
+        env:
+          RUN_BROWSER_E2E: "1"
         run: |
           ./scripts/package-flatpak.sh
           dbus-run-session -- bash -e -c '

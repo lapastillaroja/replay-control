@@ -357,7 +357,7 @@
   "hashes": [
    "438b79817c408dba3fed4d9cebd63a28"
   ],
-  "num_achievements": 51,
+  "num_achievements": 32,
   "ra_id": "7701",
   "title": "~Hack~ Captain Toad Treasure Tracker"
  },
@@ -425,6 +425,14 @@
   "num_achievements": 6,
   "ra_id": "34495",
   "title": "~Hack~ Chomper Ville"
+ },
+ {
+  "hashes": [
+   "0d42a2877c381f314397d19e1df6ba3d"
+  ],
+  "num_achievements": 9,
+  "ra_id": "33447",
+  "title": "~Hack~ Christmas Hack"
  },
  {
   "hashes": [
@@ -1042,6 +1050,20 @@
  },
  {
   "hashes": [
+   "9470c7f8806490f1256b2031fba67730"
+  ],
+  "num_achievements": 32,
+  "ra_id": "49308",
+  "title": "~Hack~ Final Fight Uncut"
+ },
+ {
+  "hashes": [],
+  "num_achievements": 16,
+  "ra_id": "50061",
+  "title": "~Hack~ Final Fight Uncut [Subset - Multiplayer]"
+ },
+ {
+  "hashes": [
    "f339f7443ce8fa0682bc08da78c17bf6"
   ],
   "num_achievements": 54,
@@ -1080,6 +1102,14 @@
   "num_achievements": 28,
   "ra_id": "29921",
   "title": "~Hack~ Fulfill the Dream"
+ },
+ {
+  "hashes": [
+   "c24a761554ab70061322e2d0f5177343"
+  ],
+  "num_achievements": 67,
+  "ra_id": "16444",
+  "title": "~Hack~ Futebol Brasileiro 96"
  },
  {
   "hashes": [
@@ -1483,6 +1513,15 @@
  },
  {
   "hashes": [
+   "92a4309891caf4af31fe937405beed60",
+   "d9b623f2af20a0234f957a9ebf893041"
+  ],
+  "num_achievements": 46,
+  "ra_id": "50074",
+  "title": "~Hack~ Legacy"
+ },
+ {
+  "hashes": [
    "b3060b012f71ac28ddaac1e45dd4ea76"
   ],
   "num_achievements": 35,
@@ -1649,6 +1688,15 @@
   "num_achievements": 31,
   "ra_id": "3388",
   "title": "~Hack~ Mario's Mystery Meat"
+ },
+ {
+  "hashes": [
+   "49e2b1dd51d02b2d8cddda34188204a3",
+   "de3c1cb6af6b0da2930f46e9267851cd"
+  ],
+  "num_achievements": 14,
+  "ra_id": "50080",
+  "title": "~Hack~ Marios Christmas Adventure 1 & 2"
  },
  {
   "hashes": [
@@ -2274,6 +2322,14 @@
  },
  {
   "hashes": [
+   "49899e8b2fe26b96abea4bc90966a5d5"
+  ],
+  "num_achievements": 29,
+  "ra_id": "49849",
+  "title": "~Hack~ Sakaya Sanctuary"
+ },
+ {
+  "hashes": [
    "4d1ade06c28978d50dce3664409e1294"
   ],
   "num_achievements": 32,
@@ -2712,6 +2768,7 @@
  },
  {
   "hashes": [
+   "62531fe9d7280931c0ff88e527ce18cc",
    "f36dca2dba81d35895b3ff8856fc42a8"
   ],
   "num_achievements": 28,
@@ -6539,7 +6596,7 @@
    "566ae8dc85175cf01a44d006437ea7f8",
    "cb76ea8ac989e71210c89102d91c6c57"
   ],
-  "num_achievements": 57,
+  "num_achievements": 56,
   "ra_id": "814",
   "title": "Kirby Super Star"
  },
@@ -6915,15 +6972,6 @@
  },
  {
   "hashes": [
-   "8582a153318bafe2058533f8d2b46fd2",
-   "b1774f03700dfc311bfd86411db629c3"
-  ],
-  "num_achievements": 120,
-  "ra_id": "3225",
-  "title": "Mario & Wario"
- },
- {
-  "hashes": [
    "12a76fb31efb2cd1a08abd67b914a185",
    "2a2152976e503eaacd9815f44c262d73",
    "3253fbf00a560ed8cafb5d603b25e42e",
@@ -6949,6 +6997,15 @@
   "num_achievements": 16,
   "ra_id": "1013",
   "title": "Mario Paint"
+ },
+ {
+  "hashes": [
+   "8582a153318bafe2058533f8d2b46fd2",
+   "b1774f03700dfc311bfd86411db629c3"
+  ],
+  "num_achievements": 120,
+  "ra_id": "3225",
+  "title": "Mario to Wario"
  },
  {
   "hashes": [
@@ -8847,6 +8904,7 @@
  {
   "hashes": [
    "681343f71b5fce4f7e960f3091e56026",
+   "919eecb8b443e3948223a5f865819287",
    "9567c61825bba0937fdb7fd20f1d714c"
   ],
   "num_achievements": 31,
@@ -8864,14 +8922,17 @@
  },
  {
   "hashes": [
-   "772ca292857d5bcf1f8776009fa1d280"
+   "3103de24bd9b46aad3e211574e5a0621",
+   "772ca292857d5bcf1f8776009fa1d280",
+   "bf19b8012b3e43b111cc05f9481b72ae"
   ],
   "num_achievements": 46,
   "ra_id": "1444",
-  "title": "Super Bomberman 5: Gold Cartridge"
+  "title": "Super Bomberman 5"
  },
  {
   "hashes": [
+   "0126337a19942920b8738ac115f00446",
    "cc9c8195b55b94e075c771ca1628cbc8"
   ],
   "num_achievements": 28,
@@ -9050,6 +9111,7 @@
    "38bb405ba6c6714697b48fb0ad15a2a1",
    "4e4f8f4cfdaabffdde20c8053202d4f0",
    "734e9ea8c1ac436218ca4d3b1f9ff6a4",
+   "7bb0487eacdb78d6635e89d797e5ab74",
    "b7d331e7ca1b882b281974689b4a47fa",
    "cdd3c8c37322978ca8669b34bc89c804",
    "d3f9bd5c50c0273a58e8adf1f2e93487"
@@ -9077,6 +9139,7 @@
  {
   "hashes": [
    "39a55fa140d4966d2cd58cc60b2a0194",
+   "8de2ee0b0bdbdde16aefedecfb837971",
    "cb472164c5a71ccd3739963390ec6a50",
    "ce1e3e33b6e39d37b43d7de599f9e785",
    "f1f6c8b4a853748d7dd0f1b9028bed16"

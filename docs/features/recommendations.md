@@ -57,6 +57,10 @@ Picks a random favorite and finds similar games by genre across systems, supplem
 
 Finds series siblings for all your favorited games that you have not yet favorited.
 
+### Developers and arcade boards
+
+When enough games are available, two more rows suggest games from developers and arcade boards common in your favorites. Picks skip favorites and games already shown in another row.
+
 ## Game Detail Page
 
 ### Related Games

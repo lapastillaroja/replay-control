@@ -50,9 +50,23 @@ if [[ -f /etc/default/replay-control ]]; then
     esac
     [[ "$configured" =~ ^[0-9]+$ ]] && port=$configured
 fi
+base="https://127.0.0.1:$port"
+service_ready() {
+    local status
+    status=$(curl -ksS --max-time 3 -o /dev/null -w '%{http_code}' "$base/api/core/status") || return 1
+    case "$status" in
+        200) return 0 ;;
+        # RePlayOS protects library status until the first setup is complete.
+        401)
+            [[ -e /opt/replay ]] || return 1
+            status=$(curl -ksS --max-time 3 -o /dev/null -w '%{http_code}' "$base/first-setup") || return 1
+            [[ "$status" == 200 ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
 for _ in {1..30}; do
-    if curl -kfsS --max-time 3 "https://127.0.0.1:$port/api/version" | grep -q "\"version\":\"$expected\"" &&
-       curl -kfsS --max-time 3 "https://127.0.0.1:$port/api/core/status" >/dev/null; then
+    if curl -kfsS --max-time 3 "$base/api/version" | grep -q "\"version\":\"$expected\"" && service_ready; then
         write_result "ok:$expected"
         exit 0
     fi

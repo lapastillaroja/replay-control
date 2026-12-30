@@ -1,4 +1,4 @@
-"""Opt-in device test against an already running game; never launches or saves.
+"""Override controls on the fixture or an opt-in device. Never launches or saves.
 Set ACTIVE_GAME_DETAIL_PATH to its /games/<system>/<encoded-filename> path.
 Uses the English UI and a game with inherited horizontal position and room to step.
 Apply is intercepted in the browser, so no override reaches RePlayOS.
@@ -9,15 +9,14 @@ import json
 from urllib.parse import parse_qs
 import pytest
 from playwright.sync_api import expect
-from conftest import PI_URL
+from conftest import CONTAINER, goto_hydrated, open_authenticated
 
-@pytest.mark.skipif(not os.environ.get("ACTIVE_GAME_DETAIL_PATH"), reason="requires an already running game")
-def test_override_steps_hold_and_explicit_apply(page):
-    base = PI_URL
-    detail_path = os.environ["ACTIVE_GAME_DETAIL_PATH"]
+@pytest.mark.skipif(not CONTAINER and not os.environ.get("ACTIVE_GAME_DETAIL_PATH"), reason="requires an already running game")
+def test_override_steps_hold_and_explicit_apply(page, running_game):
     errors = []
     writes = []
     removals = []
+    expected_controls = set()
     saved = {'game': False, 'system': False}
     page.on('pageerror', lambda error: errors.append(str(error)))
     def intercept(route):
@@ -25,6 +24,8 @@ def test_override_steps_hold_and_explicit_apply(page):
         if 'get_active_override_configs' in url:
             response = route.fetch()
             config = response.json()
+            expected_controls.clear()
+            expected_controls.update(entry['setting'] for entry in config['game']['overrides'])
             config['game']['configured'] = saved['game']
             config['system']['configured'] = saved['system']
             system_values = {entry['setting']: entry for entry in config['system']['overrides']}
@@ -57,14 +58,7 @@ def test_override_steps_hold_and_explicit_apply(page):
         else:
             route.continue_()
     page.route('**/sfn/**', intercept)
-    page.goto(base + '/settings/replayos', wait_until='domcontentloaded', timeout=60000)
-    page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
-    if '/login' in page.url:
-        page.locator('#login-admin-password').fill(os.environ.get('PI_PASS','replayos'))
-        page.locator('form').filter(has=page.locator('#login-admin-password')).locator('button').click()
-        expect(page).not_to_have_url(re.compile(r'/login(?:\?|$)'), timeout=60000)
-        page.goto(base+'/settings/replayos',wait_until='domcontentloaded')
-        page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
+    open_authenticated(page, "/settings/replayos")
     expect(page.locator('#link-play-mode')).to_be_visible(timeout=30000)
     expect(page.locator('#replayos-insider-token')).to_be_visible()
     # Exercise the async component owners on client-side navigation too.
@@ -75,8 +69,7 @@ def test_override_steps_hold_and_explicit_apply(page):
     expect(page.locator('#replayos-insider-token')).to_be_visible()
     assert page.evaluate('window.__settingsNavigationCheck === true')
     # Read-only navigation to the game already running; no launch or API writes.
-    page.goto(base+detail_path,wait_until='domcontentloaded',timeout=60000)
-    page.locator('.initial-loading-shell').wait_for(state='hidden', timeout=120000)
+    goto_hydrated(page, running_game, timeout=60000)
     visible_rows = page.locator('.active-game-settings-scope-content:not([hidden]) .game-override-row')
     visible_apply = page.locator('.active-game-settings-scope-content:not([hidden]) .active-game-settings-apply')
     expect(visible_rows.first).to_be_visible(timeout=30000)
@@ -86,15 +79,16 @@ def test_override_steps_hold_and_explicit_apply(page):
     page.set_viewport_size({'width': 1280, 'height': 800})
     expect(visible_apply.locator('.active-game-settings-action-label')).to_be_visible()
     row_count = visible_rows.count()
-    assert row_count in (5, 7), row_count
+    assert row_count == len(expected_controls)
+    assert 5 <= row_count <= 8
     volume = visible_rows.filter(has=page.get_by_text('Volume', exact=True))
     expect(volume.locator('.compact-control-value')).to_have_text('Default')
-    if row_count == 5:
-        expect(page.get_by_text('Integer scale (LCD only)')).to_have_count(0)
-        expect(page.get_by_text('Video filter (LCD only)')).to_have_count(0)
-    else:
-        expect(visible_rows.get_by_text('Integer scale (LCD only)')).to_be_visible()
-        expect(visible_rows.get_by_text('Video filter (LCD only)')).to_be_visible()
+    for setting, label in {
+        'IntegerScale': 'Integer scale (LCD only)',
+        'DisplayFilter': 'Display filter',
+        'AnalogFilter': 'Analog filter',
+    }.items():
+        expect(visible_rows.get_by_text(label, exact=True)).to_have_count(int(setting in expected_controls))
     monitor_x = visible_rows.filter(has=page.get_by_text('Horizontal position', exact=True))
     page.get_by_role('button', name='System', exact=True).click()
     expect(page.get_by_role('button', name='System', exact=True)).to_have_class(re.compile(r'\bis-active\b'))

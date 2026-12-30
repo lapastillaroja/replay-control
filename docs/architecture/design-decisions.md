@@ -8,7 +8,7 @@ RePlayOS is a custom libretro frontend for retro gaming on Raspberry Pi (3 and n
 
 Storage is typically USB (exFAT) or NFS, both with significant limitations. exFAT doesn't support SQLite WAL mode and has slow directory reads (~100ms for `read_dir` on 2000 files). NFS adds network latency and lacks inotify for change detection. These constraints drive many of the design decisions below — from how box art is resolved to how SQLite connections are configured.
 
-The filesystem is auto-detected at startup via `/proc/mounts` in `sqlite::open_connection()` (`replay-control-core-server/src/sqlite.rs`). WAL-capable filesystems (ext4, btrfs) get WAL + `synchronous=NORMAL`. Non-WAL filesystems (exFAT, NFS) get `nolock=1` + DELETE journal. No caller-supplied hints needed.
+The filesystem is auto-detected at startup via `/proc/mounts` in `sqlite::open_connection()` (`crates/core-server/src/sqlite.rs`). WAL-capable filesystems (ext4, btrfs) get WAL + `synchronous=NORMAL`. Non-WAL filesystems (exFAT, NFS) get `nolock=1` + DELETE journal. No caller-supplied hints needed.
 
 ## Memory Budget
 
@@ -20,14 +20,14 @@ Measured on Pi 5 (2GB) with a 23K game library: idle RSS is ~44MB (binary + embe
 
 ### 1. Box art resolution: DB source of truth
 
-Box art URLs are stored in `game_library.box_art_url` during background enrichment. The request path reads from DB only — no filesystem access, no in-memory image index. See the "In-memory ImageIndex cache" entry in Rejected Alternatives for the previous approach and why it was replaced.
+Background enrichment stores box art URLs in `game_library.box_art_url` for library lists. Game details can also need screenshots, title images or fallback artwork. For those lookups, the [startup scan](startup-pipeline.md#phase-2-startup-library-scan) retains filenames. Checking one directory timestamp avoids listing thousands of files on each fuzzy match. File validation still happens on disk for matching candidates.
 
-**Files**: `replay-control-app/src/api/library/enrichment.rs`, `replay-control-core-server/src/library/enrichment.rs`
+**Files**: `crates/app/src/api/library/enrichment.rs`, `crates/core-server/src/library/enrichment.rs`
 
 ### 2. jemalloc allocator
 
 ```rust
-// replay-control-app/src/main.rs:4-5
+// crates/app/src/main.rs:4-5
 #[cfg(feature = "ssr")]
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
@@ -35,12 +35,12 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 glibc malloc retained ~296MB RSS after a heavy metadata import; jemalloc returns to ~113MB. On a 1GB Pi, this difference determines whether the app can coexist with emulators.
 
-**Dependency**: `tikv-jemallocator` in `replay-control-app/Cargo.toml`, gated behind `ssr` feature.
+**Dependency**: `tikv-jemallocator` in `crates/app/Cargo.toml`, gated behind `ssr` feature.
 
 ### 3. SQLite cache_size: 500 (write) / 1000 (read)
 
 ```rust
-// replay-control-core-server/src/db_pool.rs (SqliteManager::create)
+// crates/core-server/src/db_pool.rs (SqliteManager::create)
 conn.execute_batch("PRAGMA cache_size = 500;")?;   // write conn
 conn.execute_batch("PRAGMA cache_size = 1000;")?;  // read conn
 ```
@@ -49,25 +49,25 @@ Reduced from the SQLite default of 2000 pages (8MB at 4KB/page). Read connection
 
 The base `open_connection()` in `sqlite.rs` sets `cache_size = -8000` (8MB) for the warmup connection, then the pool manager overrides per role.
 
-**File**: `replay-control-core-server/src/db_pool.rs` (`SqliteManager::create`)
+**File**: `crates/core-server/src/db_pool.rs` (`SqliteManager::create`)
 
 ### 4. Read pool size — per pool
 
 ```rust
-// replay-control-app/src/api/mod.rs
+// crates/app/src/api/mod.rs
 const LIBRARY_READ_POOL_SIZE: usize = 2;
 const EXTERNAL_METADATA_READ_POOL_SIZE: usize = 2;
 const USER_DATA_READ_POOL_SIZE: usize = 1;
 ```
 
-Sized at construction time, per pool, by the host crate (each with a `REPLAY_*_READ_POOL_SIZE` env override). The library DB lives centrally on the host SD (always WAL on ext4); two readers with 2 MiB caches were the best memory/runtime tradeoff measured on the large NFS test library, covering SSR fan-out overlapping with one long enrichment / thumbnail-planning pass. The host-global external metadata DB uses 2 readers so short metadata/UI reads can proceed while one longer enrichment or manifest-planning read is active. The user_data DB stays on ROM storage (often exFAT/NFS, DELETE-mode), where the gate serialises readers vs. writers and extra reader slots don't help.
+Sized at construction time, per pool, by the host crate (each with a `REPLAY_*_READ_POOL_SIZE` env override). The library DB lives centrally on the host SD (always WAL on ext4); two readers with 2 MiB caches were the best memory/runtime tradeoff measured on the large NFS test library, covering SSR fan-out overlapping with one long enrichment / thumbnail-planning pass. The host-global external metadata DB uses 2 readers so short metadata/UI reads can proceed while one longer enrichment or manifest-planning read is active. The user_data DB follows Data Location (often exFAT/NFS, DELETE-mode), where the gate serialises readers vs. writers and extra reader slots don't help.
 
-**Files**: `replay-control-app/src/api/mod.rs`, `replay-control-core-server/src/db_pool.rs`
+**Files**: `crates/app/src/api/mod.rs`, `crates/core-server/src/db_pool.rs`
 
 ### 5. Response cache (10s TTL)
 
 ```rust
-// replay-control-app/src/api/response_cache.rs
+// crates/app/src/api/response_cache.rs
 const RESPONSE_TTL: Duration = Duration::from_secs(10);
 ```
 
@@ -77,12 +77,12 @@ Performance: ~19ms on cache hit vs ~136ms on cache miss for the home page.
 
 Invalidated explicitly on any mutation (favorite add/remove, ROM delete, box art change, import, region preference change).
 
-**File**: `replay-control-app/src/api/response_cache.rs`
+**File**: `crates/app/src/api/response_cache.rs`
 
 ### 6. Query cache (event-driven invalidation)
 
 ```rust
-// replay-control-app/src/api/library/query.rs
+// crates/app/src/api/library/query.rs
 pub(crate) struct QueryCache {
     top_genres: RwLock<Option<Vec<String>>>,
     top_developers: RwLock<Option<Vec<String>>>,
@@ -95,14 +95,14 @@ Pill data (genres, developers, decades, active systems) for the home page recomm
 
 Saves ~50ms per home page load by skipping four aggregate queries.
 
-**File**: `replay-control-app/src/api/library/query.rs`
+**File**: `crates/app/src/api/library/query.rs`
 
 ### 7. Streaming SSR with skeleton loaders
 
 The home page uses `Resource::new` for slow data (recents, recommendations) and `Resource::new_blocking` for fast data (info, systems). `Resource::new` defers resolution, so the page shell streams immediately with skeleton placeholders, then content fills in as data arrives.
 
 ```rust
-// replay-control-app/src/pages/home.rs
+// crates/app/src/pages/home.rs
 let info = Resource::new_blocking(|| (), |_| server_fns::get_info());    // blocks SSR
 let recents = Resource::new(|| (), |_| server_fns::get_recents());        // streams later
 let recommendations = Resource::new(|| (), |_| server_fns::get_recommendations(6)); // streams later
@@ -110,7 +110,7 @@ let recommendations = Resource::new(|| (), |_| server_fns::get_recommendations(6
 
 Each streamed section uses `<Suspense fallback=|| view! { <Skeleton /> }>` with a dedicated skeleton component. The user sees the page layout immediately; data fills in progressively.
 
-**File**: `replay-control-app/src/pages/home.rs`
+**File**: `crates/app/src/pages/home.rs`
 
 ### 8. Suspense > ErrorBoundary nesting order
 
@@ -126,12 +126,12 @@ With Leptos 0.7 streaming SSR, `<Suspense>` must wrap `<ErrorBoundary>`, not the
 
 Reversing the order (ErrorBoundary outside Suspense) breaks hydration in streaming SSR mode. This pattern is used consistently across all pages.
 
-**Files**: `replay-control-app/src/pages/home.rs`, `replay-control-app/src/pages/favorites.rs`, `replay-control-app/src/pages/game_detail.rs`
+**Files**: `crates/app/src/pages/home.rs`, `crates/app/src/pages/favorites.rs`, `crates/app/src/pages/game_detail.rs`
 
 ### 9. Write gate (DELETE-mode only, pool-private)
 
 ```rust
-// replay-control-core-server/src/db_pool.rs
+// crates/core-server/src/db_pool.rs
 pub(crate) struct WriteGate(Arc<AtomicBool>);
 ```
 
@@ -142,14 +142,14 @@ A pool-internal RAII guard that gates concurrent reads during a write. The pool 
 
 `WriteGate` was previously public and manually wrapped around batch writes in `import.rs` / `background.rs` / `thumbnail_pipeline.rs`. That was a footgun on WAL pools (it blocked readers for nothing) and required every caller to remember to wrap. The gate is now `pub(crate)`, scoped to a single `try_write` call, with mode awareness baked in.
 
-**Files**: `replay-control-core-server/src/db_pool.rs`
+**Files**: `crates/core-server/src/db_pool.rs`
 
 ### 10. Bundled `catalog.sqlite`
 
-No-Intro DATs (11 systems), TheGamesDB metadata, arcade databases (FBNeo, MAME 2003+, MAME 0.289, Flycast), Wikidata series data, and genre/category INI files are baked into a single read-only `catalog.sqlite` by `tools/build-catalog/src/main.rs` and shipped alongside the binary. Auto-update swaps the catalog atomically with the binary on each release (see [Release Updates](../features/release-updates.md)).
+No-Intro DATs (11 systems), TheGamesDB metadata, arcade databases (FBNeo, MAME 2003+, MAME 0.289, Flycast), Wikidata series data, and genre/category INI files are baked into a single read-only `catalog.sqlite` by `crates/build-catalog/src/main.rs` and shipped alongside the binary. Auto-update swaps the catalog atomically with the binary on each release (see [Release Updates](../features/release-updates.md)).
 
 ```rust
-// replay-control-core-server/src/catalog_pool.rs
+// crates/core-server/src/catalog_pool.rs
 pub async fn with_catalog<F, T>(f: F) -> Option<T> { … }
 ```
 
@@ -157,7 +157,7 @@ The pool runs as read-only with `mmap_size=64 MiB` and `cache_size=8 MiB`. SQL l
 
 For arcade ROMs the catalog stores **one row per (rom_name, source)** in `arcade_game`, so each upstream's curated names and metadata are preserved. The runtime merges fields per system using `arcade_source_priority` — see [Database Schema → catalog.sqlite](database-schema.md#per-system-arcade-merge).
 
-**Files**: `tools/build-catalog/src/main.rs`, `replay-control-core-server/src/catalog_pool.rs`, `replay-control-core-server/src/game/arcade_db.rs`, `replay-control-core-server/src/game/game_db.rs`, `replay-control-core-server/src/game/series_db.rs`
+**Files**: `crates/build-catalog/src/main.rs`, `crates/core-server/src/catalog_pool.rs`, `crates/core-server/src/game/arcade_db.rs`, `crates/core-server/src/game/game_db.rs`, `crates/core-server/src/game/series_db.rs`
 
 ### 11. Enrichment as background pipeline
 
@@ -169,14 +169,14 @@ The background startup pipeline in `BackgroundManager` runs sequentially:
 After this, the DB is the source of truth. All request-time data comes from SQLite queries -- no filesystem access needed to serve pages.
 
 ```rust
-// replay-control-app/src/api/background.rs
+// crates/app/src/api/background/mod.rs
 pub struct BackgroundManager;
 // Pipeline phases: auto-import -> library verification -> thumbnail rebuild
 ```
 
 ROM directory watchers use inotify on local storage (SD, USB, NVMe) to detect external changes and trigger re-scans for affected systems. NFS is intentionally excluded: inotify does not reliably report changes made by other clients, and periodic probing of hard-mounted NFS paths can block. NFS ROM-set changes are reconciled by startup scans or explicit manual rescans.
 
-**File**: `replay-control-app/src/api/background.rs`
+**File**: `crates/app/src/api/background/mod.rs`
 
 ### 12. Single binary
 
@@ -184,7 +184,7 @@ The entire app compiles to one binary: Rust server (axum + Leptos SSR) + WASM hy
 
 Cross-compiled for `aarch64-unknown-linux-gnu` via `./build.sh aarch64`. Static assets (CSS, JS, icons) are either embedded via `include_str!` or served from `target/site/`.
 
-**Files**: `build.sh`, `replay-control-app/Cargo.toml` (`cdylib` + `rlib` crate types)
+**Files**: `build.sh`, `crates/app/Cargo.toml` (`cdylib` + `rlib` crate types)
 
 ### 13. No cargo-leptos
 
@@ -210,21 +210,21 @@ Six Cargo profiles serve different goals:
 CSS (compiled from partials at build time), service worker, manifest.json, and pull-to-refresh JS are embedded in the binary via `include_str!`:
 
 ```rust
-// replay-control-app/src/main.rs
+// crates/app/src/main.rs
 include_str!("../static/manifest.json")
 include_str!("../static/sw.js")
 include_str!("../static/ptr-init.js")
 include_str!("../static/pulltorefresh.min.js")
 
-// replay-control-app/src/api/mod.rs
+// crates/app/src/api/mod.rs
 include_str!(concat!(env!("OUT_DIR"), "/style.css"))
 ```
 
-No disk reads for these assets at runtime. CSS partials (`style/_*.css`) are concatenated at build time by `replay-control-app/build.rs`.
+No disk reads for these assets at runtime. CSS partials (`style/_*.css`) are concatenated at build time by `crates/app/build.rs`.
 
 WASM bundle and icons are served from disk (`target/site/pkg/`, `target/site/icons/`) via `tower_http::ServeDir` since they are larger binary files where embedding would bloat startup memory. The WASM is served pre-compressed: `build.sh` emits `.wasm.br` and `.wasm.gz` beside the raw file, and the pkg `ServeDir` (`precompressed_br().precompressed_gzip()`) returns the brotli or gzip variant per the client's `Accept-Encoding`, falling back to the raw file (the identity fallback, so the raw must stay). Dev builds produce no pre-compressed variants, so they fall back to on-the-fly gzip via the `CompressionLayer`.
 
-**Files**: `replay-control-app/src/main.rs`, `replay-control-app/src/api/mod.rs`, `replay-control-app/build.rs`
+**Files**: `crates/app/src/main.rs`, `crates/app/src/api/mod.rs`, `crates/app/build.rs`
 
 ### 15. Library DB centralised on the host SD, keyed by storage id
 
@@ -237,17 +237,17 @@ WASM bundle and icons are served from disk (`target/site/pkg/`, `target/site/ico
 - WAL is unconditional for the library pool (always ext4 SD), so concurrent reads parallelise (see decision #4).
 - Re-plugging a USB after a reboot keeps the library state — the storage id is derived deterministically from the filesystem identifier (volume UUID for block devices, `server:/share` for NFS), so the same storage maps back to the same `<storage-id>/` folder.
 - Loss of the marker file is self-healing: the FS-UUID derivation regenerates the same id.
-- `user_data.db` (overrides, videos) and `media/` (thumbnails) **stay** on the ROM storage — user data travels with the ROMs, and thumbnails stay close to the ROMs they describe (preserves I/O locality and SD lifetime).
+- `user_data.db` follows Data Location so each Pi can have its own customizations. The thumbnail cache stays on ROM storage for reuse across devices.
 
 Storage id format: `<kind>-<8 hex>` (e.g. `usb-9a3a700d`). Kind is one of `usb` / `sd` / `nvme` / `nfs`; hex is CRC32(filesystem_id). Random fallback only when no FS identifier can be obtained (tmpfs, exotic mounts).
 
 On first attach after upgrade from a release with the per-storage layout, `LibraryDb::migrate_from_storage` atomic-renames (or copy+deletes cross-FS) the old `<storage>/.replay-control/library.db` plus its sidecars into the central path. Idempotent: skips when the destination already exists.
 
-**Files**: `replay-control-core-server/src/storage_id.rs`, `replay-control-core-server/src/data_dir.rs`, `replay-control-core-server/src/library/db/mod.rs` (`migrate_from_storage`), `replay-control-app/src/api/mod.rs` (`prepare_storage_dbs`).
+**Files**: `crates/core/src/storage_id.rs`, `crates/core-server/src/data_dir.rs`, `crates/core-server/src/library/db/mod.rs` (`migrate_from_storage`), `crates/app/src/api/mod.rs` (`prepare_storage_dbs`).
 
 ### Crate split: `replay-control-core` vs `replay-control-core-server`
 
-Historically all shared library code lived in a single `replay-control-core` crate consumed by `replay-control-app`. Because `replay-control-app` is a Leptos full-stack crate that builds for both native (SSR) and `wasm32-unknown-unknown` (hydrate), `replay-control-core` had to compile for both targets. But it transitively pulled `rusqlite`, `deadpool-sqlite`, `tokio`, and `reqwest` — none of which link on wasm. The workaround was 89 `#[cfg(target_arch = "wasm32")]` attributes across 12 files, stubbing every DB/fs/HTTP function to return `None`/`HashMap::new()`/`vec![]` on wasm. A mirror layer in `replay-control-app/src/types.rs` duplicated ~17 serde wire types so hydrate-side code could name them without crossing the cfg boundary.
+Historically all shared library code lived in a single `replay-control-core` crate consumed by `replay-control-app`. Because `replay-control-app` is a Leptos full-stack crate that builds for both native (SSR) and `wasm32-unknown-unknown` (hydrate), `replay-control-core` had to compile for both targets. But it transitively pulled `rusqlite`, `deadpool-sqlite`, `tokio`, and `reqwest` — none of which link on wasm. The workaround was 89 `#[cfg(target_arch = "wasm32")]` attributes across 12 files, stubbing every DB/fs/HTTP function to return `None`/`HashMap::new()`/`vec![]` on wasm. A mirror layer in `crates/app/src/types.rs` duplicated ~17 serde wire types so hydrate-side code could name them without crossing the cfg boundary.
 
 The split replaces that workaround with a crate-level firewall:
 
@@ -257,7 +257,7 @@ The split replaces that workaround with a crate-level firewall:
 
 **Why not `#[cfg(feature = "server")]` on core instead?** It would rename the gates, not remove them. The goal was to stop branching in core, not relabel it. Two crates removes the cfgs by construction.
 
-**Why not fold the native code into `replay-control-app`?** `library_report` (a CLI reporting bin) and `tools/build-catalog` consume the same logic. Moving it into the Leptos crate would force those consumers to either depend on `app` (wrong layering) or duplicate code.
+**Why not fold the native code into `replay-control-app`?** `library_report` (a CLI reporting bin) and `crates/build-catalog` consume the same logic. Moving it into the Leptos crate would force those consumers to either depend on `app` (wrong layering) or duplicate code.
 
 **Orphan-rule note**: `DatePrecision` is in core but serialized to SQLite in core-server. A `DpSql` newtype scoped to `library_db` carries the `rusqlite::ToSql` / `FromSql` impls, sidestepping the orphan rule. Future foreign-trait-on-core-type impls should use the same pattern.
 

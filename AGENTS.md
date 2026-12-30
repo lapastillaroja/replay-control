@@ -38,7 +38,7 @@ Read task-specific docs as needed:
 
 ## Releases
 
-- **Never create or push git tags manually.** Releases are driven by [release-plz](release-plz.toml): bump `version` in [replay-control-app/Cargo.toml](replay-control-app/Cargo.toml), update [CHANGELOG.md](CHANGELOG.md), and push the commit to `main`. Release-plz then creates the tag and the GitHub Release, and chains [build-release.yml](.github/workflows/build-release.yml) via `workflow_call` to attach artifacts.
+- **Never create or push git tags manually.** Releases are driven by [release-plz](release-plz.toml): bump `version` in [crates/app/Cargo.toml](crates/app/Cargo.toml), update [CHANGELOG.md](CHANGELOG.md), and push the commit to `main`. Release-plz then creates the tag and the GitHub Release, and chains [build-release.yml](.github/workflows/build-release.yml) via `workflow_call` to attach artifacts.
 - If a tag is pushed by hand, `build-release.yml` fires via its `push: tags: ['v*']` trigger with no release behind it. The upload step self-heals by creating the release if missing, but this is a fallback — don't rely on it.
 
 ## Testing
@@ -46,7 +46,7 @@ Read task-specific docs as needed:
 - **During an interactive dev session, deploy first, then validate.** Once the code compiles, push to the Pi (`./dev.sh --pi`) right away so the human can try it, and run tests/clippy/checks in the background afterward — don't gate the deploy on a full test pass. (For unattended/CI work, keep the normal validate-before-ship order.)
 - Add unit, integration, and/or e2e tests for new features and bug fixes to prevent regressions
 - Unit tests: in-module `#[cfg(test)]` blocks for pure logic (settings, config, utilities)
-- Integration tests: `replay-control-app/tests/*.rs` (e.g. `corruption_tests.rs`) — server functions exercised via `test_router`
+- Integration tests: `crates/app/tests/*.rs` (e.g. `corruption_tests.rs`) — server functions exercised via `test_router`
 - Container integration: `tests/integration/run.sh` — boots the app in a podman/docker container and asserts HTTP responses
 - Browser e2e: `tests/e2e/*.py` — Playwright; see `tests/e2e/README.md`
 - During local e2e development, prefer the debug container path to avoid slow release rebuilds: `BUILD_PROFILE=debug SKIP_DATA=1 PODMAN_DIRECT_BRIDGE=1 PYTEST_ARGS='tests/e2e/test_library_build_pipeline.py::<test_name> -v' ./tests/container/run.sh`. This uses `./dev.sh --build-only` for fast dev artifacts; use the default release path before final validation when performance or release-only behavior matters.
@@ -119,7 +119,7 @@ When analyzing metadata source coverage or quality across a ROM set (release dat
 - **Never inline long crate paths.** Add a `use` at the top of the file and reference the short name in the body. Bodies must not contain `crate_a::mod_b::Thing::method(...)`; the import goes above, the call below.
   - Bad: `replay_control_core_server::config::ReplayConfig::from_file(&path)`
   - Good: `use replay_control_core_server::config::ReplayConfig;` at the top, then `ReplayConfig::from_file(&path)` in the body.
-  - **Dual-target files** (a module that compiles for both `ssr` and `hydrate`/`wasm32`) gate SSR-only imports with `#[cfg(feature = "ssr")]`. Existing convention in `replay-control-app/src/server_fns/mod.rs`:
+  - **Dual-target files** (a module that compiles for both `ssr` and `hydrate`/`wasm32`) gate SSR-only imports with `#[cfg(feature = "ssr")]`. Existing convention in `crates/app/src/server_fns/mod.rs`:
     ```rust
     #[cfg(feature = "ssr")]
     use replay_control_core_server::library_db::LibraryDb;
@@ -148,9 +148,9 @@ When you need a new query from app code, add a method to `LibraryDb` and call it
 
 ### Read paths must not write to the library DB
 
-Writes to `library.db` are restricted to scan / rebuild / enrichment / watcher / explicit-user-action paths. Read-time SSR or HTTP handlers must not write — not even via a "just-in-time" L3 fallback. The `LibraryReadPool` / `LibraryWritePool` newtypes (in `replay-control-app/src/api/library_pool.rs`) enforce this at compile time: handlers and request-time code receive `&LibraryReadPool`, which doesn't expose `write` / `try_write` / `reopen` / `reset_to_empty`.
+Writes to `library.db` are restricted to scan / rebuild / enrichment / watcher / explicit-user-action paths. Read-time SSR or HTTP handlers must not write — not even via a "just-in-time" L3 fallback. The `LibraryReadPool` / `LibraryWritePool` newtypes (in `crates/app/src/api/db_pools.rs`) enforce this at compile time: handlers and request-time code receive `&LibraryReadPool`, which doesn't expose `write` / `try_write` / `reopen` / `reset_to_empty`.
 
-If a handler "needs" to populate a missing system on miss, the right answer is to return what's in L2 (possibly empty) and trigger a background populate via `BackgroundManager`. Don't add an escape hatch from a read path. See `docs/architecture/database-schema.md` "Write-isolation rule" and the regression suite at `replay-control-app/tests/cold_nfs_tests.rs`.
+If a handler "needs" to populate a missing system on miss, the right answer is to return what's in L2 (possibly empty) and trigger a background populate via `BackgroundManager`. Don't add an escape hatch from a read path. See `docs/architecture/database-schema.md` "Write-isolation rule" and the regression suite at `crates/app/tests/cold_nfs_tests.rs`.
 
 ### Read-then-write must be atomic when correctness depends on it
 
@@ -268,7 +268,7 @@ For SSR pages, avoid changing the root element shape across server render and hy
 
 A component created inside `Suspend`/`Transition`/other async closures that reads a context (`use_context`/`expect_context`) can panic ("expected context … to be present") on a **client-side navigation**: the async-resolved reactive owner no longer chains to where the context was provided. It works on the initial SSR+hydrate load, so the bug only surfaces on SPA nav. Two cases:
 
-- **App-global singleton contexts (e.g. i18n):** make the accessor resilient instead of threading props through every component. The client has exactly one instance per session, so cache it at provide time and fall back to it when `use_context` returns `None`. See `i18n::{provide_i18n, use_i18n}` (`replay-control-app/src/i18n/mod.rs`): the fallback is `#[cfg(target_arch = "wasm32")]`-only, so SSR (per-request locales on shared threads) keeps using `expect_context`, which is always in scope server-side. Components can then call `use_i18n()` anywhere, including inside Suspense.
+- **App-global singleton contexts (e.g. i18n):** make the accessor resilient instead of threading props through every component. The client has exactly one instance per session, so cache it at provide time and fall back to it when `use_context` returns `None`. See `i18n::{provide_i18n, use_i18n}` (`crates/app/src/i18n/mod.rs`): the fallback is `#[cfg(target_arch = "wasm32")]`-only, so SSR (per-request locales on shared threads) keeps using `expect_context`, which is always in scope server-side. Components can then call `use_i18n()` anywhere, including inside Suspense.
 - **Non-global contexts (per-page/per-component):** there is no single instance to cache, so capture the value in the parent and pass it into the async-rendered children as props.
 
 ### Use `#[prop(into)]` for flexible component APIs
