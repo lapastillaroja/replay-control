@@ -5,7 +5,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcPost => {
             "Use the latest code from the members-only Patreon post. Replace it here when it expires. Your playlists stay available."
         }
-        Key::RcBenefits => "Unlimited playlists, custom covers and favourites backups",
+        Key::RcSupport => "Support Replay Control on Patreon",
+        Key::RcLearnMore => "Learn more about Replay Control",
         Key::FavBackup => "Back up favourites",
         Key::FavExport => "Export ZIP",
         Key::FavPreview => "Preview import",
@@ -86,7 +87,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "This code isn’t active yet. Check the device clock.",
         Key::RcExpired => "Your RC Insiders code has expired.",
         Key::RcExplanation => {
-            "Everyone can create three playlists and three Smart Playlists. RC Insiders get unlimited lists and custom artwork. RePlayOS codes are separate."
+            "Everyone can create three playlists and three Smart Playlists. RC Insiders get unlimited lists, custom covers and favourites backups. RePlayOS codes are separate."
         }
         Key::RcLocal => "Manage your code locally on the host.",
         Key::RcOwner => {

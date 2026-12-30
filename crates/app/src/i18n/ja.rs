@@ -5,7 +5,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcPost => {
             "Patreon の会員限定投稿にある最新コードを使用してください。有効期限が切れたらここで更新できます。リストはそのまま利用できます。"
         }
-        Key::RcBenefits => "リスト数無制限、カバーの変更、お気に入りのバックアップ",
+        Key::RcSupport => "Patreon で Replay Control を支援する",
+        Key::RcLearnMore => "Replay Control について詳しく見る",
         Key::FavBackup => "お気に入りのバックアップ",
         Key::FavExport => "ZIP をエクスポート",
         Key::FavPreview => "インポートを確認",
@@ -86,7 +87,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "このコードの有効期間はまだ始まっていません。端末の時刻をご確認ください。",
         Key::RcExpired => "RC Insiders コードの有効期限が切れました。",
         Key::RcExplanation => {
-            "通常のリストとスマートプレイリストを各3件作成できます。RC Insiders なら件数無制限でカバーを変更できます。RePlayOS のコードとは別です。"
+            "通常のリストとスマートプレイリストを各3件作成できます。RC Insiders では作成数が無制限になり、カバーの変更やお気に入りのバックアップもできます。RePlayOS のコードとは別です。"
         }
         Key::RcLocal => "コードは Replay Control が動作している端末で管理してください。",
         Key::RcOwner => "コードの管理には管理者権限、HTTPS、対応バージョンが必要です。",

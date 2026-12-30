@@ -1,4 +1,10 @@
-.insider-benefits { --text-action-white-space: normal; }
+.insider-links {
+    display: grid;
+    justify-items: start;
+    gap: var(--control-gap);
+    margin-block: var(--panel-gap);
+}
+.insider-links .section-link { --text-action-white-space: normal; }
 
 .interface-choices, .insider-form {
     display: flex;

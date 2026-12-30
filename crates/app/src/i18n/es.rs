@@ -5,7 +5,8 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcPost => {
             "Usa el último código de la publicación para miembros de Patreon. Cámbialo aquí cuando caduque. Tus listas seguirán disponibles."
         }
-        Key::RcBenefits => "Listas ilimitadas, portadas personalizadas y copias de favoritos",
+        Key::RcSupport => "Apoya a Replay Control en Patreon",
+        Key::RcLearnMore => "Más información sobre Replay Control",
         Key::FavBackup => "Copia de favoritos",
         Key::FavExport => "Exportar ZIP",
         Key::FavPreview => "Vista previa",
@@ -90,7 +91,7 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcFuture => "Este código aún no está activo. Comprueba el reloj del dispositivo.",
         Key::RcExpired => "Tu código de RC Insiders ha caducado.",
         Key::RcExplanation => {
-            "Puedes crear tres listas y tres listas inteligentes. RC Insiders permite listas ilimitadas y portadas personalizadas. Los códigos de RePlayOS son independientes."
+            "Puedes crear tres listas y tres listas inteligentes. RC Insiders ofrece listas ilimitadas, portadas personalizadas y copias de seguridad de favoritos. Los códigos de RePlayOS son independientes."
         }
         Key::RcLocal => "Gestiona el código en el equipo donde se ejecuta Replay Control.",
         Key::RcOwner => {

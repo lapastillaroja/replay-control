@@ -206,10 +206,10 @@ def test_modern_settings_overview_and_search(page):
     search.fill("")
     expect(search).to_have_value("")
     expect(page.locator("#settings-insiders")).to_be_visible()
-    expect(page.locator('#settings-insiders a[href="https://www.patreon.com/cw/ReplayControl"]')).to_be_visible()
-    expect(page.locator("#settings-insiders .insider-benefits")).to_have_attribute(
-        "href", "https://replaycontrol.com/#insiders"
-    )
+    links = page.locator("#settings-insiders a")
+    expect(links).to_have_text(["Support Replay Control on Patreon ↗", "Learn more about Replay Control ↗"])
+    expect(links.first).to_have_attribute("href", "https://www.patreon.com/cw/ReplayControl")
+    expect(links.last).to_have_attribute("href", "https://replaycontrol.com/")
     expect(page.locator(".settings-section")).to_have_count(8)
 
 

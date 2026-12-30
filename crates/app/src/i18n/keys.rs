@@ -5,7 +5,8 @@
 #[derive(Clone, Copy)]
 pub enum Key {
     RcPost,
-    RcBenefits,
+    RcSupport,
+    RcLearnMore,
     RcSettings,
     PlCustomArt,
     FavBackup,
