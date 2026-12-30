@@ -278,7 +278,9 @@ fi
 
 # --- Step 4: Start the container ---
 echo "Starting container..."
-EXTRA_ARGS=(--volume /media/usb)
+# Standalone and RePlayOS store their library databases on USB and SD respectively.
+# Give both a local filesystem with WAL support instead of the container overlay.
+EXTRA_ARGS=(--volume /media/usb --volume /var/lib/replay-control)
 if [[ "$ENGINE" == "docker" ]]; then
     EXTRA_ARGS+=(--add-host=host.docker.internal:host-gateway)
 fi
