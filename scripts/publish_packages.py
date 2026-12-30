@@ -6,12 +6,18 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
+import tarfile
 import tempfile
+import time
+from http.client import HTTPException
 from pathlib import Path
+from urllib.request import urlopen
 
 from botocore.exceptions import ClientError
 
+PUBLIC = "https://packages.replaycontrol.com"
 RETAIN = 3
 
 
@@ -38,6 +44,19 @@ def priority(name):
     return 1
 
 
+def beta_files(root):
+    paths = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+    for name in ("public", "insiders"):
+        for arch in ("amd64", "arm64"):
+            if paths[f"apt/dists/{name}/main/binary-{arch}/Packages"].stat().st_size:
+                raise ValueError("Beta cannot populate a package index")
+        if f"apt/dists/{name}/InRelease" not in paths or f"rpm/{name}/x86_64/repodata/repomd.xml.asc" not in paths:
+            raise ValueError("Missing signed empty indexes")
+    if any(k.endswith((".deb", ".rpm")) or k.startswith("flatpak/") for k in paths):
+        raise ValueError("Beta contains installable repository content")
+    return paths
+
+
 def files(root, version, channel):
     required = {
         "keys/replay-control.asc",
@@ -55,7 +74,7 @@ def files(root, version, channel):
     for arch in ("arm64", "amd64"):
         required.add(f"apt/pool/{channel}/{arch}/replay-control_{version}_{arch}.deb")
         required.add(f"apt/dists/{channel}/main/binary-{arch}/Packages.gz")
-    other = "stable" if channel == "beta" else "beta"
+    other = "public" if channel == "insiders" else "insiders"
     required.update({
         f"apt/dists/{other}/InRelease",
         f"rpm/{other}/x86_64/repodata/repomd.xml",
@@ -93,21 +112,26 @@ def release_number(version):
     return int(minor), int(patch), beta is None, int(beta or 0)
 
 
-def container_tags(version, tags):
+def container_tags(version, releases, audience):
     current = release_number(version)
-    newest = stable = current
-    for tag in tags:
+    if "-" in version:
+        return
+    newest = public = current
+    for release in releases:
+        tag = release["tagName"]
+        if "-" in tag:
+            continue
         try:
             candidate = release_number(tag.removeprefix("v"))
         except ValueError:
             continue
         newest = max(candidate, newest)
-        if "-" not in tag:
-            stable = max(candidate, stable)
-    if "-" not in version and current == stable:
+        if not release["isPrerelease"]:
+            public = max(candidate, public)
+    if audience == "public" and current == public:
         yield "latest"
     if current == newest:
-        yield "beta"
+        yield "insiders"
 
 
 def read_history(client, bucket, history):
@@ -148,31 +172,40 @@ def write_history(client, bucket, history, previous, keep):
             raise UnknownPublicationState("Publication history changed unexpectedly")
 
 
-def publish(client, bucket, root, version):
+def publish(client, bucket, root, version, channel="public"):
     release_number(version)
-    channel = "beta" if "-" in version else "stable"
+    if "-" in version:
+        paths = beta_files(root)
+        active = {}
+        for name in ("public", "insiders"):
+            seed = {k: v for k, v in paths.items() if k.startswith((f"apt/dists/{name}/", f"rpm/{name}/"))}
+            active.update(publish_tree(client, bucket, seed, None, name))
+        return active
+    if channel not in ("public", "insiders"):
+        raise ValueError("Invalid audience")
     paths = files(root, version, channel)
 
     # Both package managers need signed indexes even before the first stable release.
-    other = "stable" if channel == "beta" else "beta"
+    other = "public" if channel == "insiders" else "insiders"
     empty = {
         name: paths.pop(name)
         for name in list(paths)
         if name.startswith((f"apt/dists/{other}/", f"rpm/{other}/"))
     }
-    publish_tree(client, bucket, empty, None, other)
+    active = publish_tree(client, bucket, empty, None, other)
 
     # A Flatpak installation follows a single remote. Mirror the newest signed tree.
     preview = {
-        name.replace("flatpak/stable/", "flatpak/beta/"): path
+        name.replace("flatpak/public/", "flatpak/insiders/"): path
         for name, path in paths.items()
         if name.startswith(f"flatpak/{channel}/")
     }
-    if channel == "beta":
+    if channel == "insiders":
         for name in preview:
             del paths[name]
-    publish_tree(client, bucket, paths, version, channel)
-    publish_tree(client, bucket, preview, version, "flatpak-beta")
+    active.update(publish_tree(client, bucket, paths, version, channel))
+    active.update(publish_tree(client, bucket, preview, version, "flatpak-insiders"))
+    return active
 
 
 def publish_tree(client, bucket, paths, version, channel):
@@ -180,11 +213,11 @@ def publish_tree(client, bucket, paths, version, channel):
     previous = read_history(client, bucket, history)
     if previous:
         if version is None:
-            return
+            return previous[0]["files"]
         latest = previous[0]["version"]
         if latest and release_number(version) < release_number(latest):
-            if channel == "flatpak-beta":
-                return
+            if channel == "flatpak-insiders":
+                return previous[0]["files"]
             raise ValueError("Refusing to roll the channel back")
     hashes = {}
     for name, path in paths.items():
@@ -194,7 +227,7 @@ def publish_tree(client, bucket, paths, version, channel):
         if previous[0]["files"] != hashes:
             raise ValueError("Refusing to replace an existing release")
         print("Release already published")
-        return
+        return hashes
 
     releases = [{"version": version, "files": hashes}, *previous]
     keep = releases[:RETAIN]
@@ -243,8 +276,8 @@ def publish_tree(client, bucket, paths, version, channel):
         if errors:
             raise RuntimeError("Incomplete rollback: " + ", ".join(errors)) from failure
         raise
-    if channel == "flatpak-beta":
-        channel = "beta"
+    if channel == "flatpak-insiders":
+        channel = "insiders"
     retained = {key for entry in keep for key in entry["files"]}
     for entry in releases[RETAIN:]:
         for key in entry["files"].keys() - retained:
@@ -257,11 +290,43 @@ def publish_tree(client, bucket, paths, version, channel):
                 )
             ):
                 client.delete_object(Bucket=bucket, Key=key)
+    return hashes
 
 
-def verify_release(root, fingerprint):
-    """Authenticate the exact repository tree after the artifact handoff."""
-    assets = root.parent / "assets"
+def public_digest(name):
+    url = f"{PUBLIC}/{name}"
+    with urlopen(url, timeout=30) as response:
+        if response.url != url or response.status != 200:
+            raise ValueError(f"Unexpected public response for {name}")
+        digest = hashlib.sha256()
+        while chunk := response.read(1024 * 1024):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+
+def verify_public(active):
+    """Check the same URLs package managers see, including cached responses."""
+    pending = {
+        name for name in active
+        if priority(name) >= 3 or name.endswith((
+            ".asc", ".deb", ".rpm", "/Packages.gz", "/summary.sig", "/summary.idx.sig"
+        ))
+    }
+    for delay in (0, 5, 15, 30):
+        if delay:
+            time.sleep(delay)
+        for name in sorted(pending):
+            try:
+                if public_digest(name) == active[name]:
+                    pending.remove(name)
+            except (OSError, HTTPException):
+                continue
+        if not pending:
+            return
+    raise RuntimeError(f"Public repository unavailable or stale at {PUBLIC}: {sorted(pending)}")
+
+
+def verify_assets(assets, fingerprint, version):
     with tempfile.TemporaryDirectory() as home:
         gpg = ["gpg", "--homedir", home, "--batch"]
         subprocess.run([*gpg, "--import", assets / "replay-control.asc"], check=True)
@@ -287,38 +352,105 @@ def verify_release(root, fingerprint):
         "checksums.sha256",
         "checksums.sha256.asc",
     }
-    if "repository.sha256" not in expected or expected != {
-        p.name for p in assets.iterdir()
-    }:
+    required = {
+        "install.sh", "repository.sha256", "audience.txt", "replay-control.asc",
+        f"replay-control-{version}-1.x86_64.rpm",
+        f"replay-control-{version}-x86_64.flatpak",
+        *(f"replay-control_{version}_{arch}.deb" for arch in ("arm64", "amd64")),
+    }
+    if not required <= expected or expected != {p.name for p in assets.iterdir()}:
         raise ValueError("Unexpected release assets")
     subprocess.run(["sha256sum", "-c", "checksums.sha256"], cwd=assets, check=True)
+    audience = (assets / "audience.txt").read_text().strip()
+    if audience not in ("public", "insiders", "testers"):
+        raise ValueError("Unknown audience")
+    if audience == "testers" and "-" not in version:
+        raise ValueError("Test invitations require a beta")
+    if ("promotion.tar" in expected) != (audience == "insiders" and "-" not in version):
+        raise ValueError("Unexpected promotion payload")
+    return audience
+
+
+def verify_release(root, fingerprint, version):
+    """Authenticate the exact repository tree after the artifact handoff."""
+    assets = root.parent / "assets"
+    audience = verify_assets(assets, fingerprint, version)
     inventory = (assets / "repository.sha256").resolve()
     subprocess.run(["sha256sum", "--quiet", "-c", inventory], cwd=root, check=True)
     listed = {line[66:] for line in inventory.read_text().splitlines()}
     if listed != {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}:
         raise ValueError("Unexpected repository content")
+    return audience
+
+
+def extract_promotion(assets, root, version, fingerprint):
+    if "-" in version or verify_assets(assets, fingerprint, version) != "insiders":
+        raise ValueError("Only finished Insider releases can be promoted")
+    with tarfile.open(assets / "promotion.tar") as archive:
+        archive.extractall(root, filter="data")
+    public = root / "public"
+    paths = files(public, version, "public")
+    for name, path in paths.items():
+        if name.endswith((".deb", ".rpm")):
+            with path.open("rb") as actual, (assets / path.name).open("rb") as expected:
+                if hashlib.file_digest(actual, "sha256").digest() != hashlib.file_digest(expected, "sha256").digest():
+                    raise ValueError("Promotion package mismatch")
+    return public
+
+
+def check_bucket(client, bucket):
+    data = secrets.token_bytes(32)
+    key = f"readiness/{secrets.token_hex(16)}"
+    try:
+        client.put_object(Bucket=bucket, Key=key, Body=data, CacheControl="no-store")
+        with client.get_object(Bucket=bucket, Key=key)["Body"] as body:
+            if body.read() != data:
+                raise ValueError("R2 probe failed read-back")
+    finally:
+        client.delete_object(Bucket=bucket, Key=key)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag")
-    parser.add_argument("root", type=Path)
+    parser.add_argument("--check-bucket", action="store_true")
+    parser.add_argument("tag", nargs="?")
+    parser.add_argument("root", nargs="?", type=Path)
     parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--promote", action="store_true")
     args = parser.parse_args()
+    if args.check_bucket and not args.tag and not args.publish and not args.promote:
+        return check_bucket(r2_client(), os.environ["R2_BUCKET"])
+    if args.check_bucket or not args.root:
+        parser.error("Expected TAG ROOT [--publish] or --check-bucket")
     version = args.tag.removeprefix("v")
     release_number(version)
-    verify_release(args.root, os.environ["PACKAGE_SIGNING_FINGERPRINT"].upper())
-    if not args.publish:
-        paths = files(args.root, version, "beta" if "-" in version else "stable")
-        print(f"Dry run: {len(paths)} files. No R2 requests.")
-        return
+    fingerprint = os.environ["PACKAGE_SIGNING_FINGERPRINT"].upper()
+    with tempfile.TemporaryDirectory() as work:
+        root = args.root
+        if args.promote:
+            root = extract_promotion(root, Path(work), version, fingerprint)
+            channel = "public"
+        else:
+            channel = verify_release(root, fingerprint, version)
+        paths = beta_files(root) if "-" in version else files(root, version, channel)
+        if not args.publish:
+            print(f"Dry run: {len(paths)} files. No R2 requests.")
+            return
+        active = publish(r2_client(), os.environ["R2_BUCKET"], root, version, channel)
+        verify_public(active)
+
+
+def r2_client():
     import boto3
     from botocore.config import Config
 
+    for setting in ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+        if not os.environ.get(setting):
+            raise ValueError(f"Missing package environment setting {setting}")
     endpoint = os.environ["R2_ENDPOINT"].rstrip("/")
     if not re.fullmatch(r"https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com", endpoint):
-        parser.error("Expected the Cloudflare R2 account endpoint")
-    client = boto3.client(
+        raise ValueError("Expected the Cloudflare R2 account endpoint")
+    return boto3.client(
         "s3",
         endpoint_url=endpoint,
         region_name="auto",
@@ -329,7 +461,6 @@ def main():
             response_checksum_validation="when_required",
         ),
     )
-    publish(client, os.environ["R2_BUCKET"], args.root, version)
 
 
 if __name__ == "__main__":

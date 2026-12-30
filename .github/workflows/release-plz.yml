@@ -46,6 +46,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Require the public update certificate before creating an RC2 tag
+        if: github.ref == 'refs/heads/main'
+        run: |
+          test -s packaging/replay-control.asc
+          scripts/release-audience.sh "v$(bash scripts/app-version.sh)"
+
       - id: release-plz
         uses: release-plz/action@v0.5
         with:

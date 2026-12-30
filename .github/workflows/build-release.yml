@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   site:
+    outputs:
+      audience: ${{ steps.audience.outputs.audience }}
     if: vars.RC2_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-22.04
     steps:
@@ -36,6 +38,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+
+      - name: Read the release audience from the tag
+        id: audience
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          audience=$(scripts/release-audience.sh "$TAG")
+          echo "audience=$audience" >> "$GITHUB_OUTPUT"
+
+      - name: Require the public update certificate in the release tag
+        run: test -s packaging/replay-control.asc
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -139,7 +152,12 @@ jobs:
       - name: Build ${{ matrix.arch }} server
         env:
           RC_INSIDER_PUBLIC_KEY: ${{ vars.RC_INSIDER_PUBLIC_KEY }}
-        run: ./build.sh '${{ matrix.build_arg }}' --server-only
+        run: |
+          [[ "$RC_INSIDER_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]] || {
+            echo "Set the offline RC Insider verification key before releasing." >&2
+            exit 1
+          }
+          ./build.sh '${{ matrix.build_arg }}' --server-only
 
       - name: Pack server artifact
         run: tar -czf 'release-${{ matrix.arch }}.tar.gz' -C '${{ matrix.binary_dir }}' replay-control-app
@@ -215,17 +233,12 @@ jobs:
         env:
           tag: ${{ inputs.tag || github.ref_name }}
         run: |
-          app_version=$(cargo metadata --no-deps --format-version 1 | \
-            python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "replay-control-app"))')
-          if [[ "$tag" != "v$app_version" ]]; then
-            echo "Release tag $tag does not match app version v$app_version" >&2
-            exit 1
-          fi
           ./scripts/package-deb.sh "$tag" arm64
           ./scripts/package-deb.sh "$tag" amd64
           ./scripts/package-rpm.sh "$tag"
           mkdir unsigned
           cp replay-control_*.deb replay-control-*.rpm replay-control-*.flatpak install.sh unsigned/
+          cp packaging/replay-control.asc unsigned/
 
       - uses: actions/upload-artifact@v7
         with:
@@ -235,7 +248,7 @@ jobs:
           path: unsigned/
 
   sign:
-    needs: packages
+    needs: [site, packages]
     runs-on: ubuntu-24.04
     environment: packages
     permissions:
@@ -250,6 +263,11 @@ jobs:
           name: unsigned-packages
           path: assets
 
+      - name: Verify the release tag used the approved public certificate
+        run: |
+          cmp packaging/replay-control.asc assets/replay-control.asc
+          rm assets/replay-control.asc
+
       - name: Install repository tools
         run: |
           sudo apt-get update
@@ -260,7 +278,8 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
           PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
           PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
-        run: python3 scripts/sign-packages.py "$TAG" assets repository
+          AUDIENCE: ${{ needs.site.outputs.audience }}
+        run: python3 scripts/sign-packages.py "$TAG" assets repository --audience "$AUDIENCE"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -336,14 +355,7 @@ jobs:
               --generate-notes \
               --draft
           fi
-          gh release upload "$TAG" \
-            replay-control_*_arm64.deb \
-            replay-control_*_amd64.deb \
-            replay-control-*-1.x86_64.rpm \
-            replay-control-*.flatpak \
-            install.sh replay-control.asc repository.sha256 \
-            checksums.sha256 checksums.sha256.asc \
-            --clobber
+          gh release upload "$TAG" ./* --clobber
 
           # Check what GitHub actually serves while the release is still a
           # draft. Compare the detached signature separately.
@@ -363,11 +375,11 @@ jobs:
             exit 1
           fi
 
-      - name: Publish verified repositories to R2
+      - name: Publish to R2 and verify downloads from packages.replaycontrol.com
         env:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: python3 scripts/publish_packages.py "$TAG" signed/repository --publish
 
@@ -378,11 +390,14 @@ jobs:
           # release-plz created the release as a draft (git_release_draft).
           # Publish only after the uploaded assets pass checksum verification.
           # Maintenance releases must not replace a newer stable major.
-          if [[ "$TAG" == *-* ]]; then
+          audience=$(cat signed/assets/audience.txt)
+          if [[ "$TAG" == *-* || "$audience" != public ]]; then
+            title="$TAG"
+            if [[ "$audience" != public ]]; then title="[${audience^}] $TAG"; fi
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
               --draft=false \
-              --prerelease \
+              --title "$title" --prerelease \
               --latest=false
           else
             latest=true
@@ -393,7 +408,7 @@ jobs:
             gh release edit "$TAG" \
               --repo "${{ github.repository }}" \
               --draft=false \
-              --prerelease=false \
+              --title "$TAG" --prerelease=false \
               --latest="$latest"
           fi
 
@@ -444,11 +459,11 @@ jobs:
           digest=$(jq -er '."containerimage.digest"' metadata.json)
           cosign sign --yes "$IMAGE@$digest"
           channels=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
-            --json tagName --jq '.[].tagName' | python3 -c '
-          import sys
+            --json tagName,isPrerelease | python3 -c '
+          import json, sys
           from scripts.publish_packages import container_tags
-          print(*container_tags(sys.argv[1], sys.stdin.read().split()))
-          ' "$version")
+          print(*container_tags(sys.argv[1], json.load(sys.stdin), sys.argv[2]))
+          ' "$version" "$(cat signed/assets/audience.txt)")
           for channel in $channels; do
             docker buildx imagetools create --tag "$IMAGE:$channel" "$IMAGE@$digest"
           done

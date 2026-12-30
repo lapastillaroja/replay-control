@@ -6,6 +6,9 @@ description = "Replay Control web app for RePlayOS"
 license.workspace = true
 repository.workspace = true
 
+[package.metadata.release]
+audience = "public"
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

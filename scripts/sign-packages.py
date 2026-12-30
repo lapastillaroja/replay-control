@@ -9,7 +9,9 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 APP = "io.github.lapastillaroja.ReplayControl"
@@ -80,18 +82,22 @@ def sign(path, fingerprint, inline=False):
         raise ValueError(f"Invalid signature on {path.name}")
 
 
+def validate_deb(deb, version, arch):
+    for field, expected in (
+        ("Architecture", arch),
+        ("Package", "replay-control"),
+        ("Version", version.replace("-", "~")),
+    ):
+        if run("dpkg-deb", "-f", deb, field) != expected:
+            raise ValueError(f"Unexpected {field} in {deb.name}")
+
+
 def build_apt(assets, repo, version, channel, key, *, architectures=("arm64", "amd64")):
     root = repo / "apt"
     suite = root / "dists" / channel
     for arch in architectures:
         deb = assets / f"replay-control_{version}_{arch}.deb"
-        for field, expected in (
-            ("Architecture", arch),
-            ("Package", "replay-control"),
-            ("Version", version.replace("-", "~")),
-        ):
-            if run("dpkg-deb", "-f", deb, field) != expected:
-                raise ValueError(f"Unexpected {field} in {deb.name}")
+        validate_deb(deb, version, arch)
         pool = root / "pool" / channel / arch
         pool.mkdir(parents=True)
         shutil.copyfile(deb, pool / deb.name)
@@ -150,7 +156,7 @@ def sign_suite(suite, channel, key, architectures):
     (suite / "Release.asc").rename(suite / "Release.gpg")
 
 
-def build_rpm(assets, repo, version, channel, key, work):
+def sign_rpm(assets, repo, version, key, work):
     rpm = assets / f"replay-control-{version}-1.x86_64.rpm"
     db = ("--dbpath", str(work / "rpmdb"))
     run("rpmkeys", *db, "--import", repo / "keys/replay-control.asc")
@@ -171,6 +177,10 @@ def build_rpm(assets, repo, version, channel, key, work):
     )
     if not re.search(r"Signature.*: OK", run("rpmkeys", *db, "-Kv", rpm)):
         raise ValueError("Unsigned RPM")
+
+
+def build_rpm(assets, repo, version, channel, key):
+    rpm = assets / f"replay-control-{version}-1.x86_64.rpm"
     root = repo / "rpm" / channel / "x86_64"
     root.mkdir(parents=True)
     shutil.copyfile(rpm, root / rpm.name)
@@ -179,8 +189,8 @@ def build_rpm(assets, repo, version, channel, key, work):
 
 def rpm_source(channel):
     sections = ["# Managed by Replay Control"]
-    for name in ("stable", "beta"):
-        enabled = int(name == "stable" or channel == "beta")
+    for name in ("public", "insiders"):
+        enabled = int(name == "public" or channel == "insiders")
         sections.append(
             f"[replay-control-{name}]\nname=Replay Control {name}\n"
             f"baseurl={BASE}/rpm/{name}/$basearch/\nenabled={enabled}\n"
@@ -246,16 +256,66 @@ def build_flatpak(assets, repo, version, channel, key, public, work):
     return base64.b64encode(public).decode()
 
 
+@contextmanager
+def signing_key():
+    key = os.environ["PACKAGE_SIGNING_FINGERPRINT"].upper()
+    os.environ["LC_ALL"] = "C"
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        home = work / "gnupg"
+        home.mkdir(mode=0o700)
+        os.environ["GNUPGHOME"] = str(home)
+        public = import_key(key, work)
+        yield key, public, work
+
+
+def check_key(certificate):
+    with signing_key() as (key, _, work):
+        if (run("gpg", "--armor", "--export", key) + "\n").encode() != certificate.read_bytes():
+            raise ValueError("Signing key does not match the approved public certificate")
+        challenge = work / "signing-test"
+        challenge.write_bytes(os.urandom(32))
+        sign(challenge, key)
+
+
+def empty_indexes(repo, channel, key):
+    empty_apt(repo, channel, key)
+    empty = repo / "rpm" / channel / "x86_64"
+    empty.mkdir(parents=True)
+    index_rpm(empty, key)
+
+
+def build_channel(assets, repo, version, channel, key, encoded):
+    build_apt(assets, repo, version, channel, key)
+    build_rpm(assets, repo, version, channel, key)
+    empty_indexes(repo, "public" if channel == "insiders" else "insiders", key)
+    suites = "public insiders" if channel == "insiders" else "public"
+    for ext, body in {
+        "sources": f"# Managed by Replay Control\nTypes: deb\nURIs: {BASE}/apt\nSuites: {suites}\nComponents: main\nSigned-By: /etc/apt/keyrings/replay-control.asc",
+        "repo": rpm_source(channel),
+        "flatpakrepo": f"[Flatpak Repo]\nTitle=Replay Control {channel}\nUrl={BASE}/flatpak/{channel}/\nGPGKey={encoded}",
+    }.items():
+        (repo / f"replay-control-{channel}.{ext}").write_text(body + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag")
-    parser.add_argument("assets", type=Path)
-    parser.add_argument("repo", type=Path)
+    parser.add_argument("--audience", choices=("public", "insiders", "testers"), default="public")
+    parser.add_argument("--check-key", type=Path)
+    parser.add_argument("tag", nargs="?")
+    parser.add_argument("assets", nargs="?", type=Path)
+    parser.add_argument("repo", nargs="?", type=Path)
     args = parser.parse_args()
+    if args.check_key and not args.tag:
+        return check_key(args.check_key)
+    if args.check_key or not args.repo:
+        parser.error("Expected TAG ASSETS REPO or --check-key CERTIFICATE")
     if not re.fullmatch(r"v2\.\d+\.\d+(-beta\.\d+)?", args.tag):
         parser.error("Expected an RC2 stable or beta tag")
     version = args.tag[1:]
-    channel = "beta" if "-" in version else "stable"
+    if args.audience == "testers" and "-" not in version:
+        parser.error("Invitations require a beta tag")
+    channel = args.audience
     assets, repo = args.assets.resolve(), args.repo.resolve()
     expected = {
         "install.sh",
@@ -267,32 +327,29 @@ def main():
         parser.error("Expected a clean output path and exactly the release inputs")
     if any(p.is_symlink() or not p.is_file() for p in assets.iterdir()):
         parser.error("Release assets must be regular files")
-    key = os.environ["PACKAGE_SIGNING_FINGERPRINT"].upper()
-    os.environ["LC_ALL"] = "C"
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        home = work / "gnupg"
-        home.mkdir(mode=0o700)
-        os.environ["GNUPGHOME"] = str(home)
-        public = import_key(key, work)
+    with signing_key() as (key, public, work):
         (repo / "keys").mkdir(parents=True)
         pub = repo / "keys/replay-control.asc"
         pub.write_text(run("gpg", "--armor", "--export", key) + "\n")
-        build_apt(assets, repo, version, channel, key)
-        build_rpm(assets, repo, version, channel, key, work)
-        other = "stable" if channel == "beta" else "beta"
-        empty_apt(repo, other, key)
-        empty = repo / "rpm" / other / "x86_64"
-        empty.mkdir(parents=True)
-        index_rpm(empty, key)
-        suites = "stable beta" if channel == "beta" else "stable"
+        sign_rpm(assets, repo, version, key, work)
         encoded = build_flatpak(assets, repo, version, channel, key, public, work)
-        for ext, body in {
-            "sources": f"# Managed by Replay Control\nTypes: deb\nURIs: {BASE}/apt\nSuites: {suites}\nComponents: main\nSigned-By: /etc/apt/keyrings/replay-control.asc",
-            "repo": rpm_source(channel),
-            "flatpakrepo": f"[Flatpak Repo]\nTitle=Replay Control {channel}\nUrl={BASE}/flatpak/{channel}/\nGPGKey={encoded}",
-        }.items():
-            (repo / f"replay-control-{channel}.{ext}").write_text(body + "\n")
+        if "-" in version:
+            for arch in ("arm64", "amd64"):
+                validate_deb(assets / f"replay-control_{version}_{arch}.deb", version, arch)
+            # The signed bundle is an explicit download. Only seed empty indexes.
+            shutil.rmtree(repo / "flatpak")
+            for name in ("public", "insiders"):
+                empty_indexes(repo, name, key)
+        else:
+            build_channel(assets, repo, version, channel, key, encoded)
+            if channel == "insiders":
+                promotion = work / "public"
+                shutil.copytree(repo / "keys", promotion / "keys")
+                shutil.copytree(repo / "flatpak/insiders", promotion / "flatpak/public")
+                build_channel(assets, promotion, version, "public", key, encoded)
+                with tarfile.open(assets / "promotion.tar", "w") as archive:
+                    archive.add(promotion, arcname="public")
+        (assets / "audience.txt").write_text(args.audience + "\n")
         shutil.copyfile(pub, assets / pub.name)
         inventory = assets / "repository.sha256"
         inventory.write_text(
