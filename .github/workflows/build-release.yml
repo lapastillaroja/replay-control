@@ -70,7 +70,9 @@ jobs:
           sudo apt-get install -y brotli mold p7zip-full unzip
 
       - name: Install wasm-bindgen-cli
-        run: cargo install wasm-bindgen-cli@0.2.130
+        run: |
+          version=$(scripts/wasm-bindgen-version.sh)
+          cargo install --locked "wasm-bindgen-cli@$version"
 
       # Ubuntu 22.04's wasm-opt corrupts wasm-bindgen's externref table.
       - name: Install Binaryen 132

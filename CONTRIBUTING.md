@@ -5,7 +5,7 @@ Replay Control is a personal project — I built it for my own retro gaming setu
 ## Prerequisites
 
 - **Rust** (stable) via [rustup](https://rustup.rs/)
-- **wasm-bindgen-cli**: `cargo binstall wasm-bindgen-cli`
+- **wasm-bindgen-cli** must match `Cargo.lock`. From the repository root, run `cargo install --locked "wasm-bindgen-cli@$(scripts/wasm-bindgen-version.sh)"` after a version change.
 - **mold** (fast linker): `sudo dnf install mold` (Fedora) / `sudo apt install mold` (Debian/Ubuntu)
 - **brotli** (release builds pre-compress the WASM with it; `build.sh` fails if it's missing): `sudo dnf install brotli` / `sudo apt install brotli`
 - **Binaryen** provides `wasm-opt`. Use [version 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132) as in CI. The Ubuntu 22.04 package can produce a bundle that fails during browser startup.
