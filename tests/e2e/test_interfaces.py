@@ -229,7 +229,7 @@ def test_modern_update_shortcut(page):
     page.wait_for_function("window.events?.readyState === 1")
     page.evaluate("""() => {
         const installable = {
-            version: "9.9.9", tag: "v9.9.9", prerelease: false,
+            version: "9.9.9", tag: "v9.9.9", prerelease: false, insiders: false,
             release_notes_url: "https://example.org", published_at: "",
         };
         window.events.dispatchEvent(new MessageEvent('message', {
