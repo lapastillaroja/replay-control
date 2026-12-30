@@ -212,23 +212,6 @@ bash install.sh --package "replay-control_$(bash scripts/app-version.sh)_arm64.d
 
 Release builds read the GitHub Actions repository variable `RC_INSIDER_PUBLIC_KEY`. Without a public key, signed codes cannot activate Insider access. The private signing key stays offline.
 
-From the checkout, create the key once in a private directory outside the repository. Save only the printed public value in GitHub. Back up the private key securely.
-
-```sh
-install -d -m 700 "$HOME/.config/rc-issuer"
-key="$HOME/.config/rc-issuer/key"
-cargo run -p replay-control-core-server --example insider_code -- init "$key"
-```
-
-For each members-only Patreon post, issue a code with a new validity window. Both times are Unix seconds. Choose a fresh output file and share its contents only with members.
-
-```sh
-start=$(date +%s)
-end=$(date -u -d '+3 months' +%s)
-cargo run -p replay-control-core-server --example insider_code -- \
-  issue "$key" "$start" "$end" "$HOME/.config/rc-issuer/post-$start"
-```
-
 A replacement post does not revoke an earlier code. Each device verifies its code offline until expiry. Debug fixtures using `REPLAY_CONTROL_DEV_ROOT` enable Insider features for testing.
 
 ## Project Structure
