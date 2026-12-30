@@ -1,4 +1,3 @@
-use crate::components::client_only::ClientOnly;
 use crate::components::confirm_dialog::use_confirm_dialog;
 use crate::components::status_message::StatusMessage;
 use crate::components::step_button::StepButton;
@@ -133,7 +132,6 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
             <div hidden=move || scope.get() != OverrideScope::Game><StatusMessage status=game_notice dismiss_success_after_ms=5_000 /></div>
             <div hidden=move || scope.get() != OverrideScope::Folder><StatusMessage status=folder_notice dismiss_success_after_ms=5_000 /></div>
             <div hidden=move || scope.get() != OverrideScope::System><StatusMessage status=system_notice dismiss_success_after_ms=5_000 /></div>
-            <ClientOnly fallback=move || view! { <div class="loading">{move || t(i18n.locale.get(), Key::CommonLoading)}</div> }>
             <ErrorBoundary fallback=move |_| view! {
                 <p class="status-msg status-err">{move || t(i18n.locale.get(), Key::GameSettingsUnavailable)}</p>
                 <button type="button" class="compact-control" on:click=move |_| reload.run(())>
@@ -175,7 +173,6 @@ pub fn ActiveGameSettings(system: String, rom_path: String) -> impl IntoView {
                     })}
                 </Suspense>
             </ErrorBoundary>
-            </ClientOnly>
           </div>
         </section>
     }

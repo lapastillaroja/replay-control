@@ -7,13 +7,16 @@ use axum::http::{Request, StatusCode, header};
 use axum::routing::{get, post, put};
 use http_body_util::BodyExt;
 use replay_control_app::server_fns;
+use replay_control_app::types::NowPlayingState;
 use replay_control_core::arcade_board::ArcadeBoard;
 use replay_control_core::auth::AuthRole;
+use replay_control_core::replay_api::PlayState;
 use replay_control_core::runtime_env::HostKind;
 use replay_control_core_server::auth::AuthStore;
 use replay_control_core_server::favorites;
 use replay_control_core_server::settings::{write_first_setup_done, write_replay_api_token};
 use server_fn::ServerFn;
+use tokio::time::{Duration, timeout};
 use tower::ServiceExt;
 
 use common::{
@@ -101,6 +104,41 @@ async fn game_detail_page_renders_info_table_rows() {
     assert!(html.contains("game-info-table"));
     assert!(html.contains("game-info-row"));
     assert!(html.contains("TestGame.nes"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn active_game_detail_streams_to_completion_without_loading_device_controls() {
+    setup();
+    let mut env = TestEnv::new().await;
+    env.state.host = HostKind::ReplayOs;
+    env.state.set_now_playing(NowPlayingState::Playing {
+        system: "nintendo_nes".into(),
+        system_display: "NES".into(),
+        filename: "TestGame.nes".into(),
+        display_name: "TestGame".into(),
+        box_art_url: None,
+        started_at_unix_secs: 1,
+        play_state: PlayState::Playing,
+        disc: None,
+    });
+    let app = test_router(env.state.clone());
+    let request = Request::builder()
+        .uri("/games/nintendo_nes/TestGame.nes")
+        .body(Body::empty())
+        .unwrap();
+
+    let html = timeout(Duration::from_secs(10), async {
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(body.to_vec()).unwrap()
+    })
+    .await
+    .expect("active game detail stream stalled before hydration");
+
+    assert!(html.contains("game-cover-playing"));
+    assert!(html.contains("game-info-table"));
+    assert!(!html.contains("active-game-settings-scopes"));
 }
 
 async fn seed_board_library(env: &TestEnv) {
