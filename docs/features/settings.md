@@ -146,7 +146,7 @@ Optional [GitHub](https://github.com/) personal access token for downloading thu
 
 ## Update Channel
 
-Choose **Stable** for stable releases only or **Beta** for both beta and stable releases. See [Auto-Updates](updates.md) for details.
+Public releases are always included. Choose **Early access** for RC Insider releases or **Join beta testing** to try experimental builds. See [Auto-Updates](updates.md) for details.
 
 ## Analytics
 

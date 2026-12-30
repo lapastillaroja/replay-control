@@ -2,24 +2,22 @@
 
 Keep Replay Control up to date directly from the web UI. The update system checks GitHub releases for new versions and handles the full download-install-restart cycle without SSH or manual file transfers.
 
-{{< screenshot "update-banner-mobile.png" "Update banner with channel selector" >}}
-
 ## Overview
 
 Updates are managed from the **Settings** page under the **Updates** section. The current app version and git commit hash are shown there. The app checks for new releases automatically in the background and displays a banner when an update is available.
 
-## Update Channels
+## Choosing updates in Replay Control 2
 
-Choose between two release channels:
+Everyone receives public releases. In **Settings → Updates** you can also choose either or both options.
 
-- **Stable** offers only newer stable releases.
-- **Beta** offers the newest eligible release, including both betas and stable versions. For example, after 2.0.0-beta.1 you can receive 2.0.0-beta.2 and then 2.0.0.
+- **Early access** gives RC Insiders finished releases before their public launch. Activate your [RC Insider code](settings.md) first. If your code expires, public updates continue.
+- **Join beta testing** lets you try experimental changes and share feedback. This option appears when there’s a newer beta available to you or you’ve already joined. Installing the [public beta](install.md#replay-control-20-beta) through the beta installer opts you in.
 
-The [2.0 beta installer](install.md#replay-control-20-beta) will select Beta for you when it becomes available. Changing channels in Settings triggers an immediate check. Switching to Stable while running a beta keeps your current version until a newer stable release is available. You don’t need to reinstall or restart.
+For an Insider beta, turn on both options. Changing your choices checks for updates immediately. Turning either option off keeps your installed version and data. You’ll get the next eligible newer release. If an early release becomes public unchanged, you already have it.
 
-On RePlayOS, the same choice controls system updates for Replay Control. This also works on Debian and Fedora when you use a repository managed by Replay Control. If you installed a downloaded package without adding a repository, use **Update Now**. Custom repositories stay untouched.
+On RePlayOS, Debian and Fedora, Early access also updates any software repository managed by Replay Control. Use **Update Now** to install a beta. Routine system updates only offer finished releases.
 
-On Flatpak and Docker, the selector controls update notices. To change automatic updates, switch your Flatpak remote or the image tag on the host. The beta remote and the `beta` image tag both follow newer stable releases too.
+On Flatpak and Docker these options control notifications. To change what you install, choose the remote or image on the host. Use an exact version for a beta.
 
 ## Automatic Checks
 
@@ -49,13 +47,13 @@ On Flatpak, choose **Download Flatpak** to get the selected version. Close Repla
 
 The banner lists the release notes for **newer releases**, newest first -- not just the latest -- so you can see everything an update brings before installing it. Each version is collapsible (the newest is expanded); a link to the full release on GitHub is available under each one if you want it.
 
-On the **Stable** channel, beta (pre-release) versions are hidden by default; tick **Show beta releases** to read them too. They stay informational -- Update Now still installs the latest stable version. On the **Beta** channel, both stable and beta releases are shown.
+When beta testing is off, choose **Show beta releases** to read beta notes. Reading them keeps your update preferences unchanged.
 
 ## Install Process
 
 Clicking **Update Now** navigates to a dedicated updating page that shows progress through each phase:
 
-1. **Downloading** -- downloads the matching package from GitHub and verifies its checksum
+1. **Downloading** -- checks the release signature, downloads the matching package from GitHub and verifies its checksum
 2. **Installing** -- installs the new Replay Control release
 3. **Restarting** -- restarts the service
 4. **Reloading** -- the browser reconnects and shows the result

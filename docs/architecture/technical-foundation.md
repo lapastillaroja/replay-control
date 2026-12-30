@@ -204,13 +204,13 @@ See [Libretro Core](../features/libretro-core.md) for the API contract.
 
 The app checks GitHub releases for new versions and handles the full download-install-restart cycle from the web UI.
 
-**Update check**: A background task runs 60 seconds after startup and every 24 hours. It queries the GitHub releases API, comparing against the current version. The update channel (stable or beta) determines whether prereleases are considered. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdateAvailable` events.
+**Update check**: A background task runs 60 seconds after startup and every 24 hours. It queries the GitHub releases API, comparing against the current version. The effective update preference combines offline RC Insider eligibility, early access and beta consent. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdatesChecked` events.
 
-**Update state**: The `UpdateState` enum (`None` → `Available` → `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
+**Update state**: The `UpdateState` enum (`Checked` or `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
 
 **Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. The updating page reads the result after reconnecting. Unmanaged binaries cannot update themselves. See [Package Distribution](package-distribution.md).
 
-**Configuration**: `UpdateChannel` (stable/beta) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
+**Configuration**: `UpdateChannel` (`stable`, `beta`, `insiders` or `insiders-beta`) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
 
 Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `crates/core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `crates/core-server/src/update.rs` (gated on `http`). Server functions in `crates/app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `crates/app/src/api/background/mod.rs`. UI in `crates/app/src/pages/updating.rs` and `crates/app/src/pages/settings.rs`.
 

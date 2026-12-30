@@ -41,6 +41,10 @@ The Cargo linker config is already set up in `.cargo/config.toml`.
 
 RePlayOS uses the arm64 Debian package for installation and updates. The installer also migrates 1.x archive installs.
 
+### Release audience
+
+When bumping the version in `crates/app/Cargo.toml`, check `audience` under `[package.metadata.release]`. It stays in effect until changed. Use `public` for general availability. Use `insiders` for early access or `testers` for an invitation-only beta announcement. Release-plz creates the tag. See [release audiences and promotion](docs/architecture/package-distribution.md#release-audiences).
+
 ### Build release artifacts
 
 ```bash

@@ -77,7 +77,7 @@ The authentication, first setup and featured save tests relaunch the app as a Re
 
 ### Updates
 
-The disposable browser runner uses mock stable and beta releases to exercise checking, skipping, channel changes and safe refusal on an unmanaged binary. The [package integration runner](../package/README.md) exercises actual APT and DNF upgrades, service restarts, setup and browser reconnection.
+The disposable browser runner uses mock public, Insider and invited releases to exercise checking, skipping, channel changes and safe refusal on an unmanaged binary. The [package integration runner](../package/README.md) exercises actual APT and DNF upgrades, service restarts, setup and browser reconnection.
 
 ### Modern library
 

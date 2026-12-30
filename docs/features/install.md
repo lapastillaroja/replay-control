@@ -60,7 +60,7 @@ apt update
 apt install --only-upgrade replay-control
 ```
 
-Switch between **Beta** and **Stable** in [Settings → Updates](updates.md). Beta includes newer stable releases. Switching to Stable keeps your installed beta until a newer stable release arrives.
+In [Settings → Updates](updates.md), you can leave beta testing and keep your current version until the next public release.
 
 ## Remove
 
@@ -145,7 +145,7 @@ docker compose pull
 docker compose up -d
 ```
 
-The example tracks `beta`, including newer stable releases. Use a version tag such as `2.0.0-beta.1` to stay on one release. The `latest` tag will track stable releases. The channel in Settings only affects update notices.
+The example pins `2.0.0-beta.1`. Change the version to try another beta. Once finished releases are available, `latest` will track public releases and `insiders` will include early access. Settings only controls update notices.
 
 Run `docker compose down` to stop and remove the container while keeping your data. **Adding `-v` deletes the data volume**, including your favourites and playlists.
 
@@ -161,9 +161,9 @@ podman run -d --name replay-control \
   -p 127.0.0.1:8443:8443 \
   -v replay-data:/data \
   -v /mnt/retrogaming/roms:/data/storage/roms:ro \
-  ghcr.io/lapastillaroja/replay-control:beta
+  ghcr.io/lapastillaroja/replay-control:2.0.0-beta.1
 ```
 
 To change the host port, replace the mapping with `-p 127.0.0.1:9443:8443`. On SELinux systems, make sure the directory permits container access. For a dedicated local ROM folder, `:ro,Z` gives the container a private label. This relabels the host files and can disrupt other applications that share the folder.
 
-To update, run `podman pull ghcr.io/lapastillaroja/replay-control:beta`, then `podman rm -f replay-control` and repeat the run command with the same data volume.
+To update, replace the version in the run command and pull that image with `podman pull`, then `podman rm -f replay-control` and repeat the run command with the same data volume.
