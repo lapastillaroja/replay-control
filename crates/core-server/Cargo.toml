@@ -42,7 +42,7 @@ getrandom = "0.4.3"
 uuid = { optional = true, version = "1.28", features = ["v7"] }
 image = { optional = true, version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rcgen = "0.14.10"
-base64 = "0.23.1"
+base64 = { workspace = true }
 time = "0.3.55"
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-pemfile = "2.2.0"

@@ -40,7 +40,7 @@ mod ssr {
     use std::time::Duration;
     use tokio::signal::unix::{SignalKind, signal};
     use tower_http::compression::CompressionLayer;
-    use tower_http::services::ServeDir;
+    use tower_http::services::{ServeDir, ServeFile};
     use tower_http::set_header::SetResponseHeaderLayer;
 
     use replay_control_app::api;
@@ -1570,6 +1570,10 @@ mod ssr {
                             .precompressed_br()
                             .precompressed_gzip(),
                     ),
+            )
+            .route_service(
+                "/apple-touch-icon.png",
+                ServeFile::new(format!("{site_root}/icons/apple-touch-icon.png")),
             )
             .nest_service(
                 "/static/icons",

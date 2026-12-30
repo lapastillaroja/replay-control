@@ -11,6 +11,10 @@ use replay_control_core::auth::AuthRole;
 
 use super::AppState;
 
+pub(super) fn is_static_asset(path: &str) -> bool {
+    path.starts_with("/static/") || path == "/apple-touch-icon.png"
+}
+
 pub fn is_public_without_auth(path: &str) -> bool {
     path == "/login"
         || path == "/waiting"
@@ -18,7 +22,7 @@ pub fn is_public_without_auth(path: &str) -> bool {
         // Read-only library-state signal for the libretro core + health checks +
         // the E2E harness.
         || path == "/api/core/status"
-        || path.starts_with("/static/")
+        || is_static_asset(path)
 }
 
 pub fn with_auth_guard(app: axum::Router, app_state: AppState) -> axum::Router {
@@ -47,7 +51,7 @@ pub fn with_auth_guard(app: axum::Router, app_state: AppState) -> axum::Router {
                 // signing key from disk — doing that per static asset on every
                 // page load is needless blocking I/O on the hot path. These are
                 // all GET, so the CSRF check below doesn't apply to them.
-                if path.starts_with("/static/") || path == "/api/version" || path == "/waiting" {
+                if is_static_asset(&path) || path == "/api/version" || path == "/waiting" {
                     return next.run(request).await;
                 }
                 let role = request_auth_role(&state, &request);
@@ -306,7 +310,7 @@ fn is_public_during_first_setup(path: &str) -> bool {
     if path == "/first-setup"
         || path == "/waiting"
         || path == "/api/version"
-        || path.starts_with("/static/")
+        || is_static_asset(path)
     {
         return true;
     }

@@ -1,3 +1,4 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -20,6 +21,15 @@ fn main() {
 
     let style_dir = Path::new("style");
     let out_dir = std::env::var("OUT_DIR").unwrap();
+    let icon = "static/icons/apple-touch-icon.png";
+    println!("cargo:rerun-if-changed={icon}");
+    let png = fs::read(icon).expect("read Apple touch icon");
+    fs::write(
+        Path::new(&out_dir).join("apple-touch-icon.txt"),
+        format!("data:image/png;base64,{}", STANDARD.encode(png)),
+    )
+    .expect("write embedded Apple touch icon");
+
     let out_path = Path::new(&out_dir).join("style.css");
 
     // Collect all _*.css partials and sort alphabetically.

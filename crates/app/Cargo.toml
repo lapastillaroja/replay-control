@@ -16,6 +16,9 @@ crate-type = ["cdylib", "rlib"]
 name = "replay-control-app"
 path = "src/main.rs"
 
+[build-dependencies]
+base64 = { workspace = true }
+
 [dependencies]
 # Leptos ecosystem (leptos, leptos_router, leptos_axum, server_fn, any_spawner)
 # and axum are EXACT-pinned (`=x.y.z`). They must upgrade together — any_spawner

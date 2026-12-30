@@ -3127,6 +3127,7 @@ dependencies = [
  "async-stream",
  "axum",
  "axum-server",
+ "base64 0.23.1",
  "clap",
  "console_error_panic_hook",
  "gloo-timers",

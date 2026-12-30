@@ -110,6 +110,30 @@ pub(crate) fn page_library_key() -> String {
     String::new()
 }
 
+#[cfg(feature = "ssr")]
+fn apple_touch_icon() -> &'static str {
+    use axum::http::{header, request::Parts};
+
+    // iOS can reject a separate Home Screen icon fetch over local self-signed HTTPS.
+    let ios = use_context::<Parts>().is_some_and(|parts| {
+        parts
+            .headers
+            .get(header::USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|agent| {
+                agent.contains("iPhone")
+                    || agent.contains("iPad")
+                    || agent.contains("iPod")
+                    || (agent.contains("Macintosh") && agent.contains("Mobile/"))
+            })
+    });
+    if ios {
+        include_str!(concat!(env!("OUT_DIR"), "/apple-touch-icon.txt"))
+    } else {
+        "/apple-touch-icon.png"
+    }
+}
+
 /// The HTML shell wrapping the App component for SSR.
 #[cfg(feature = "ssr")]
 #[component]
@@ -155,7 +179,7 @@ pub fn Shell(options: leptos::config::LeptosOptions) -> impl IntoView {
                 <title>"Replay Control"</title>
                 <link rel="manifest" href="/static/manifest.json" />
                 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-                <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
+                <link rel="apple-touch-icon" sizes="180x180" href=apple_touch_icon() />
                 <link rel="stylesheet" href=concat!("/static/style.css?v=", env!("STYLE_HASH")) />
                 <style id="skin-theme">{skin_css}</style>
                 <script inner_html=initial_now_playing_script></script>

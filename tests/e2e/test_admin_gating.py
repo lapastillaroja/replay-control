@@ -15,6 +15,8 @@ The connected_replayos fixture sets a test code and password and restores
 standalone on teardown.
 """
 
+import base64
+
 import pytest
 from playwright.sync_api import expect
 
@@ -72,6 +74,30 @@ def test_browsing_page_redirects_anonymous_to_login():
 def test_health_endpoint_stays_open():
     status, _ = http_status("/api/version")
     assert status == 200
+
+
+@pytest.mark.parametrize("device", ["desktop", "iPhone", "iPad"])
+def test_home_screen_icon_is_public(page, device):
+    if device != "desktop":
+        page.set_extra_http_headers({"User-Agent": f"Mozilla/5.0 ({device}) AppleWebKit/605.1.15 Mobile/15E148"})
+    goto_hydrated(page, "/login", timeout=60000)
+    icon = page.locator('link[rel="apple-touch-icon"]')
+    expect(icon).to_have_attribute("sizes", "180x180")
+    response = page.request.get(f"{PI_URL}/apple-touch-icon.png", max_redirects=0)
+    assert response.status == 200
+    assert response.headers["content-type"] == "image/png"
+    if device == "desktop":
+        expect(icon).to_have_attribute("href", "/apple-touch-icon.png")
+    else:
+        prefix, data = icon.get_attribute("href").split(",", 1)
+        assert prefix == "data:image/png;base64"
+        assert base64.b64decode(data, validate=True) == response.body()
+    assert icon.evaluate("""async link => {
+        const image = new Image();
+        image.src = link.href;
+        await image.decode();
+        return image.naturalWidth === 180 && image.naturalHeight === 180;
+    }""")
 
 
 def test_login_mascot_has_transparent_background(page):

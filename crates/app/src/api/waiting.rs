@@ -7,7 +7,7 @@ use replay_control_core::auth::AuthRole;
 use replay_control_core::skins;
 
 use super::AppState;
-use super::auth_gate::server_function_required_role;
+use super::auth_gate::{is_static_asset, server_function_required_role};
 use crate::types::{StorageStatus, storage_kind_label};
 use crate::util::escape_html;
 
@@ -18,7 +18,7 @@ pub fn is_allowed_without_storage(path: &str) -> bool {
         || path == "/waiting/reboot"
         || path == "/login"
         || path == "/first-setup"
-        || path.starts_with("/static/")
+        || is_static_asset(path)
         || path == "/api/version"
         || path == "/api/core/status"
         || path
