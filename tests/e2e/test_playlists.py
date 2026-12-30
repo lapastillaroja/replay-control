@@ -10,7 +10,7 @@ import zipfile
 import pytest
 from playwright.sync_api import expect
 
-from conftest import CONTAINER, PI_URL, goto_hydrated, wait_hydrated
+from conftest import CONTAINER, goto_hydrated, wait_hydrated
 
 pytestmark = [pytest.mark.usefixtures("modern_library"), pytest.mark.skipif(
     not (CONTAINER or os.getenv("RC_DISPOSABLE_LIBRARY") == "1"),
@@ -303,15 +303,14 @@ def test_playlist_artwork_survives_reload(page):
 def test_favourites_backup_preview(page):
     goto_hydrated(page, "/favorites", timeout=60000)
     backup = page.locator(".fav-backup")
-    if not insider_access(page):
-        expect(backup).to_have_count(0)
-        assert page.request.get(f"{PI_URL}/api/favorites/export.zip").status == 403
-        return
     expect(backup).to_be_visible()
+    expect(backup.locator("summary")).to_be_visible()
+    expect(backup).not_to_have_attribute("open", "")
     backup.locator("summary").click()
+    expect(backup.locator("button")).to_be_disabled()
     with page.expect_download() as transfer:
         backup.locator("a[download]").click()
-    backup.locator("input").set_input_files(transfer.value.path())
+    backup.locator("input").set_input_files({"name": transfer.value.suggested_filename, "mimeType": "application/zip", "buffer": transfer.value.path().read_bytes()})
     backup.locator("button").click()
     expect(backup).to_contain_text("New 0")
     expect(backup.locator("button")).to_be_disabled()
@@ -329,7 +328,10 @@ def test_favourites_backup_preview(page):
     with page.expect_response(lambda r: r.url.endswith("/api/favorites/import")) as result:
         backup.locator("button").click()
     assert result.value.status == 200
-    assert result.value.json() == [0, 0, 3000, 0]
+    summary = result.value.json()
+    assert summary["ready"] == 0
+    assert summary["missing"] == 3000
+    assert len(summary["missing_games"]) == 10
 
 
 def test_random_match_respects_search(page):

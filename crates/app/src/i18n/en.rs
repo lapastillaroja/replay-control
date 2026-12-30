@@ -5,19 +5,21 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcPost => {
             "Use the latest code from the members-only Patreon post. Replace it here when it expires. Your playlists stay available."
         }
-        Key::RcBenefits => "Unlimited playlists, custom covers and favourites backups",
-        Key::FavBackup => "Back up favourites",
+        Key::RcBenefits => "Unlimited playlists and custom covers",
+        Key::FavBackup => "Import and export favourites",
         Key::FavExport => "Export ZIP",
         Key::FavPreview => "Preview import",
         Key::FavImport => "Import favourites",
-        Key::FavSummary => "New {0} · Duplicates {1} · Missing games {2} · Conflicts {3}",
+        Key::FavSummary => {
+            "New {0} · Duplicates {1} · Missing games {2} · Conflicts {3} · Invalid {4}"
+        }
         Key::FavHint => {
-            "Only favourite markers and folders are included. Existing files are never replaced."
+            "Choose a ZIP backup or one or more .fav files. Preview changes before importing. Existing favourites are kept."
         }
         Key::FavExportFailed => {
             "Could not export all favourites. Check the favourite files and storage, then try again."
         }
-        Key::FavFail => "Check the ZIP file and storage, then try again.",
+        Key::FavFail => "Check the files and storage, then try again.",
         Key::PlManual => "Playlist",
         Key::PlSmart => "Smart Playlist",
         Key::PlCreate => "Create playlist",

@@ -5,21 +5,21 @@ pub fn translate(key: Key) -> &'static str {
         Key::RcPost => {
             "Usa el último código de la publicación para miembros de Patreon. Cámbialo aquí cuando caduque. Tus listas seguirán disponibles."
         }
-        Key::RcBenefits => "Listas ilimitadas, portadas personalizadas y copias de favoritos",
-        Key::FavBackup => "Copia de favoritos",
+        Key::RcBenefits => "Listas ilimitadas y portadas personalizadas",
+        Key::FavBackup => "Importar y exportar favoritos",
         Key::FavExport => "Exportar ZIP",
         Key::FavPreview => "Vista previa",
         Key::FavImport => "Importar favoritos",
         Key::FavSummary => {
-            "Nuevos {0} · Duplicados {1} · Juegos no disponibles {2} · Conflictos {3}"
+            "Nuevos {0} · Duplicados {1} · Juegos no disponibles {2} · Conflictos {3} · No válidos {4}"
         }
         Key::FavHint => {
-            "Solo se incluyen las marcas y carpetas de favoritos. Los archivos existentes se conservan."
+            "Elige una copia ZIP o uno o varios archivos .fav. Revisa los cambios antes de importar. Se conservarán tus favoritos."
         }
         Key::FavExportFailed => {
             "No se pudieron exportar todos los favoritos. Comprueba los archivos de favoritos y el almacenamiento e inténtalo de nuevo."
         }
-        Key::FavFail => "Comprueba el archivo ZIP y el almacenamiento e inténtalo de nuevo.",
+        Key::FavFail => "Comprueba los archivos y el almacenamiento e inténtalo de nuevo.",
         Key::PlManual => "Lista",
         Key::PlSmart => "Lista inteligente",
         Key::PlCreate => "Crear lista",

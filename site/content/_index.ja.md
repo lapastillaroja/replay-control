@@ -48,7 +48,7 @@ params:
   patreon: Patreon で参加
   supportText: Patreon で月額3ユーロの RC Insiders に参加できます。ご支援は Replay Control のほか、近日発表予定の Neti Control などの開発にも役立てます。
   github: GitHub で開発状況を見る
-  insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更やお気に入りのバックアップと復元が可能になる予定です。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
+  insiderText: RC Insiders ではプレイリストの作成数が無制限になり、カバーの変更が可能になる予定です。支援者は一部の新機能を先行体験し、次の開発内容の投票にも参加できます。
   privacy: プライバシー（英語）
   releases: リリース
   top: ページ上部へ

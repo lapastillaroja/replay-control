@@ -27,7 +27,8 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 - **Search** across selected systems and combine developer and arcade board filters. Existing developer and board links open the filtered results.
 - **Modern collection overviews** bring system, developer and arcade board browsing into Search, with library statistics, related collections and offline Wikipedia excerpts in English, Spanish and Japanese. Filter by decade or year range and choose whether to hide hacks, betas, clones and translations by default.
 - **My Playlists** in Modern. Pick games by hand or save a search as a Smart Playlist. Each library keeps its own lists across browsers and rebuilds. Everyone can create three of each type.
-- **RC Insiders** can create unlimited playlists, customise covers and back up or restore RePlayOS favourites as ZIP files.
+- **Import and export favourites** in Modern. Preview individual RePlayOS `.fav` files or restore a ZIP backup with its folders. Existing favourites are kept. Thanks to @Ketock for the marker importer (#205, #117).
+- **RC Insiders** can create unlimited playlists and customise covers.
 - **Folder settings** let you apply changes to games in the same folder from the running game's detail page. Game settings take priority over folder settings, followed by system settings.
 - **Analog and display filters** are available on supported hardware. The controls follow the active CRT or LCD screen, even in automatic video mode.
 

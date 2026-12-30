@@ -1,28 +1,24 @@
 use crate::i18n::{Key, t, tf, use_i18n};
 use leptos::prelude::*;
-use replay_control_core::insiders::Access;
+use replay_control_core::favorites::FavoriteImportSummary;
 
 #[component]
 pub fn FavoriteBackup() -> impl IntoView {
-    let access = expect_context::<RwSignal<Access>>();
     let locale = use_i18n().locale;
+    let selected = RwSignal::new(false);
     let input = NodeRef::<leptos::html::Input>::new();
-    let summary = RwSignal::new(None::<[usize; 4]>);
+    let summary = RwSignal::new(None::<FavoriteImportSummary>);
     let pending = RwSignal::new(false);
     let error = RwSignal::new(false);
-    let transfer = move |_event: leptos::ev::SubmitEvent| {
-        _event.prevent_default();
+    let transfer = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
         #[cfg(feature = "hydrate")]
-        if let Some(file) = input
-            .get_untracked()
-            .and_then(|el| el.files())
-            .and_then(|files| files.get(0))
-        {
+        if let Some(files) = input.get_untracked().and_then(|el| el.files()) {
             let commit = summary.read_untracked().is_some();
             pending.set(true);
             error.set(false);
             leptos::task::spawn_local(async move {
-                match upload(file, commit).await {
+                match upload(files, commit).await {
                     Ok(_) if commit => {
                         let _ = window().location().reload();
                     }
@@ -37,38 +33,78 @@ pub fn FavoriteBackup() -> impl IntoView {
             });
         }
     };
+    let choose = move |event: leptos::ev::Event| {
+        selected.set(!event_target_value(&event).is_empty());
+        summary.set(None);
+        error.set(false);
+    };
+    let disabled = move || {
+        !selected.get() || pending.get() || summary.read().as_ref().is_some_and(|s| s.ready == 0)
+    };
+    let submit = move || {
+        t(
+            locale.get(),
+            if summary.read().is_some() {
+                Key::FavImport
+            } else {
+                Key::FavPreview
+            },
+        )
+    };
+    let counts = move || {
+        summary.read().as_ref().map(|s| {
+            tf(
+                locale.get(),
+                Key::FavSummary,
+                &[
+                    &s.ready.to_string(),
+                    &s.duplicate.to_string(),
+                    &s.missing.to_string(),
+                    &s.conflict.to_string(),
+                    &s.invalid.to_string(),
+                ],
+            )
+        })
+    };
+    let missing = move || summary.read().as_ref().map(|s| s.missing_games.join(", "));
     view! {
-        <Show when=move||access.get().is_insider()>
-            <details class="pl-panel fav-backup">
-                <summary>"✦ "{move||t(locale.get(),Key::FavBackup)}</summary>
-                <p class="form-hint">{move||t(locale.get(),Key::FavHint)}</p>
-                <form class="pl-tools" on:submit=transfer>
-                    <a href="/api/favorites/export.zip" class="pl-link" download="replay-favourites.zip">{move||t(locale.get(),Key::FavExport)}</a>
-                    <input type="file" node_ref=input required accept=".zip" aria-label=move||t(locale.get(),Key::FavImport)
-                        disabled=move||pending.get() on:change=move |_|{summary.set(None);error.set(false);}/>
-                    <button class="pl-primary" disabled=move||pending.get()||summary.get().is_some_and(|s|s[0]==0)>
-                        {move||t(locale.get(),if summary.get().is_some(){Key::FavImport}else{Key::FavPreview})}
-                    </button>
-                </form>
-                {move||summary.get().map(|s|tf(locale.get(),Key::FavSummary,&[&s[0].to_string(),&s[1].to_string(),&s[2].to_string(),&s[3].to_string()]))}
-                <Show when=move||error.get()><p role="alert">{move||t(locale.get(),Key::FavFail)}</p></Show>
-            </details>
-        </Show>
+        <details class="pl-panel fav-backup">
+            <summary>{move || t(locale.get(), Key::FavBackup)}</summary>
+            <p class="form-hint">{move || t(locale.get(), Key::FavHint)}</p>
+            <form class="pl-tools" on:submit=transfer>
+                <a href="/api/favorites/export.zip" class="form-btn form-btn-secondary" download="replay-favourites.zip">
+                    {move || t(locale.get(), Key::FavExport)}
+                </a>
+                <input type="file" node_ref=input required multiple accept=".zip,.fav" aria-label=move || t(locale.get(), Key::FavImport)
+                    disabled=move || pending.get() on:change=choose/>
+                <button class="form-btn" disabled=disabled>{submit}</button>
+            </form>
+            <div role="status">{counts}<div class="form-hint">{missing}</div></div>
+            <Show when=move || error.get()>
+                <p class="error" role="alert">{move || t(locale.get(), Key::FavFail)}</p>
+            </Show>
+        </details>
     }
 }
 
 #[cfg(feature = "hydrate")]
-async fn upload(file: web_sys::File, commit: bool) -> Result<[usize; 4], wasm_bindgen::JsValue> {
+async fn upload(
+    files: web_sys::FileList,
+    commit: bool,
+) -> Result<FavoriteImportSummary, wasm_bindgen::JsValue> {
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{FormData, RequestInit, Response};
     let form = FormData::new()?;
     form.append_with_str("library", &crate::page_library_key())?;
-    form.append_with_blob_and_filename(
-        if commit { "import" } else { "preview" },
-        file.as_ref(),
-        &file.name(),
-    )?;
+    for index in 0..files.length() {
+        let file = files.get(index).ok_or(JsValue::NULL)?;
+        form.append_with_blob_and_filename(
+            if commit { "import" } else { "preview" },
+            file.as_ref(),
+            &file.name(),
+        )?;
+    }
     let init = RequestInit::new();
     init.set_method("POST");
     init.set_body(&form);

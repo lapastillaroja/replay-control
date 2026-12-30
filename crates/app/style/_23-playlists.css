@@ -233,6 +233,16 @@
 .pl-upload { border: var(--control-border); padding: 1rem; border-radius: var(--radius); background: var(--bg); }
 .pl-upload small { flex: 1 0 100%; }
 .pl-upload input { flex: auto; }
+.fav-backup summary { cursor: pointer; font-weight: 600; }
+.fav-backup > p, .fav-backup [role=status]:not(:empty) { margin: .75rem 0 0; }
+.fav-backup .pl-tools { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.fav-backup input[type=file] { width: 100%; min-width: 0; }
+.fav-backup [role=status] { overflow-wrap: anywhere; }
+.fav-backup { container-type: inline-size; }
+@container (max-width: 36rem) {
+    .fav-backup .pl-tools { grid-template-columns: 1fr; }
+    .fav-backup .form-btn { width: 100%; }
+}
 .pl-filters .search-page-bar { min-width: 0; }
 .pl-filters .search-page-input { width: 100%; min-width: 0; }
 .modern .pl-filters { margin: 0; }

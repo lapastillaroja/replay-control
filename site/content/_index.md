@@ -50,7 +50,7 @@ params:
   patreon: Join on Patreon
   supportText: Join RC Insiders for €3 a month on Patreon. Your support helps us develop Replay Control and other tools, including Neti Control, which we’ll announce soon.
   github: Follow development on GitHub
-  insiderText: RC Insiders will be able to create unlimited playlists, customise their covers and back up or restore favourites. Supporters will also get early access to selected features and a vote on what we build next.
+  insiderText: RC Insiders will be able to create unlimited playlists and customise their covers. Supporters will also get early access to selected features and a vote on what we build next.
   privacy: Privacy
   releases: Releases
   top: Back to top

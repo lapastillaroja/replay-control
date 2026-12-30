@@ -81,7 +81,7 @@ The disposable browser runner uses mock public, Insider and invited releases to 
 
 ### Modern library
 
-`test_interfaces.py` and `test_playlists.py` use indexed games and favourites for search, library navigation, playlist editing and responsive layout checks. Artwork upload and favourites backup require Insider access.
+`test_interfaces.py` and `test_playlists.py` use indexed games and favourites for search, library navigation, playlist editing and responsive layout checks. Artwork upload requires Insider access. ZIP backup and individual marker imports are available to everyone. `test_favorites_import.py` checks preview, confirmation and duplicates in a disposable library.
 
 ### `test_page_health.py` — Safe, read-only
 
