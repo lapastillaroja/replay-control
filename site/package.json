@@ -24,8 +24,7 @@
     "thulite": "^3.0.3"
   },
   "overrides": {
-    "minimatch": "^11.0.25",
-    "glob": "^14.0.6"
+    "minimatch": "^11.0.25"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.0",
