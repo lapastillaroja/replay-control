@@ -11,7 +11,7 @@ Updates are managed from the **Settings** page under the **Updates** section. Th
 Everyone receives public releases. In **Settings → Updates** you can also choose either or both options.
 
 - **Early access** gives RC Insiders finished releases before their public launch. Activate your [RC Insider code](settings.md) first. If your code expires, public updates continue.
-- **Join beta testing** lets you try experimental changes and share feedback. This option appears when there’s a newer beta available to you or you’ve already joined. Installing the [public beta](install.md#replay-control-20-beta) through the beta installer opts you in.
+- **Join beta testing** lets you try experimental changes and share feedback. This option appears when there’s a newer beta available to you or you’ve already joined.
 
 For an Insider beta, turn on both options. Changing your choices checks for updates immediately. Turning either option off keeps your installed version and data. You’ll get the next eligible newer release. If an early release becomes public unchanged, you already have it.
 

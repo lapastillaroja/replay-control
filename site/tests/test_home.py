@@ -45,10 +45,8 @@ def test_home_language(browser, locale, language, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     expect(page.locator(".hardware img")).to_have_attribute("src", re.compile(r"/replayos-logo.png$"))
     expect(page.locator(".hero .phone img")).to_have_attribute("src", re.compile(r"/preview-detail-390.png$"))
-    note = page.locator(".hero .screenshot-note")
-    expect(note).to_be_visible()
-    expect(note).to_contain_text("Replay Control 2.0")
-    expect(note).to_contain_text({"en": "Coming soon", "es": "Muy pronto", "ja": "近日公開予定"}[language])
+    expect(page.locator(".hero .label")).to_contain_text("Replay Control 2.0")
+    expect(page.locator("main")).not_to_contain_text(re.compile(r"1\.3\.2|Coming soon|Muy pronto|近日公開予定"))
     for img in page.locator(".hero img").all():
         img.evaluate("image => image.decode()")
     support = page.locator("#support")
@@ -64,7 +62,7 @@ def test_home_language(browser, locale, language, width):
     )
     assert "HTTPS" not in page.locator("#insiders").text_content()
     expect(page.locator("#preview .label")).to_contain_text(
-        {"en": "Beta in preparation", "es": "Beta en preparación", "ja": "ベータ版を準備中"}[language]
+        {"en": "New in 2.0", "es": "Novedades de la versión 2.0", "ja": "2.0 の新機能"}[language]
     )
     steps = page.locator("#steps details")
     for index, screen in enumerate(("preview-games-390", "preview-discover-390", "preview-fav-390", "tour-media")):
@@ -89,10 +87,23 @@ def test_home_language(browser, locale, language, width):
     assert install == page.url.split("#")[0] + "#install"
     section = page.locator("#install")
     expect(section).to_contain_text("2.2.19")
-    expect(section).to_contain_text("1.3.2")
+    expect(section.locator("h3")).to_have_count(2)
+    expect(section).to_contain_text("1.x")
+    note = section.locator(".install-address")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text({"en": "Information", "es": "Información", "ja": "情報"}[language])
+    expect(note).to_contain_text("replay.local")
+    expect(note.locator("strong").filter(has_text="192.168.1.50")).to_have_text("192.168.1.50")
+    paths = section.locator(".install-paths h3 + p")
+    expect(paths.first).to_contain_text("EXTRAS → REPLAY_CONTROL_INSTALLER")
+    expect(paths.last).to_contain_text(re.compile("EXTRAS.*REPLAY_CONTROL_UNINSTALLER.*REPLAY_CONTROL_INSTALLER"))
+    expect(section).not_to_contain_text(re.compile(r"beta|ベータ", re.I))
+    expect(section).not_to_contain_text("--version")
+    section.locator("summary").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     commands = section.locator("code")
     expect(commands.first).to_have_text("ssh root@replay.local")
-    command = "curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --version v1.3.2"
+    command = "curl -fsSL https://replaycontrol.com/install.sh | bash"
     expect(commands.last).to_have_text(command)
     page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
         writeText: async text => { window.copied = text; }
@@ -102,7 +113,7 @@ def test_home_language(browser, locale, language, width):
     page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error() } }")
     section.locator("button").first.click()
     assert page.evaluate("window.getSelection().toString()") == "ssh root@replay.local"
-    expect(section.locator("li a")).to_have_attribute("href", "https://replay.local:8443/")
+    expect(section.locator("a.btn")).to_have_attribute("href", "https://replay.local:8443/")
     assert page.locator(".install-guide").evaluate("link => link.href") == install
     systems = page.locator(".systems figure")
     expect(systems).to_have_count(8)
@@ -114,7 +125,7 @@ def test_home_language(browser, locale, language, width):
     assert docs == base + "docs/features/installation/#stable-release"
     guide.goto(docs)
     expect(guide.locator("#stable-release")).to_be_visible()
-    expect(guide.locator("pre").filter(has_text="--version v1.3.2").first).to_be_visible()
+    expect(guide.locator("pre").filter(has_text=command).first).to_be_visible()
     if width < 992:
         menu = guide.locator('[aria-controls="offcanvasNavMain"]')
         expect(menu).to_be_visible()

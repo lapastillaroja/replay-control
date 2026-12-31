@@ -194,14 +194,6 @@ small {
   font-size: 15px;
   color: var(--muted);
 }
-.screenshot-note {
-  grid-column: -2 / -1;
-  color: var(--blue);
-  font-weight: 600;
-  margin-top: 1.5rem;
-  text-align: center;
-  text-wrap: balance;
-}
 .stage {
   position: relative;
   aspect-ratio: 1.32;
@@ -920,7 +912,7 @@ html:lang(ja) figure {
 .install-guide-section {
   display: grid;
   grid-template-columns: 4fr 5fr;
-  align-items: center;
+  align-items: start;
   gap: 2rem 7%;
   padding-block: clamp(56px, 6vw, 100px);
   border-bottom: 1px solid var(--line);
@@ -962,10 +954,26 @@ html:lang(ja) figure {
   font-weight: 500;
   font-size: 1rem;
 }
-.install-next {
-  grid-column: 1 / -1;
+.install-paths h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.25rem;
+}
+.install-paths p {
+  overflow-wrap: anywhere;
   max-width: none;
+  font-size: 1.075rem;
+  margin-bottom: 1.25rem;
+}
+.install-paths .install-address {
+  margin: 0.75rem 0 0;
   font-size: 1rem;
+}
+.install-paths details {
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.install-paths summary {
+  color: var(--blue);
 }
 @media (max-width: 800px) {
   .install-guide-section {

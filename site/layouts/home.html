@@ -66,7 +66,6 @@
           </svg>
         {{ end }}
       </div>
-      <small class="screenshot-note">{{ .Params.screenshotNote }}</small>
     </section>
 
     <div class="systems">
@@ -101,7 +100,7 @@
 
     <section id="preview">
       <div class="wrap">
-        <div class="label"><i></i> {{ .Params.wip }}</div>
+        <div class="label"><i></i> {{ .Params.releaseLabel }}</div>
         <h2>{{ .Params.previewTitle }}</h2>
         <p>{{ .Params.previewText }}</p>
         <a class="install-guide" href="#install">{{ .Params.installGuide }} →</a>
@@ -130,19 +129,29 @@
         <p>{{ .Params.installIntro }}</p>
         <a class="link" href="{{ relref $en "docs/features/install.md" }}#stable-release">{{ .Params.installDocs }} →</a>
       </div>
-      <ol>
-        {{ $command := "curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --version v1.3.2" }}
-        {{ range slice (dict "step" .Params.installConnect "command" "ssh root@replay.local") (dict "step" .Params.installRun "command" $command) }}
-          <li>{{ .step }}
-            <div class="command">
-              <code>{{ .command }}</code>
-              <button hidden data-copied="{{ $text.copied }}" data-select="{{ $text.selectcommand }}" aria-live="polite">{{ $text.copycommand }}</button>
-            </div>
-          </li>
+      <div class="install-paths">
+        {{ range .Params.installPaths }}
+          <h3>{{ .title }}</h3>
+          <p>{{ .text | markdownify }}</p>
         {{ end }}
-        <li><a class="link" href="https://replay.local:8443/">{{ .Params.installOpen }} ↗</a></li>
-      </ol>
-      <p class="install-next">{{ .Params.installNext }}</p>
+        <details>
+          <summary>{{ .Params.installTerminal }}</summary>
+          <p>{{ .Params.installNext }}</p>
+          <ol>
+            {{ $command := "curl -fsSL https://replaycontrol.com/install.sh | bash" }}
+            {{ range slice (dict "step" .Params.installConnect "command" "ssh root@replay.local") (dict "step" .Params.installRun "command" $command) }}
+              <li>{{ .step }}
+                <div class="command">
+                  <code>{{ .command }}</code>
+                  <button hidden data-copied="{{ $text.copied }}" data-select="{{ $text.selectcommand }}" aria-live="polite">{{ $text.copycommand }}</button>
+                </div>
+              </li>
+            {{ end }}
+          </ol>
+        </details>
+        <a class="btn ink" href="https://replay.local:8443/">{{ .Params.installOpen }} ↗</a>
+        <p class="install-address">{{ .Params.installAddress | markdownify }}</p>
+      </div>
     </section>
 
     <section class="wrap support" id="support">
@@ -174,7 +183,7 @@
     </div>
   </footer>
   <dialog aria-label="{{ .Params.previewTitle }}">
-    <div>{{ .Params.wip }} <button autofocus>{{ .Params.close }} ×</button></div>
+    <div>{{ .Params.releaseName }} <button autofocus>{{ .Params.close }} ×</button></div>
     <img alt="">
   </dialog>
 </body>

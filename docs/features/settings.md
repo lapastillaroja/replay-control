@@ -8,7 +8,7 @@ How user settings work — the preferences that customize your app experience wi
 
 User settings are accessible from the **Settings** page (`/settings`) and control how the app displays information, which regional variants you prefer, and how it communicates with external services.
 
-Modern is the default. During the beta, choose **Appearance → Interface** to switch between Modern and Classic in this browser. If the page won’t open, visit /interface on your device to return to Classic.
+Modern is the default. Choose **Appearance → Interface** to switch between Modern and Classic in this browser. If the page won’t open, visit /interface on your device to return to Classic.
 
 In Classic on desktop, the page uses a two-pane layout: a sticky sidebar with scroll-spy navigation on the left, and the settings content on the right. The sidebar highlights the current section as you scroll. On mobile, the sidebar collapses and sections stack vertically.
 
@@ -81,9 +81,9 @@ On RePlayOS 2.0 and newer, Wi-Fi security is selected automatically, so the olde
 
 ## RC Insiders
 
-[Join RC Insiders on Patreon](https://www.patreon.com/cw/ReplayControl) for €3 a month. Insider features will be available in the Replay Control 2.0 beta.
+[Join RC Insiders on Patreon](https://www.patreon.com/cw/ReplayControl) for €3 a month.
 
-Once the beta is available, sign in as an administrator on RePlayOS over HTTPS. Copy the current code from the members-only post into **Settings → RC Insiders** and save. The device checks the code offline. When it expires, use the replacement from Patreon. Your existing playlists stay available.
+Sign in as an administrator on RePlayOS over HTTPS. Copy the current code from the members-only post into **Settings → RC Insiders** and save. The device checks the code offline. When it expires, use the replacement from Patreon. Your existing playlists stay available.
 
 RC Insiders adds unlimited [playlists](search.md#my-playlists) and custom playlist artwork.
 

@@ -2,11 +2,16 @@
 
 ## Stable release
 
-Choose **Install Replay Control** in the RePlayOS menu to install **1.3.2**. You can also use the terminal commands below.
+Replay Control 2.0 requires **RePlayOS 2.2.19 or later** on your Raspberry Pi. Update RePlayOS first if needed.
 
-## Replay Control 2.0 beta
+- **First install** — In RePlayOS, choose **EXTRAS → REPLAY_CONTROL_INSTALLER**.
+- **Upgrading from Replay Control 1.x** — In **EXTRAS**, run **REPLAY_CONTROL_UNINSTALLER**, then **REPLAY_CONTROL_INSTALLER**. A normal uninstall keeps your settings, favorites and library. Avoid **Purge**.
 
-The public beta is in preparation and will require RePlayOS 2.2.19 or newer on a Raspberry Pi. Keep your existing installation. We’ll post upgrade instructions here when the beta is available.
+Open [Replay Control](https://replay.local:8443/) on a device connected to the same network.
+
+If `replay.local` doesn’t work, check the **Information** screen in RePlayOS for your Pi’s IP address. Replace only `replay.local` in your browser or SSH command with that address (for example, `192.168.1.50`).
+
+If you prefer the terminal, the commands below install or upgrade in place without uninstalling first.
 
 ## Install on the Pi
 
@@ -20,31 +25,23 @@ ssh root@replay.local
 If SSH asks whether to trust the host, type `yes`. Your password will not appear while you type it. Once the Pi shell opens, run:
 
 ```sh
-curl -fsSL \
-  https://replaycontrol.com/install.sh |
-  bash -s -- --version v1.3.2
+curl -fsSL https://replaycontrol.com/install.sh | bash
 ```
 
 When installation finishes, open **https://replay.local:8443** in your browser. Approve the certificate exception on your first visit.
-
-If `replay.local` does not work, use the Pi's IP address for SSH and the browser. You can find it in your router's connected devices list.
 
 ## Install from another computer
 
 On Linux or macOS, the installer can connect to the Pi for you. Run this on a computer on the same network:
 
 ```sh
-curl -fsSL \
-  https://replaycontrol.com/install.sh |
-  bash -s -- --version v1.3.2
+curl -fsSL https://replaycontrol.com/install.sh | bash
 ```
 
 It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. If the Pi's name cannot be found, provide its IP address:
 
 ```sh
-curl -fsSL \
-  https://replaycontrol.com/install.sh |
-  bash -s -- --version v1.3.2 --ip 192.168.1.50
+curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --ip 192.168.1.50
 ```
 
 On Windows, use the SSH steps above from PowerShell or Windows Terminal.
@@ -53,7 +50,7 @@ On Windows, use the SSH steps above from PowerShell or Windows Terminal.
 
 Use **Settings > Updates > Update Now** in Replay Control, or run the installation command again. Replay Control updates independently of RePlayOS. Your settings and game library are preserved.
 
-Starting with 2.0, the online installer will also set up signed APT updates on Debian and RePlayOS. To update just Replay Control as root, run:
+The online installer also sets up signed APT updates on Debian and RePlayOS. To update just Replay Control as root, run:
 
 ```sh
 apt update
@@ -91,7 +88,7 @@ Purge skips NFS shares so other devices can keep using their shared data. The in
 
 ## Other options
 
-Use `--version VERSION` to install a specific release, `--pi-pass PASSWORD` if you changed the Pi password, or `--dry-run` to preview the install. Add these after `bash -s --` in the commands above.
+Use `--version VERSION` to install a specific release, `--pi-pass PASSWORD` if you changed the Pi password, or `--dry-run` to preview the install. To pass options, replace `| bash` with `| bash -s --` followed by the options.
 
 ## Standalone use
 
@@ -127,7 +124,7 @@ The experimental standalone image runs on **AMD64 and ARM64**. It browses your g
 
 **Standalone mode has no sign-in.** The example only accepts connections from the Docker host. On a remote server, use an SSH tunnel such as `ssh -N -L 8443:127.0.0.1:8443 user@server`. Keep the port off the public internet.
 
-Once the beta image is published, save the [Compose example](https://github.com/lapastillaroja/replay-control/blob/main/packaging/docker/compose.yaml) as `compose.yaml` in a new directory. In that directory, set the absolute path to your **roms folder itself**. Its immediate subfolders should be systems such as `sega_smd`. The container runs as user 1000 and needs read access to the games.
+Save the [Compose example](https://github.com/lapastillaroja/replay-control/blob/main/packaging/docker/compose.yaml) as `compose.yaml` in a new directory. In that directory, set the absolute path to your **roms folder itself**. Its immediate subfolders should be systems such as `sega_smd`. The container runs as user 1000 and needs read access to the games.
 
 ```sh
 echo 'ROM_DIR=/mnt/retrogaming/roms' > .env
@@ -145,7 +142,7 @@ docker compose pull
 docker compose up -d
 ```
 
-The example pins `2.0.0-beta.1`. Change the version to try another beta. Once finished releases are available, `latest` will track public releases and `insiders` will include early access. Settings only controls update notices.
+The Compose example tracks stable releases with the `latest` image tag. The `insiders` tag includes early access. Settings only controls update notices.
 
 Run `docker compose down` to stop and remove the container while keeping your data. **Adding `-v` deletes the data volume**, including your favourites and playlists.
 
@@ -161,7 +158,7 @@ podman run -d --name replay-control \
   -p 127.0.0.1:8443:8443 \
   -v replay-data:/data \
   -v /mnt/retrogaming/roms:/data/storage/roms:ro \
-  ghcr.io/lapastillaroja/replay-control:2.0.0-beta.1
+  ghcr.io/lapastillaroja/replay-control:latest
 ```
 
 To change the host port, replace the mapping with `-p 127.0.0.1:9443:8443`. On SELinux systems, make sure the directory permits container access. For a dedicated local ROM folder, `:ro,Z` gives the container a private label. This relabels the host files and can disrupt other applications that share the folder.
