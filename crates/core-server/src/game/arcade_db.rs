@@ -519,15 +519,13 @@ mod tests {
 
     #[tokio::test]
     async fn board_resolved_from_mame_sourcefile() {
-        // sf2's MAME fixture row carries `sourcefile="capcom/cps2.cpp"`,
-        // which build-catalog resolves to `ArcadeBoard::Cps2` at insert time.
         init_test_catalog().await;
         let info = lookup_arcade_game("arcade_mame", "sf2")
             .await
             .expect("sf2 should exist");
-        let board = info.board.expect("CPS-2 board should resolve");
-        assert_eq!(board, ArcadeBoard::Cps2);
-        assert_eq!(board.display_name(), "CPS-2");
+        let board = info.board.expect("CPS-1 board should resolve");
+        assert_eq!(board, ArcadeBoard::Cps1);
+        assert_eq!(board.display_name(), "CPS-1");
         assert_eq!(board.manufacturer(), "Capcom");
     }
 
@@ -548,11 +546,10 @@ mod tests {
 
     #[tokio::test]
     async fn unmapped_or_missing_sourcefile_leaves_board_none() {
-        // 1941 has no sourcefile in any fixture; board stays None.
         init_test_catalog().await;
-        let info = lookup_arcade_game("arcade_mame", "1941")
+        let info = lookup_arcade_game("arcade_mame", "dkong")
             .await
-            .expect("1941 should exist");
+            .expect("dkong should exist");
         assert!(info.board.is_none());
     }
 

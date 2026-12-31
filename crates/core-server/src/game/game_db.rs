@@ -752,19 +752,18 @@ mod tests {
     #[tokio::test]
     async fn lookup_ra_id_by_rc_hash_batch_resolves_known_hash() {
         init_test_catalog().await;
-        // Stub catalog seeds one ra_hash row: nintendo_snes / aaaa… → 999.
+        const SUPER_MARIO_WORLD: &str = "38bb405ba6c6714697b48fb0ad15a2a1";
         let hashes = vec![
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            SUPER_MARIO_WORLD.to_string(),
             "deadbeefdeadbeefdeadbeefdeadbeef".to_string(),
         ];
         // Some(map) = query succeeded; None would mean the catalog lookup failed.
         let map = lookup_ra_id_by_rc_hash_batch("nintendo_snes", &hashes)
             .await
-            .expect("catalog query should succeed against the stub catalog");
+            .expect("catalog query should succeed against the catalog");
         assert_eq!(
-            map.get("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-                .map(String::as_str),
-            Some("999"),
+            map.get(SUPER_MARIO_WORLD).map(String::as_str),
+            Some("228"),
             "known rc_hash should resolve to its ra_id"
         );
         assert!(

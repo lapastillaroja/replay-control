@@ -1,9 +1,6 @@
 name: Test (full data)
 
-# Runs the same unit tests as the `test` job in ci.yml, but with the
-# catalog built from real (downloaded) source files. This keeps the strict
-# entry-count thresholds honest and catches regressions the stub build
-# would silently swallow.
+# Exercise the core-server catalog checks against downloaded data.
 
 on:
   push:
@@ -67,7 +64,7 @@ jobs:
       - name: Build game catalog (full data)
         run: cargo run --release -p build-catalog -- --output catalog.sqlite
 
-      - name: Unit tests (core, full data)
-        run: cargo test -p replay-control-core
+      - name: Unit tests (core-server, full data)
+        run: cargo test --locked -p replay-control-core-server --all-features --lib
         env:
-          REPLAY_CATALOG_PATH: catalog.sqlite
+          REPLAY_CATALOG_PATH: ${{ github.workspace }}/catalog.sqlite
