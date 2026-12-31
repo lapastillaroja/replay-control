@@ -260,15 +260,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: build-artifacts
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
         with:
           key: container-arm64
+      # A partial Rust cache hit cleans target/, including the site manifest.
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
       - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
