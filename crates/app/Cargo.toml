@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [package.metadata.release]
-audience = "public"
+audience = "testers"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
