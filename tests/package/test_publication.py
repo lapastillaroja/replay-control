@@ -1,6 +1,8 @@
 """Exercise release publication in memory. No Cloudflare credentials required."""
 
 import json
+import hashlib
+import shutil
 import subprocess
 from collections import Counter
 from io import BytesIO
@@ -11,6 +13,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from scripts.release_catalog import CATALOG, merge_releases, publish_catalog, publish_downloads, read_catalog
 from scripts.publish_packages import PUBLIC, check_bucket, container_tags, publish, verify_public
 
 BUCKET = "replay-control-packages"
@@ -274,28 +277,95 @@ def test_beta_is_download_only(tmp_path, client):
         publish(client, BUCKET, root, version)
 
 
-@pytest.mark.parametrize("latest", ["v2.0.0", "v2.1.0-beta.10"])
-def test_beta_installer_selects_newest_release(latest):
-    installer = (Path(__file__).resolve().parents[2] / "install.sh").read_text()
-    script = installer.removesuffix('main "$@"\n') + """
-fixture=$1
-curl() { printf '%s' "$fixture"; }
+@pytest.fixture
+def signer(tmp_path, monkeypatch):
+    home = tmp_path / "gnupg"
+    home.mkdir(mode=0o700)
+    monkeypatch.setenv("GNUPGHOME", str(home))
+    gpg = ["gpg", "--batch", "--passphrase", ""]
+    subprocess.run([*gpg, "--quick-gen-key", "Catalog Test", "rsa2048", "cert", "1d"], check=True)
+    records = subprocess.check_output([*gpg, "--with-colons", "-K"], text=True)
+    key = next(line.split(":")[9] for line in records.splitlines() if line.startswith("fpr:"))
+    subprocess.run([*gpg, "--quick-add-key", key, "rsa2048", "sign", "1d"], check=True)
+    (tmp_path / "key.asc").write_bytes(subprocess.check_output([*gpg, "--armor", "--export"]))
+    return key
+
+
+def entry(version, audience="public"):
+    return dict(version=version, audience=audience, notes="Notes", published_at="2026-12-31")
+
+
+def test_catalog_retains_stable_releases_across_long_beta_campaigns():
+    stable = [entry("2.0.1", "insiders"), entry("2.0.0")]
+    releases = stable + [entry(f"2.1.0-beta.{n}") for n in range(1, 110)]
+    result = merge_releases(releases, entry("2.1.0-beta.110"))
+    assert result[:2] == [entry("2.1.0-beta.110"), entry("2.1.0-beta.109")]
+    assert result[-2:] == stable
+    assert entry("2.1.0-beta.1") not in result
+
+
+def test_signed_catalog_and_promotion(client, signer):
+    def publish_entry(version, audience):
+        publish_catalog(client, BUCKET, entry(version, audience), signer)
+        return read_catalog(client, BUCKET, signer)[0]
+
+    assert publish_entry("2.0.0-beta.1", "testers") == []
+    assert publish_entry("2.0.0", "insiders") == [entry("2.0.0", "insiders")]
+    assert publish_entry("2.0.0", "public") == [entry("2.0.0")]
+    assert publish_entry("2.1.0-beta.1", "testers") == [entry("2.0.0")]
+    with pytest.raises(ValueError, match="Cannot replace"):
+        publish_entry("2.0.0", "insiders")
+    data = client.get_object(Bucket=BUCKET, Key=CATALOG)["Body"].read()
+    client.put_object(Bucket=BUCKET, Key=CATALOG, Body=data.replace(b"public", b"insiders"))
+    with pytest.raises(subprocess.CalledProcessError):
+        publish_entry("2.1.0", "public")
+
+
+def test_downloads_are_immutable_and_retryable(client, tmp_path):
+    (tmp_path / "replay-control.asc").write_bytes(b"key")
+    payload = tmp_path / "example.deb"
+    payload.write_bytes(b"release")
+    first = publish_downloads(client, BUCKET, tmp_path, "2.0.0-beta.1")
+    assert "releases/2.0.0-beta.1/example.deb" in first
+    assert publish_downloads(client, BUCKET, tmp_path, "2.0.0-beta.1") == first
+    payload.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="Cannot replace"):
+        publish_downloads(client, BUCKET, tmp_path, "2.0.0-beta.1")
+
+
+@pytest.mark.parametrize(("choice", "latest"), [("beta", "2.1.0-beta.10"), ("latest", "2.0.0")])
+def test_installer_verifies_public_discovery(tmp_path, client, signer, choice, latest):
+    for release in [entry("2.0.0-beta.2"), entry("2.0.0"), entry("2.1.0-beta.10"),
+                    entry("2.1.0-beta.2"), entry("2.2.0", "insiders"), entry("2.3.0-beta.1", "testers")]:
+        publish_catalog(client, BUCKET, release, signer)
+    fixture = tmp_path / "catalog.json"
+    fixture.write_bytes(client.get_object(Bucket=BUCKET, Key=CATALOG)["Body"].read())
+    root = Path(__file__).resolve().parents[2]
+    script = (root / "install.sh").read_text().removesuffix('main "$@"\n')
+    pin = hashlib.sha256((root / "packaging/replay-control.asc").read_bytes()).hexdigest()
+    assert pin in script
+    key = tmp_path / "key.asc"
+    script = script.replace(pin, hashlib.sha256(key.read_bytes()).hexdigest())
+    script = script.replace(PUBLIC + "/keys/replay-control.asc", key.as_uri())
+    script = script.replace(PUBLIC + "/" + CATALOG, fixture.as_uri()).replace("%{http_code}", "200")
+    if not shutil.which("sqv"):
+        script += """
+sqv() { gpg --batch --verify signature payload; }
+"""
+    script += """
 install_release() { echo "selected $1 $2"; }
 MODE=local
-VERSION=beta
+VERSION=$1
 install_package
 """
-    tags = ["v1.3.2", "v2.0.0-beta.2", "v2.0.0-beta.10", latest]
-    if "beta" in latest:
-        tags += ["v2.1.0-beta.2", "v2.0.0"]
-    releases = json.dumps([{"tag_name": tag} for tag in tags] + [
-        {"tag_name": "v2.9.0", "prerelease": True},
-        {"tag_name": "v2.8.0-beta.1", "name": "[Testers] preview"},
-        {"tag_name": "v2.7.0-beta.1", "name": "[Insiders] preview"},
-        {"tag_name": "v2.6.0", "draft": True},
-    ])
-    result = subprocess.run(["bash", "-s", "--", releases], input=script, check=True, text=True, capture_output=True)
-    assert f"selected {latest[1:]} beta" in result.stdout
+    def run(mode):
+        return subprocess.run(["bash", "-s", "--", mode], input=script, text=True, capture_output=True)
+    result = run(choice)
+    assert result.returncode == 0, result.stderr
+    assert f"selected {latest} {choice if choice == 'beta' else 'stable'}" in result.stdout
+    fixture.write_bytes(fixture.read_bytes().replace(b"insiders", b"public"))
+    assert run(choice).returncode != 0
+    assert "selected 2.3.0-beta.1 beta" in run("v2.3.0-beta.1").stdout
 
 
 def test_retry_interrupted_flatpak_promotion(tmp_path, client):

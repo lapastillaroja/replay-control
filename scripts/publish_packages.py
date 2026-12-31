@@ -17,6 +17,13 @@ from urllib.request import Request, urlopen
 
 from botocore.exceptions import ClientError
 
+if __package__:
+    from .release_catalog import publish_catalog, publish_downloads, release_entry, release_number
+    from .sign_packages import signing_key
+else:
+    from release_catalog import publish_catalog, publish_downloads, release_entry, release_number
+    from sign_packages import signing_key
+
 PUBLIC = "https://packages.replaycontrol.com"
 RETAIN = 3
 
@@ -102,14 +109,6 @@ def files(root, version, channel):
     if missing := required - paths.keys():
         raise ValueError(f"Missing repository files: {sorted(missing)}")
     return paths
-
-
-def release_number(version):
-    match = re.fullmatch(r"2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", version)
-    if not match:
-        raise ValueError("Expected an RC2 release version")
-    minor, patch, beta = match.groups()
-    return int(minor), int(patch), beta is None, int(beta or 0)
 
 
 def container_tags(version, releases, audience):
@@ -309,7 +308,7 @@ def verify_public(active):
     """Check the same URLs package managers see, including cached responses."""
     pending = {
         name for name in active
-        if priority(name) >= 3 or name.endswith((
+        if name.startswith(("releases/", "updates/")) or priority(name) >= 3 or name.endswith((
             ".asc", ".deb", ".rpm", "/Packages.gz", "/summary.sig", "/summary.idx.sig"
         ))
     }
@@ -354,7 +353,7 @@ def verify_assets(assets, fingerprint, version):
         "checksums.sha256.asc",
     }
     required = {
-        "install.sh", "repository.sha256", "audience.txt", "replay-control.asc",
+        "install.sh", "release.json", "repository.sha256", "audience.txt", "replay-control.asc",
         f"replay-control-{version}-1.x86_64.rpm",
         f"replay-control-{version}-x86_64.flatpak",
         *(f"replay-control_{version}_{arch}.deb" for arch in ("arm64", "amd64")),
@@ -439,11 +438,17 @@ def main():
         else:
             channel = verify_release(root, fingerprint, version)
         paths = beta_files(root) if "-" in version else files(root, version, channel)
+        assets = args.root if args.promote else root.parent / "assets"
+        entry = release_entry(assets, version, channel)
         if not args.publish:
             print(f"Dry run: {len(paths)} files. No R2 requests.")
             return
-        active = publish(r2_client(), os.environ["R2_BUCKET"], root, version, channel)
-        verify_public(active)
+        client, bucket = r2_client(), os.environ["R2_BUCKET"]
+        with signing_key() as (key, _, _):
+            if not args.promote:
+                verify_public(publish_downloads(client, bucket, assets, version))
+            verify_public(publish(client, bucket, root, version, channel))
+            verify_public(publish_catalog(client, bucket, entry, key))
 
 
 def r2_client():

@@ -18,7 +18,8 @@ gpg --armor --export "$fingerprint" > packaging/replay-control.asc
 "$root/scripts/package-keyring.sh" deb
 cmp deb/usr/share/replay-control/replay-control.gpg <(gpg --export "$fingerprint")
 mkdir -p assets deb/DEBIAN
-touch assets/install.sh
+cp "$root/install.sh" assets/
+printf '## [%s]\n\nTest notes\n' "$version" > CHANGELOG.md
 for arch in arm64 amd64; do
     cat > deb/DEBIAN/control <<EOF
 Package: replay-control
@@ -53,7 +54,7 @@ chmod +x build/files/bin/test
 flatpak build-finish --command=test build
 flatpak build-export unsigned build
 flatpak build-bundle unsigned assets/replay-control-${version}-x86_64.flatpak "$app"
-sign() { python3 "$root/scripts/sign-packages.py" "v$version" assets repository --audience "$audience"; }
+sign() { python3 "$root/scripts/sign_packages.py" "v$version" assets repository --audience "$audience"; }
 verify() { python3 "$root/scripts/publish_packages.py" "v$version" repository; }
 reject() {
     if "$@" > test-error.log 2>&1; then
@@ -66,9 +67,9 @@ PACKAGE_SIGNING_SUBKEY=$(gpg --batch --export-secret-keys | base64 -w0)
 reject sign
 grep -q 'only a signing subkey' test-error.log
 PACKAGE_SIGNING_SUBKEY=$(gpg --batch --export-secret-subkeys | base64 -w0)
-reject python3 "$root/scripts/sign-packages.py" --check-key assets/install.sh
+reject python3 "$root/scripts/sign_packages.py" --check-key assets/install.sh
 grep -q 'does not match' test-error.log
-python3 "$root/scripts/sign-packages.py" --check-key packaging/replay-control.asc
+python3 "$root/scripts/sign_packages.py" --check-key packaging/replay-control.asc
 sign
 unset PACKAGE_SIGNING_SUBKEY
 verify

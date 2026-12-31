@@ -240,7 +240,7 @@ jobs:
           ./scripts/package-rpm.sh "$tag"
           mkdir unsigned
           cp replay-control_*.deb replay-control-*.rpm replay-control-*.flatpak install.sh unsigned/
-          cp packaging/replay-control.asc unsigned/
+          cp packaging/replay-control.asc CHANGELOG.md unsigned/
 
       - uses: actions/upload-artifact@v7
         with:
@@ -269,6 +269,7 @@ jobs:
         run: |
           cmp packaging/replay-control.asc assets/replay-control.asc
           rm assets/replay-control.asc
+          mv assets/CHANGELOG.md CHANGELOG.md
 
       - name: Install repository tools
         run: |
@@ -281,7 +282,7 @@ jobs:
           PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
           PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
           AUDIENCE: ${{ needs.site.outputs.audience }}
-        run: python3 scripts/sign-packages.py "$TAG" assets repository --audience "$AUDIENCE"
+        run: python3 scripts/sign_packages.py "$TAG" assets repository --audience "$AUDIENCE"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -328,6 +329,7 @@ jobs:
             echo "Package publication is disabled. Review the signed artifact before enabling."
             exit 1
           fi
+          echo "audience=$(cat signed/assets/audience.txt)" >> "$GITHUB_OUTPUT"
           if [[ "$CONTAINER" == true ]]; then
             echo "publish_container=true" >> "$GITHUB_OUTPUT"
           fi
@@ -337,6 +339,7 @@ jobs:
           }
 
       - name: Upload and verify the GitHub draft
+        if: steps.settings.outputs.audience != 'testers'
         working-directory: signed/assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -379,6 +382,7 @@ jobs:
 
       - name: Publish to R2 and verify downloads from packages.replaycontrol.com
         env:
+          PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}
@@ -386,6 +390,7 @@ jobs:
         run: python3 scripts/publish_packages.py "$TAG" signed/repository --publish
 
       - name: Publish the verified GitHub release
+        if: steps.settings.outputs.audience != 'testers'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

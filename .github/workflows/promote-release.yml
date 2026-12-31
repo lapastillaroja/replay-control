@@ -55,6 +55,7 @@ jobs:
           echo "DIGEST=$digest" >> "$GITHUB_ENV"
       - name: Publish prepared public indexes
         env:
+          PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ vars.R2_ACCESS_KEY_ID }}

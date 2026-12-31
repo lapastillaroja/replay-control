@@ -24,7 +24,7 @@ jobs:
         env:
           PACKAGE_SIGNING_FINGERPRINT: ${{ vars.PACKAGE_SIGNING_FINGERPRINT }}
           PACKAGE_SIGNING_SUBKEY: ${{ secrets.PACKAGE_SIGNING_SUBKEY }}
-        run: python3 scripts/sign-packages.py --check-key packaging/replay-control.asc
+        run: python3 scripts/sign_packages.py --check-key packaging/replay-control.asc
       - run: python3 -m pip install 'boto3>=1.36,<2'
       - name: Write, read and remove a random R2 test object
         env:

@@ -5,6 +5,8 @@ import argparse
 import base64
 import gzip
 import hashlib
+import json
+from datetime import datetime, timezone
 import os
 import re
 import shutil
@@ -327,6 +329,13 @@ def main():
         parser.error("Expected a clean output path and exactly the release inputs")
     if any(p.is_symlink() or not p.is_file() for p in assets.iterdir()):
         parser.error("Release assets must be regular files")
+    changelog = Path("CHANGELOG.md").read_text()
+    heading = f"## [{version}]"
+    if heading not in changelog.splitlines():
+        parser.error(f"Missing changelog section for {version}")
+    notes = changelog.split(heading, 1)[1].split("\n## [", 1)[0].strip()
+    if not notes:
+        parser.error("Missing release notes")
     with signing_key() as (key, public, work):
         (repo / "keys").mkdir(parents=True)
         pub = repo / "keys/replay-control.asc"
@@ -351,6 +360,12 @@ def main():
                     archive.add(promotion, arcname="public")
         (assets / "audience.txt").write_text(args.audience + "\n")
         shutil.copyfile(pub, assets / pub.name)
+        (assets / "release.json").write_text(json.dumps({
+            "version": version,
+            "audience": channel,
+            "published_at": datetime.now(timezone.utc).isoformat(),
+            "notes": notes,
+        }))
         inventory = assets / "repository.sha256"
         inventory.write_text(
             "".join(
