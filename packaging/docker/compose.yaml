@@ -1,6 +1,6 @@
 services:
   replay-control:
-    image: ghcr.io/lapastillaroja/replay-control:2.0.0-beta.1
+    image: ghcr.io/lapastillaroja/replay-control:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:${HTTPS_PORT:-8443}:8443"

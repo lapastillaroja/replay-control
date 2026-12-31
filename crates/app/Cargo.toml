@@ -1,13 +1,13 @@
 [package]
 name = "replay-control-app"
-version = "2.0.0-beta.1"
+version = "2.0.0"
 edition.workspace = true
 description = "Replay Control web app for RePlayOS"
 license.workspace = true
 repository.workspace = true
 
 [package.metadata.release]
-audience = "testers"
+audience = "public"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

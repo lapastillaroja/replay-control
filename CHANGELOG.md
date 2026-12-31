@@ -4,15 +4,19 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
-## [2.0.0-beta.1]
+## [2.0.0]
 
-> This beta requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
+**Replay Control 2.0 is here!** Build a playlist for the weekend, pick up a recent save from Home or explore a whole series across systems. The redesigned interface is free for everyone.
+
+[Install or upgrade to Replay Control 2.0](https://replaycontrol.com/#install)
+
+> Replay Control 2.0 requires **RePlayOS 2.2.19 or newer** on Raspberry Pi. For older versions, use [Replay Control 1.3.2](https://github.com/lapastillaroja/replay-control/releases/tag/v1.3.2).
 
 ### Performance
 
 - **Jump back in from Home.** Launch a game, pick up a recent save or open a playlist. On our Raspberry Pi 5, Home was ready in **under 0.15 seconds** on repeat visits, even with nearly 98,000 games.
 - **Up to 93% less waiting for game pages.** Compared with 1.3.2, all four games we tested opened in **12–57% less time on USB** and **64–93% less time on NFS**. DoDonPachi SaiDaiOuJou went from **3.1 seconds to 221 ms** on NFS. Replay Control now reuses the artwork list and checks only likely matches.
-- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See how the beta compares with 1.3.2](https://replaycontrol.com/docs/features/performance-benchmarks/#comparison-with-132).
+- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See the benchmark results and comparison with 1.3.2](https://replaycontrol.com/docs/features/performance-benchmarks/#comparison-with-132).
 
 ### Added
 
@@ -22,7 +26,7 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 - **Settings → Updates** lets RC Insiders get finished releases early. Anyone can join public beta tests separately. Both options keep public updates enabled.
 - **Docker** joins the experimental standalone options for AMD64 and ARM64. Browse a read-only ROM library and keep favourites, playlists, settings and metadata in a persistent volume.
-- **Modern** is now the default for everyone. During the beta you can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
+- **Modern** is now the default for everyone. You can switch back to Classic for each browser in Settings → Appearance. Both use the same library, skins and game controls. Modern remembers your systems order in each browser and adds shelf navigation, recent saves and a searchable Settings overview.
 - **Favourites** in Modern now includes quick launch and recent saves for the latest addition, plus recommendations by developer and arcade board. You can hide recent saves on both Home and Favourites in Appearance. Browse by system or folder and preview new groups before applying them.
 - **Native Games** on Raspberry Pi 4 and 5 and **ScummVM** archives are now supported. Both collections show full game titles for recognised ScummVM IDs offline. Native Games includes Alone in the Dark – Derceto Redux (`.zaitd`).
 - **Community artwork** downloads automatically for installed games and stays available offline, starting with Native Games covers.
@@ -39,10 +43,10 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 - **Data Location** now controls where Replay Control saves playlists, custom covers, manuals and overrides. Choose **Local SD** to keep separate preferences on each Pi sharing a ROM collection. Switching locations keeps each set of changes separate.
 
 - Flatpak users can download the selected release directly from Settings → Updates.
-- On Raspberry Pi, the installer now verifies the release signature and sets up signed APT updates. Run the RePlayOS installer again to migrate from Replay Control 1.x while keeping your settings and library.
+- On Raspberry Pi, the installer now verifies the release signature and sets up signed APT updates. The terminal installer upgrades 1.x in place and keeps your settings and library.
 - RePlayOS checks the target before saving or removing settings. Replay Control now uses the RePlayOS API to remove them.
 - When anonymous analytics are enabled, reports include the RePlayOS version when available.
-- The project now uses Leptos and Axum 0.8. The [Rust workspace](README.md#project-structure) lives under `crates/` and uses Cargo resolver 3.
+- The project now uses Leptos and Axum 0.8. The [Rust workspace](https://github.com/lapastillaroja/replay-control#project-structure) lives under `crates/` and uses Cargo resolver 3.
 
 ### Fixed
 

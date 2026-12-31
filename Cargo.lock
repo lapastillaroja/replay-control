@@ -4010,7 +4010,7 @@ checksum = "51743d3e274e2b18df81c4dc6caf8a5b8e15dbe799e0dca05c7617380094e884"
 
 [[package]]
 name = "replay-control-app"
-version = "2.0.0-beta.1"
+version = "2.0.0"
 dependencies = [
  "any_spawner",
  "ashpd",
@@ -4059,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "replay-control-core"
-version = "2.0.0-beta.1"
+version = "2.0.0"
 dependencies = [
  "crc32fast",
  "semver",
@@ -4073,7 +4073,7 @@ dependencies = [
 
 [[package]]
 name = "replay-control-core-server"
-version = "2.0.0-beta.1"
+version = "2.0.0"
 dependencies = [
  "base64 0.23.1",
  "chd",
