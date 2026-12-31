@@ -110,7 +110,8 @@ def test_login_mascot_has_transparent_background(page):
         canvas.width = canvas.height = 32;
         const context = canvas.getContext("2d");
         context.drawImage(image, 0, 0, 32, 32);
-        const alpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+        const { data, width } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const alpha = (x, y) => data[4 * (y * width + x) + 3];
         return alpha(16, 16) > 240 && alpha(2, 2) === 0 && alpha(29, 2) === 0;
     }""")
 
