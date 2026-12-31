@@ -1,10 +1,11 @@
 """Sign a single architecture inside a disposable Debian test container."""
 
+import json
 import runpy
 import sys
 from pathlib import Path
 
-signing = runpy.run_path("/root/sign-packages.py")
+signing = runpy.run_path("/root/sign_packages.py")
 run = signing["run"]
 key_file = Path("/srv/key.asc")
 if not key_file.exists():
@@ -23,3 +24,8 @@ deb = Path(f"/root/replay-control_{version}_{arch}.deb")
 manifest = Path("/root/checksums.sha256")
 manifest.write_text(f"{signing['digest'](deb)}  {deb.name}\n")
 signing["sign"](manifest, key)
+
+entry = dict(version=version, audience="public", published_at="", notes="Fixture")
+payload = json.dumps(dict(schema=1, releases=[entry]))
+signature = run("gpg", "--batch", "--armor", "--detach-sign", "--output", "-", data=payload.encode())
+Path("/root/releases.json").write_text(json.dumps(dict(payload=payload, signature=signature + "\n")))

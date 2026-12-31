@@ -92,7 +92,7 @@ def test_home_language(browser, locale, language, width):
     expect(section).to_contain_text("1.3.2")
     commands = section.locator("code")
     expect(commands.first).to_have_text("ssh root@replay.local")
-    command = "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version v1.3.2"
+    command = "curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --version v1.3.2"
     expect(commands.last).to_have_text(command)
     page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
         writeText: async text => { window.copied = text; }

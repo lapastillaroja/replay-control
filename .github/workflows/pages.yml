@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'install.sh'
       - 'site/**'
       - 'docs/**'
       - '.github/workflows/pages.yml'
@@ -60,7 +61,9 @@ jobs:
 
       - name: Build site
         working-directory: site
-        run: npm run build
+        run: |
+          npm run build
+          cmp ../install.sh public/install.sh
 
       - uses: actions/upload-pages-artifact@v5
         with:

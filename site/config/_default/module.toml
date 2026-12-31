@@ -98,3 +98,7 @@
 [[mounts]]
   source = "static"
   target = "static"
+
+[[mounts]]
+  source = "../install.sh"
+  target = "static/install.sh"

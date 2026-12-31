@@ -6,7 +6,7 @@ set -euo pipefail
 # Installs Replay Control on a Raspberry Pi running RePlayOS.
 #
 # Usage:
-#   curl -sSL https://github.com/lapastillaroja/replay-control/releases/latest/download/install.sh | bash -s -- --ip replay.local
+#   curl -sSL https://replaycontrol.com/install.sh | bash -s -- --ip replay.local
 #   bash install.sh --ip 192.168.1.50
 #   bash install.sh --dry-run
 #   REPLAY_CONTROL_VERSION=v2.0.0 bash install.sh
@@ -147,13 +147,13 @@ ${BOLD}EXAMPLES${RESET}
         bash install.sh --dry-run
 
     ${BOLD}Pipe from curl (auto-detects if running on Pi):${RESET}
-        curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | bash
+        curl -fsSL https://replaycontrol.com/install.sh | bash
 
     ${BOLD}Wipe everything (destructive — prompts for confirmation):${RESET}
         bash install.sh --purge
 
     ${BOLD}Wipe everything non-interactively (e.g. when piped from curl):${RESET}
-        curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | bash -s -- --purge --yes
+        curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --purge --yes
 EOF
 }
 
@@ -221,42 +221,67 @@ parse_args() {
 
 # ── Release URL resolution ─────────────────────────────────────────────────
 
-resolve_version() {
+fetch_release_key() {
+    curl -fsSL -o key.asc https://packages.replaycontrol.com/keys/replay-control.asc
+    echo '3415121d945b137ba612bf386a3b8cc9d9a43f97a4d30438b9b6d00755d27f99  key.asc' | sha256sum -c - >&2
+}
 
-    if [[ "$VERSION" == "beta" ]]; then
-        info "Querying GitHub for the newest stable or beta release..."
-        local tag releases
-        releases=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100")
-        command -v python3 >/dev/null || fatal "Beta discovery requires python3. You can also specify an exact version."
-        tag=$(python3 -c '
+# Resolve on the target so a remote installation needs no local verifier.
+catalog_version() (
+    set -euo pipefail
+    local work status
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    cd "$work"
+    status=$(curl -sSL -w '%{http_code}' -o catalog.json https://packages.replaycontrol.com/updates/releases.json)
+    if [[ "$status" == 404 && "$1" == latest ]]; then
+        echo v1.3.2
+        exit
+    fi
+    [[ "$status" == 200 ]] || { echo "Release catalog unavailable ($status)" >&2; exit 1; }
+    fetch_release_key
+    python3 -c '
+import json, pathlib
+catalog = json.loads(pathlib.Path("catalog.json").read_bytes())
+for name in ("payload", "signature"):
+    pathlib.Path(name).write_bytes(catalog[name].encode())
+'
+    sqv --keyring=key.asc --signature-file=signature payload >&2
+    python3 - "$1" <<'SELECT_VERSION'
 import json, re, sys
+with open("payload") as source:
+    catalog = json.load(source)
+if catalog["schema"] != 1:
+    sys.exit("Unsupported release catalog")
+beta = sys.argv[1] == "beta"
 versions = {}
-for release in json.load(sys.stdin):
-    if release.get("draft") or (release.get("name") or "").startswith(("[Insiders]", "[Testers]")):
+for release in catalog["releases"]:
+    if release["audience"] != "public":
         continue
-    tag = release["tag_name"]
-    match = re.fullmatch(r"v2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", tag)
-    if match and (match[3] or not release.get("prerelease")):
-        versions[int(match[1]), int(match[2]), match[3] is None, int(match[3] or 0)] = tag
-print(versions[max(versions)] if versions else "")
-' <<< "$releases")
-        if [[ -z "$tag" ]]; then
-            fatal "No releases found. Check https://github.com/$REPO/releases"
-        fi
-        info "Found: $tag"
-        VERSION="$tag"
-    elif [[ "$VERSION" == "latest" ]]; then
-        # Check if a stable (non-prerelease) release exists via the API.
-        local stable_tag
-        stable_tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
-            | grep -o '"tag_name": *"[^"]*"' \
-            | sed 's/.*"\(v[^"]*\)".*/\1/' || true)
-        if [[ -n "$stable_tag" ]]; then
-            info "Found stable release: $stable_tag"
-            VERSION="$stable_tag"
+    version = release["version"]
+    match = re.fullmatch(r"2\.(\d+)\.(\d+)(?:-beta\.(\d+))?", version)
+    if match and (beta or not match[3]):
+        versions[int(match[1]), int(match[2]), match[3] is None, int(match[3] or 0)] = version
+if versions:
+    print("v" + versions[max(versions)])
+elif beta:
+    sys.exit("No public RC2 beta or stable release available")
+else:
+    print("v1.3.2")
+SELECT_VERSION
+)
+
+resolve_version() {
+    if [[ "$VERSION" == beta || "$VERSION" == latest ]]; then
+        if [[ "$MODE" == ssh ]]; then
+            VERSION=$(run_ssh bash -s -- "$VERSION" < <(
+                declare -f fetch_release_key catalog_version
+                printf 'catalog_version "$1"\n'
+            ))
         else
-            fatal "Could not determine the latest stable release. Retry or specify --version."
+            VERSION=$(catalog_version "$VERSION")
         fi
+        info "Found: $VERSION"
     fi
     [[ "$VERSION" =~ ^v2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ || "$VERSION" == v1.3.2 ]] ||
         fatal "No signed RC2 release found for $VERSION. Try --version beta."
@@ -294,6 +319,7 @@ install_package() {
         [[ -n "$PACKAGE_FILE" ]] || dry "Would configure signed APT updates for the release channel"
         return
     fi
+    if [[ "$MODE" == ssh ]]; then setup_askpass; fi
     if [[ -z "$PACKAGE_FILE" ]]; then
         local channel=stable
         if [[ "$VERSION" == beta || "$VERSION" == *-beta.* ]]; then channel=beta; fi
@@ -303,16 +329,13 @@ install_package() {
             return
         fi
     fi
-    if [[ "$MODE" == ssh ]]; then
-        setup_askpass
-    fi
     if [[ -n "$PACKAGE_FILE" ]]; then
         install_local_file || fatal "Debian package installation failed on $destination"
         return
     fi
     if [[ "$MODE" == ssh ]]; then
         run_ssh bash -s -- "${VERSION#v}" "$channel" < <(
-            declare -f install_release install_verified_package
+            declare -f fetch_release_key install_release install_verified_package
             printf 'install_release "$1" "$2"\n'
         )
     else
@@ -325,7 +348,7 @@ install_release() (
     local version=$1 arch channel=$2
     arch=$(dpkg --print-architecture)
     [[ "$arch" == arm64 || "$arch" == amd64 ]] || exit 1
-    local base="https://github.com/lapastillaroja/replay-control/releases/download/v$version"
+    local base="https://packages.replaycontrol.com/releases/$version"
     local package="replay-control_${version}_${arch}.deb"
     local source=/etc/apt/sources.list.d/replay-control.sources
     local work file
@@ -338,8 +361,7 @@ install_release() (
         exit 1
     fi
 
-    # The public key is reviewed alongside this script, independently of release assets.
-    curl -fsSL -o key.asc https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc
+    fetch_release_key
     for file in checksums.sha256 checksums.sha256.asc; do
         curl -fsSL -o "$file" "$base/$file"
     done

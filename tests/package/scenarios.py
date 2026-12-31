@@ -1,5 +1,6 @@
 """Reusable package operations, without shell-based assertions."""
 
+import hashlib
 import json
 import re
 import subprocess
@@ -15,7 +16,8 @@ def configure(container, *, storage=None, https_port=8443, mock_updates=False):
     if storage:
         lines.append(f"REPLAY_STORAGE_PATH={storage}")
     if mock_updates:
-        lines.append("REPLAY_GITHUB_API_URL=http://127.0.0.1:9000")
+        lines.append("REPLAY_TEST_CATALOG_KEY=/root/mock/test.asc")
+        lines.append("REPLAY_PACKAGES_URL=http://127.0.0.1:9000")
     container.write("/etc/default/replay-control", "\n".join(lines) + "\n")
 
 
@@ -37,19 +39,18 @@ def prepare_release(container, package):
     # Redirect only the network origins. Use the real Debian signature verifiers.
     script = (ROOT / "install.sh").read_text()
     script = script.replace("https://packages.replaycontrol.com/apt", "file:/srv/apt")
-    script = script.replace("https://raw.githubusercontent.com/lapastillaroja/replay-control/main/packaging/replay-control.asc", "file:///srv/key.asc")
-    script = script.replace("https://github.com/lapastillaroja/replay-control/releases/download/v$version", "file:///root")
-    script = script.replace("https://api.github.com/repos/$REPO/releases/latest", "file:///root/latest")
-    script = script.replace("https://api.github.com/repos/$REPO/releases?per_page=100", "file:///root/releases.json")
-    release = {"tag_name": "v" + package.app_version, "prerelease": channel == "beta"}
-    stable = {"tag_name": "v1.3.2"} if channel == "beta" else release
-    container.write("/root/latest", json.dumps(stable))
-    container.write("/root/releases.json", json.dumps([release, {"tag_name": "v1.3.2"}]))
-    container.write("/root/install-new.sh", script)
-    container.copy("scripts/sign-packages.py", "/root/sign-packages.py")
+    script = script.replace("https://packages.replaycontrol.com/keys/replay-control.asc", "file:///srv/key.asc")
+    script = script.replace("https://packages.replaycontrol.com/releases/$version", "file:///root")
+    script = script.replace("https://packages.replaycontrol.com/updates/releases.json", "file:///root/releases.json")
+    script = script.replace("%{http_code}", "200")
+    container.copy("scripts/sign_packages.py", "/root/sign_packages.py")
     container.exec("apt-get", "update", "-qq")
     container.copy("tests/package/sign_debian_fixture.py", "/root/sign_debian_fixture.py")
     container.exec("python3", "/root/sign_debian_fixture.py", package.app_version, channel, package.arch)
+    pin = hashlib.sha256((ROOT / "packaging/replay-control.asc").read_bytes()).hexdigest()
+    assert pin in script
+    script = script.replace(pin, container.output("sha256sum", "/srv/key.asc").split()[0])
+    container.write("/root/install-new.sh", script)
     return channel
 
 
@@ -185,36 +186,32 @@ def make_deb_revision(container, source, version, destination):
 
 def prepare_mock_release(container, package):
     name = package.path.name
-    container.exec("mkdir", "-p", "/root/mock/repos/lapastillaroja/replay-control/releases/tags")
-    container.exec("ln", "-f", f"/root/{name}", f"/root/mock/{name}")
-    checksum = container.output("sha256sum", f"/root/mock/{name}").split()[0]
+    root = f"/root/mock/releases/{package.app_version}"
+    container.exec("mkdir", "-p", root, "/root/mock/updates")
+    container.exec("ln", "-f", f"/root/{name}", f"{root}/{name}")
+    checksum = container.output("sha256sum", f"{root}/{name}").split()[0]
     with tempfile.TemporaryDirectory() as home:
         gpg = ["gpg", "--homedir", home, "--batch", "--passphrase", ""]
-        subprocess.run([*gpg, "--quick-gen-key", "Update Test", "rsa2048", "sign", "1d"], check=True)
+        subprocess.run([*gpg, "--quick-gen-key", "Update Test", "rsa2048", "cert", "1d"], check=True)
+        records = subprocess.check_output([*gpg, "--with-colons", "-K"], text=True)
+        fingerprint = next(line.split(":")[9] for line in records.splitlines() if line.startswith("fpr:"))
+        subprocess.run([*gpg, "--quick-add-key", fingerprint, "rsa2048", "sign", "1d"], check=True)
         key = Path(home) / "test.gpg"
         subprocess.run([*gpg, "--output", key, "--export"], check=True)
         container.copy(key, "/usr/share/replay-control/replay-control.gpg")
+        container.write("/root/mock/test.asc", subprocess.check_output([*gpg, "--armor", "--export"], text=True))
         manifest = Path(home) / "checksums.sha256"
         manifest.write_text(f"{checksum}  {name}\n")
         subprocess.run([*gpg, "--armor", "--detach-sign", manifest], check=True)
         for asset in (manifest, manifest.with_suffix(".sha256.asc")):
-            container.copy(asset, f"/root/mock/{asset.name}")
-    assets = [name, "checksums.sha256", "checksums.sha256.asc"]
-    release = {
-        "tag_name": "v" + package.app_version,
-        "prerelease": "-beta." in package.app_version,
-        "assets": [
-            {"name": asset, "browser_download_url": f"http://127.0.0.1:9000/{asset}"}
-            for asset in assets
-        ],
-    }
-    container.write(
-        f"/root/mock/repos/lapastillaroja/replay-control/releases/tags/v{package.app_version}",
-        json.dumps(release),
-    )
-    container.write("/root/mock/repos/lapastillaroja/replay-control/releases/index.html", json.dumps([release]))
+            container.copy(asset, f"{root}/{asset.name}")
+        entry = dict(version=package.app_version, audience="public", published_at="", notes="Test release")
+        payload = json.dumps(dict(schema=1, releases=[entry]))
+        signature = subprocess.check_output([*gpg, "--armor", "--detach-sign", "--output", "-"],
+                                            input=payload.encode()).decode()
+        container.write("/root/mock/updates/releases.json", json.dumps(dict(payload=payload, signature=signature)))
     container.exec("python3", "-m", "http.server", "9000", "--bind", "127.0.0.1", "-d", "/root/mock", detached=True)
-    eventually(lambda: container.http("/checksums.sha256", port=9000, secure=False)[0] == 200, "mock release server", timeout=30)
+    eventually(lambda: container.http("/updates/releases.json", port=9000, secure=False)[0] == 200, "mock release server", timeout=30)
 
 
 def run_update_now(container, package):
@@ -242,13 +239,13 @@ def run_update_now(container, package):
             return True
         raise AssertionError(f"Update Now returned HTTP {status}: {body}")
 
-    manifest = "/root/mock/checksums.sha256"
+    manifest = f"/root/mock/releases/{package.app_version}/checksums.sha256"
     valid_checksums = container.read(manifest)
     installed = package_version(container, package.kind)
     container.write(manifest, f"{'0' * 64}  {package.path.name}\n")
     eventually(lambda: begin("signature verification failed"), "reject modified manifest", timeout=180, interval=3)
     container.write(manifest, valid_checksums + "\n")
-    payload = f"/root/mock/{package.path.name}"
+    payload = f"/root/mock/releases/{package.app_version}/{package.path.name}"
     container.exec("unlink", payload)
     container.write(payload, "corrupted package")
     eventually(lambda: begin("checksum mismatch"), "Update Now to reject bad checksum", timeout=180, interval=3)

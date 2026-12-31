@@ -27,7 +27,7 @@ If SSH asks whether you trust the host, type `yes` and press Enter. When it asks
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --version v1.3.2
 ```
 

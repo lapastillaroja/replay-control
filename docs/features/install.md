@@ -21,7 +21,7 @@ If SSH asks whether to trust the host, type `yes`. Your password will not appear
 
 ```sh
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --version v1.3.2
 ```
 
@@ -35,7 +35,7 @@ On Linux or macOS, the installer can connect to the Pi for you. Run this on a co
 
 ```sh
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --version v1.3.2
 ```
 
@@ -43,7 +43,7 @@ It uses the Pi's root password, which is `replayos` on a fresh RePlayOS image. I
 
 ```sh
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --version v1.3.2 --ip 192.168.1.50
 ```
 
@@ -75,7 +75,7 @@ Then run:
 
 ```sh
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --uninstall
 ```
 
@@ -83,7 +83,7 @@ curl -fsSL \
 
 ```sh
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --purge
 ```
 

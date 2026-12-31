@@ -33,7 +33,7 @@ Server-only native implementation. Compiled for native targets only (never wasm)
 - **Game DB queries**: native SQL lookups for arcade/console metadata, display name resolution, release dates
 - **Library scanning + uploads**: ROM discovery, favorites/recents I/O, hashing, disc-group detection, `roms::write_rom` for upload writes
 - **Metadata pipeline**: LaunchBox XML parsing (`launchbox::run_bulk_import` bridges sync XML parsing to the async pool, `import_launchbox_aliases` writes the alias table), thumbnail manifest download, image resolution, library DB writes, `thumbnails::update_image_paths_from_disk`
-- **Update I/O**: GitHub release polling (`update::check_github_update`), asset download (`update::download_asset`), and `available.json` filesystem helpers
+- **Update I/O**: Signed catalog polling (`update::check_update`), asset download (`update::download_asset`), and `available.json` filesystem helpers
 - **Platform adapters**: `/proc/mounts` filesystem detection, `df` disk usage, storage location detection
 - **HTTP client**: `reqwest`-backed helpers for RePlayOS API, updates, metadata downloads, and remote media
 - **Settings store**: `replay.cfg` / `settings.cfg` readers and app-settings writers. RePlayOS-facing Wi-Fi, NFS, RetroAchievements, launch, and player commands go through the RePlayOS API. The remaining direct `replay.cfg` write is assisted Net Control setup, which enables the API flag before a token exists.
@@ -202,15 +202,15 @@ See [Libretro Core](../features/libretro-core.md) for the API contract.
 
 ## Auto-Update System
 
-The app checks GitHub releases for new versions and handles the full download-install-restart cycle from the web UI.
+The app checks the signed release catalog for new versions and handles the full download-install-restart cycle from the web UI.
 
-**Update check**: A background task runs 60 seconds after startup and every 24 hours. It queries the GitHub releases API, comparing against the current version. The effective update preference combines offline RC Insider eligibility, early access and beta consent. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdatesChecked` events.
+**Update check**: A background task runs 60 seconds after startup and every 24 hours. It verifies the signed catalog from packages.replaycontrol.com before comparing versions. The effective update preference combines offline RC Insider eligibility, early access and beta consent. Results are broadcast to all connected browsers via the `/sse/config` SSE endpoint as `UpdatesChecked` events.
 
 **Update state**: The `UpdateState` enum (`Checked` or `Restarting`) is provided as app-level context and drives the update banner on the Settings page. The banner shows "Update Now", "View on GitHub", and "Skip this version" actions.
 
 **Install flow**: Clicking "Update Now" navigates to `/updating`, which triggers `start_update()`. Package installations download and checksum-verify the matching `.deb` or `.rpm`, validate its metadata, then launch a separate systemd helper to install it via APT or DNF. The helper records success or an actionable failure after the service restart. The updating page reads the result after reconnecting. Unmanaged binaries cannot update themselves. See [Package Distribution](package-distribution.md).
 
-**Configuration**: `UpdateChannel` (`stable`, `beta`, `insiders` or `insiders-beta`) is stored in `AppSettings`. An optional GitHub API key raises the rate limit from 60 to 5,000 requests/hour.
+**Configuration**: `UpdateChannel` (`stable`, `beta`, `insiders` or `insiders-beta`) is stored in `AppSettings`. GitHub API tokens are used for thumbnail indexing only.
 
 Key types: `UpdateState`, `AvailableUpdate`, `UpdateChannel` in `crates/core/src/update.rs`. HTTP polling, asset download, and `available.json` fs helpers in `crates/core-server/src/update.rs` (gated on `http`). Server functions in `crates/app/src/server_fns/`. App-side orchestration (24h timer, SSE broadcast, systemctl restart of the running service) in `crates/app/src/api/background/mod.rs`. UI in `crates/app/src/pages/updating.rs` and `crates/app/src/pages/settings.rs`.
 

@@ -12,9 +12,11 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 - **Jump back in from Home.** Launch a game, pick up a recent save or open a playlist. On our Raspberry Pi 5, Home was ready in **under 0.15 seconds** on repeat visits, even with nearly 98,000 games.
 - **Up to 93% less waiting for game pages.** Compared with 1.3.2, all four games we tested opened in **12–57% less time on USB** and **64–93% less time on NFS**. DoDonPachi SaiDaiOuJou went from **3.1 seconds to 221 ms** on NFS. Replay Control now reuses the artwork list and checks only likely matches.
-- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See how the beta compares with 1.3.2](docs/features/benchmarks.md#comparison-with-132).
+- **More features, less CPU.** In our browsing test, Replay Control used **55% less CPU on USB** and **48% less on NFS** than 1.3.2. [See how the beta compares with 1.3.2](https://replaycontrol.com/docs/features/performance-benchmarks/#comparison-with-132).
 
 ### Added
+
+- **Updates from Replay Control.** Check for updates, read release notes and download packages without using your GitHub API quota. The installer is available at [replaycontrol.com/install.sh](https://replaycontrol.com/install.sh).
 
 - **Arcade board badges** show hardware like CPS-2 (Capcom) in game lists, search results, playlists and favourites. Thanks to @Ketock for [#204](https://github.com/lapastillaroja/replay-control/pull/204).
 

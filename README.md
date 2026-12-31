@@ -113,7 +113,7 @@ ssh root@replay.local
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash
 ```
 
@@ -142,7 +142,7 @@ Then run:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh |
+  https://replaycontrol.com/install.sh |
   bash -s -- --uninstall
 ```
 

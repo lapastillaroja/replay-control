@@ -131,7 +131,7 @@
         <a class="link" href="{{ relref $en "docs/features/install.md" }}#stable-release">{{ .Params.installDocs }} →</a>
       </div>
       <ol>
-        {{ $command := "curl -fsSL https://raw.githubusercontent.com/lapastillaroja/replay-control/main/install.sh | bash -s -- --version v1.3.2" }}
+        {{ $command := "curl -fsSL https://replaycontrol.com/install.sh | bash -s -- --version v1.3.2" }}
         {{ range slice (dict "step" .Params.installConnect "command" "ssh root@replay.local") (dict "step" .Params.installRun "command" $command) }}
           <li>{{ .step }}
             <div class="command">

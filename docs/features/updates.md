@@ -1,6 +1,6 @@
 # Auto-Updates
 
-Keep Replay Control up to date directly from the web UI. The update system checks GitHub releases for new versions and handles the full download-install-restart cycle without SSH or manual file transfers.
+Keep Replay Control up to date directly from the web UI. Replay Control 2 checks for updates and downloads them from packages.replaycontrol.com. You can update without SSH or manual file transfers.
 
 ## Overview
 
@@ -53,7 +53,7 @@ When beta testing is off, choose **Show beta releases** to read beta notes. Read
 
 Clicking **Update Now** navigates to a dedicated updating page that shows progress through each phase:
 
-1. **Downloading** -- checks the release signature, downloads the matching package from GitHub and verifies its checksum
+1. **Downloading** -- checks the release signature, downloads the matching package and verifies its checksum
 2. **Installing** -- installs the new Replay Control release
 3. **Restarting** -- restarts the service
 4. **Reloading** -- the browser reconnects and shows the result
@@ -63,13 +63,3 @@ The entire process is protected by a 5-minute timeout. If something goes wrong, 
 Any tabs you had open during the update will pick up the new version on their own, no manual refresh or cache clear needed.
 
 Your settings and library data remain in place during updates.
-
-## GitHub API Key
-
-GitHub's public API allows 60 requests per hour. If you check frequently or share a network with other GitHub API consumers, you may hit this limit.
-
-To increase the limit to 5,000 requests per hour, add a GitHub personal access token:
-
-1. Navigate to **Settings** > **GitHub API Key**
-2. Enter a token (no special scopes required -- public repo access is sufficient)
-3. The token is used for both update checks and metadata downloads
