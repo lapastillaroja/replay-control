@@ -474,7 +474,7 @@ fn UpdateAction(version: String) -> impl IntoView {
             .into_any()
     } else if crate::is_flatpak() {
         let href = format!(
-            "https://github.com/lapastillaroja/replay-control/releases/download/v{version}/replay-control-{version}-x86_64.flatpak"
+            "https://packages.replaycontrol.com/releases/{version}/replay-control-{version}-x86_64.flatpak"
         );
         view! {
             <a class="form-btn" href=href rel="external" download>

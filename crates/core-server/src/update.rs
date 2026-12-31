@@ -1,4 +1,4 @@
-//! Native side of update handling: GitHub release polling, asset download,
+//! Native side of update handling: signed release discovery, asset download,
 //! and the `/var/tmp/replay-control-update/` state files.
 //!
 //! Pure types (`AvailableUpdate`, `UpdateChannel`, `UpdateState`, `is_newer`,
@@ -8,7 +8,9 @@
 use std::path::Path;
 use std::time::Duration;
 
+use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey};
 use semver::Version;
+use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio_stream::StreamExt;
@@ -25,14 +27,15 @@ use crate::settings::SettingsStore;
 pub struct PackageAssets {
     pub release: AvailableUpdate,
     pub url: String,
-    pub size: u64,
     checksums_url: String,
     signature_url: String,
 }
 
-/// GitHub API base URL. Overridable via `REPLAY_GITHUB_API_URL` for testing.
-pub fn github_api_base_url() -> String {
-    std::env::var("REPLAY_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".to_string())
+const PACKAGES: &str = "https://packages.replaycontrol.com";
+type UpdateError = Box<dyn std::error::Error + Send + Sync>;
+
+pub fn packages_url() -> String {
+    std::env::var("REPLAY_PACKAGES_URL").unwrap_or_else(|_| PACKAGES.to_owned())
 }
 
 /// Nuke the update temp directory (idempotent).
@@ -79,72 +82,81 @@ fn write_available_in(dir: &Path, update: &AvailableUpdate) -> std::io::Result<(
     std::fs::write(path, json)
 }
 
-/// HTTP GET with optional Authorization for the GitHub API.
-pub async fn github_get(
-    url: &str,
-    api_key: Option<&str>,
-) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-    let mut req = shared_client()
-        .get(url)
-        .header("Accept", "application/vnd.github+json");
-
-    if let Some(key) = api_key {
-        req = req.header("Authorization", format!("Bearer {key}"));
-    }
-
-    let resp = req.send().await?.error_for_status()?;
-    Ok(resp.json().await?)
+#[derive(Deserialize)]
+struct SignedCatalog {
+    payload: String,
+    signature: String,
 }
 
-/// Parse a GitHub release JSON object into an AvailableUpdate.
-pub fn parse_release(json: &serde_json::Value) -> Option<AvailableUpdate> {
-    // Repository-authorized tokens can see drafts before CI attaches assets.
-    // A draft must never be offered as an installable update.
-    if json.get("draft").and_then(|value| value.as_bool()) == Some(true) {
-        return None;
-    }
-    let tag = json.get("tag_name")?.as_str()?;
-    let version = tag.strip_prefix('v').unwrap_or(tag);
-
-    let parsed = Version::parse(version).ok()?;
-    let prerelease = !parsed.pre.is_empty();
-    let flagged = json["prerelease"].as_bool().unwrap_or(false);
-    let title = json["name"].as_str().unwrap_or_default();
-    if title.starts_with("[Testers]") {
-        return None;
-    }
-    let insiders = title.starts_with("[Insiders]") || (flagged && !prerelease);
-    let html_url = json
-        .get("html_url")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let published_at = json
-        .get("published_at")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-
-    Some(AvailableUpdate {
-        version: version.to_string(),
-        tag: tag.to_string(),
-        prerelease,
-        insiders,
-        release_notes_url: html_url,
-        published_at,
-    })
+#[derive(Deserialize)]
+struct Catalog {
+    schema: u32,
+    releases: Vec<Release>,
 }
 
-async fn recent_releases(
-    base_url: &str,
-    repo: &str,
-    api_key: Option<&str>,
-) -> Result<Vec<serde_json::Value>, Box<dyn std::error::Error + Send + Sync>> {
-    let url = format!("{base_url}/repos/{repo}/releases?per_page=100");
-    match github_get(&url, api_key).await? {
-        serde_json::Value::Array(releases) => Ok(releases),
-        _ => Err("Expected a GitHub release list".into()),
+#[derive(Clone, Deserialize)]
+struct Release {
+    version: String,
+    audience: String,
+    published_at: String,
+    notes: String,
+}
+
+impl Release {
+    fn update(&self) -> Option<AvailableUpdate> {
+        let version = Version::parse(&self.version).ok()?;
+        let insiders = match self.audience.as_str() {
+            "public" => false,
+            "insiders" => true,
+            _ => return None,
+        };
+        let tag = format!("v{version}");
+        Some(AvailableUpdate {
+            version: self.version.clone(),
+            release_notes_url: format!(
+                "https://github.com/lapastillaroja/replay-control/releases/tag/{tag}"
+            ),
+            tag,
+            prerelease: !version.pre.is_empty(),
+            insiders,
+            published_at: self.published_at.clone(),
+        })
     }
+}
+
+fn verify_catalog(bytes: &[u8], certificate: &[u8]) -> Result<Vec<Release>, UpdateError> {
+    let signed: SignedCatalog = serde_json::from_slice(bytes)?;
+    let (key, _) = SignedPublicKey::from_armor_single(certificate)?;
+    key.verify_bindings()?;
+    let (signature, _) = DetachedSignature::from_armor_single(signed.signature.as_bytes())?;
+    if !key.public_subkeys.iter().any(|sub| {
+        signature
+            .verify(&sub.key, signed.payload.as_bytes())
+            .is_ok()
+    }) {
+        return Err("Invalid release catalog signature".into());
+    }
+    let catalog: Catalog = serde_json::from_str(&signed.payload)?;
+    if catalog.schema != 1 {
+        return Err("Unsupported release catalog schema".into());
+    }
+    Ok(catalog.releases)
+}
+
+async fn recent_releases(base_url: &str) -> Result<Vec<Release>, UpdateError> {
+    let bytes = fetch_bounded(
+        &format!("{base_url}/updates/releases.json"),
+        4 * 1024 * 1024,
+    )
+    .await?;
+    let certificate = if base_url != PACKAGES
+        && let Ok(path) = std::env::var("REPLAY_TEST_CATALOG_KEY")
+    {
+        tokio::fs::read(path).await?
+    } else {
+        include_bytes!("../../../packaging/replay-control.asc").to_vec()
+    };
+    tokio::task::spawn_blocking(move || verify_catalog(&bytes, &certificate)).await?
 }
 
 /// True when a link/image URL uses a scheme safe to emit into the app DOM.
@@ -231,16 +243,8 @@ pub fn render_release_notes(markdown: &str) -> String {
     out
 }
 
-/// Parse a GitHub release JSON object into a `ChangelogEntry`, rendering its
-/// markdown body to safe HTML. Returns `None` for releases without a valid
-/// semver tag, drafts, or releases not newer than `current_version` — the
-/// version filter runs *before* the markdown render so discarded releases
-/// never pay the rendering cost.
-fn parse_changelog_entry(
-    json: &serde_json::Value,
-    current_version: &str,
-) -> Option<ChangelogEntry> {
-    let release = parse_release(json)?;
+fn parse_changelog_entry(entry: &Release, current_version: &str) -> Option<ChangelogEntry> {
+    let release = entry.update()?;
     newer_version(current_version, &release.version)?;
     Some(ChangelogEntry {
         version: release.version,
@@ -248,7 +252,7 @@ fn parse_changelog_entry(
         prerelease: release.prerelease,
         insiders: release.insiders,
         published_at: release.published_at,
-        notes_html: render_release_notes(json["body"].as_str().unwrap_or_default()),
+        notes_html: render_release_notes(&entry.notes),
         release_url: release.release_notes_url,
     })
 }
@@ -257,13 +261,12 @@ fn parse_changelog_entry(
 /// first, with notes rendered to HTML. Includes prereleases regardless of
 /// channel — the client decides whether to show them (a stable-channel user
 /// reveals betas with a toggle; a beta-channel user sees them by default).
-pub async fn fetch_changelog(
-    current_version: &str,
-    base_url: &str,
-    repo: &str,
-    api_key: Option<&str>,
-) -> Result<Vec<ChangelogEntry>, Box<dyn std::error::Error + Send + Sync>> {
-    let releases = recent_releases(base_url, repo, api_key).await?;
+pub async fn fetch_changelog(current_version: &str) -> Result<Vec<ChangelogEntry>, UpdateError> {
+    let releases = recent_releases(&packages_url()).await?;
+    Ok(changelog(current_version, &releases))
+}
+
+fn changelog(current_version: &str, releases: &[Release]) -> Vec<ChangelogEntry> {
     let mut entries: Vec<ChangelogEntry> = releases
         .iter()
         .filter_map(|json| parse_changelog_entry(json, current_version))
@@ -279,24 +282,29 @@ pub async fn fetch_changelog(
         }
     });
 
-    Ok(entries)
+    entries
 }
 
-/// Check GitHub for a newer release than the running version.
-pub async fn check_github_update(
+pub async fn check_update(
     current_version: &str,
-    base_url: &str,
-    repo: &str,
     channel: &UpdateChannel,
     skipped_version: Option<&str>,
-    github_api_key: Option<&str>,
-) -> Result<UpdateCheck, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<UpdateCheck, UpdateError> {
+    let releases = recent_releases(&packages_url()).await?;
+    select_update(current_version, &releases, channel, skipped_version)
+}
+
+fn select_update(
+    current_version: &str,
+    releases: &[Release],
+    channel: &UpdateChannel,
+    skipped_version: Option<&str>,
+) -> Result<UpdateCheck, UpdateError> {
     let current = Version::parse(current_version)?;
-    let releases = recent_releases(base_url, repo, github_api_key).await?;
     let mut best = None;
     let mut newest_beta = None;
     let mut newest_final = current.clone();
-    for release in releases.iter().filter_map(parse_release) {
+    for release in releases.iter().filter_map(Release::update) {
         let version = Version::parse(&release.version)?;
         if version <= current || (release.insiders && !channel.early_access()) {
             continue;
@@ -323,48 +331,35 @@ pub async fn check_github_update(
 }
 
 pub async fn resolve_package_assets(
-    base_url: &str,
-    repo: &str,
     tag: &str,
     package_name: &str,
-    api_key: Option<&str>,
-) -> Result<PackageAssets, Box<dyn std::error::Error + Send + Sync>> {
-    let url = format!("{base_url}/repos/{repo}/releases/tags/{tag}");
-    let release = github_get(&url, api_key).await?;
-    let metadata = parse_release(&release)
-        .filter(|r| r.tag == tag)
-        .ok_or("Unavailable release or mismatched tag")?;
-    let assets = release["assets"]
-        .as_array()
-        .ok_or("No assets found in release")?;
-    let find = |name: &str| assets.iter().find(|asset| asset["name"] == name);
-    let package = find(package_name)
-        .ok_or_else(|| format!("Release {tag} has no {package_name}. Try another release."))?;
-    let url = package["browser_download_url"]
-        .as_str()
-        .ok_or("Missing package download URL")?;
-    let checksums_url = find("checksums.sha256")
-        .and_then(|asset| asset["browser_download_url"].as_str())
-        .ok_or("Release has no checksum manifest; package update cannot be verified")?;
-    let signature_url = find("checksums.sha256.asc")
-        .and_then(|asset| asset["browser_download_url"].as_str())
-        .ok_or("Release has no checksum signature; package update cannot be verified")?;
+) -> Result<PackageAssets, UpdateError> {
+    let base = packages_url();
+    let releases = recent_releases(&base).await?;
+    package_assets(&base, &releases, tag, package_name)
+}
+
+fn package_assets(
+    base: &str,
+    releases: &[Release],
+    tag: &str,
+    package_name: &str,
+) -> Result<PackageAssets, UpdateError> {
+    let release = releases
+        .iter()
+        .filter_map(Release::update)
+        .find(|r| r.tag == tag)
+        .ok_or("Release missing from the signed catalog")?;
+    let root = format!("{base}/releases/{}", release.version);
     Ok(PackageAssets {
-        release: metadata,
-        signature_url: signature_url.into(),
-        url: url.into(),
-        size: package["size"].as_u64().unwrap_or_default(),
-        checksums_url: checksums_url.into(),
+        release,
+        url: format!("{root}/{package_name}"),
+        checksums_url: format!("{root}/checksums.sha256"),
+        signature_url: format!("{root}/checksums.sha256.asc"),
     })
 }
 
-#[derive(Clone, Copy)]
-pub enum PackageManager {
-    Apt,
-    Dnf,
-}
-
-async fn manifest_asset(url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+async fn fetch_bounded(url: &str, limit: usize) -> Result<Vec<u8>, UpdateError> {
     let mut response = shared_client()
         .get(url)
         .timeout(Duration::from_secs(60))
@@ -373,12 +368,18 @@ async fn manifest_asset(url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error 
         .error_for_status()?;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
-        if bytes.len() + chunk.len() > 64 * 1024 {
-            return Err("Release manifest or signature exceeds 64 KiB".into());
+        if bytes.len() + chunk.len() > limit {
+            return Err("Update metadata exceeds the size limit".into());
         }
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
+}
+
+#[derive(Clone, Copy)]
+pub enum PackageManager {
+    Apt,
+    Dnf,
 }
 
 impl PackageAssets {
@@ -395,8 +396,8 @@ impl PackageAssets {
         let manifest = work.path().join("checksums.sha256");
         let signature = work.path().join("checksums.sha256.asc");
         let (bytes, sig) = tokio::try_join!(
-            manifest_asset(&self.checksums_url),
-            manifest_asset(&self.signature_url)
+            fetch_bounded(&self.checksums_url, 64 * 1024),
+            fetch_bounded(&self.signature_url, 64 * 1024)
         )?;
         tokio::fs::write(&manifest, &bytes).await?;
         tokio::fs::write(&signature, sig).await?;
@@ -479,7 +480,7 @@ pub async fn verify_sha256(
 pub async fn download_asset(
     url: &str,
     dest: &Path,
-    progress_cb: &(dyn Fn(u64) + Send + Sync),
+    progress_cb: &(dyn Fn(u64, u64) + Send + Sync),
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>> {
     let resp = shared_client()
         .get(url)
@@ -489,6 +490,7 @@ pub async fn download_asset(
         .error_for_status()?;
 
     let mut file = tokio::fs::File::create(dest).await?;
+    let total = resp.content_length().unwrap_or_default();
     let mut stream = resp.bytes_stream();
     let mut downloaded = 0u64;
     let mut last_report = std::time::Instant::now();
@@ -499,12 +501,12 @@ pub async fn download_asset(
         downloaded += chunk.len() as u64;
 
         if last_report.elapsed() >= Duration::from_millis(250) {
-            progress_cb(downloaded);
+            progress_cb(downloaded, total);
             last_report = std::time::Instant::now();
         }
     }
 
-    progress_cb(downloaded);
+    progress_cb(downloaded, total);
     file.flush().await?;
     Ok(downloaded)
 }
@@ -512,8 +514,6 @@ pub async fn download_asset(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const REPO: &str = "lapastillaroja/replay-control";
 
     // ── checksums ────────────────────────────────────────────────────
 
@@ -609,177 +609,58 @@ DEF456 *replay-control_2.0.0_amd64.deb
         assert!(read_available_in(tmp.path()).is_none());
     }
 
-    fn make_release_json(tag: &str, prerelease: bool) -> serde_json::Value {
-        serde_json::json!({
-            "tag_name": tag,
-            "prerelease": prerelease,
-            "html_url": format!("https://github.com/test/releases/tag/{tag}"),
-            "published_at": "2026-04-01T00:00:00Z",
-            "body": format!("### {tag}\n\n- Did a thing\n- Fixed a bug"),
-            "assets": []
-        })
+    #[test]
+    fn catalog_authenticates_the_exact_payload_and_signer() {
+        let key = include_bytes!("../tests/fixtures/catalog/test.asc");
+        let bytes = include_str!("../tests/fixtures/catalog/releases.json");
+        let entries = verify_catalog(bytes.as_bytes(), key).unwrap();
+        assert_eq!(entries.len(), 5);
+        assert_eq!(entries.iter().filter_map(Release::update).count(), 4);
+        let tampered = bytes.replace("insiders", "public");
+        assert!(verify_catalog(tampered.as_bytes(), key).is_err());
+        let production = include_bytes!("../../../packaging/replay-control.asc");
+        assert!(verify_catalog(bytes.as_bytes(), production).is_err());
     }
 
-    struct GhMocks {
-        server: mockito::ServerGuard,
-        _releases: mockito::Mock,
-    }
-
-    async fn mock_github(releases: serde_json::Value) -> GhMocks {
-        let mut server = mockito::Server::new_async().await;
-        let m_releases = server
-            .mock(
-                "GET",
-                mockito::Matcher::Regex(format!("^/repos/{REPO}/releases(\\?.*)?$")),
-            )
-            .with_status(200)
-            .with_header("content-type", "application/json")
-            .with_body(releases.to_string())
-            .create_async()
-            .await;
-        GhMocks {
-            server,
-            _releases: m_releases,
+    fn release(tag: &str, audience: &str) -> Release {
+        Release {
+            version: tag.trim_start_matches('v').into(),
+            audience: audience.into(),
+            notes: format!("### {tag}\n\n- Did a thing\n- Fixed a bug"),
+            published_at: "2026-04-01T00:00:00Z".into(),
         }
     }
 
-    // ── parse_release ───────────────────────────────────────────────
-
     #[test]
-    fn parse_release_valid() {
-        let json = make_release_json("v0.3.0", false);
-        let update = parse_release(&json).unwrap();
-        assert_eq!(update.version, "0.3.0");
-        assert_eq!(update.tag, "v0.3.0");
-        assert!(!update.prerelease);
-    }
-
-    #[test]
-    fn parse_release_prerelease() {
-        let json = make_release_json("v0.3.0-beta.1", true);
-        let update = parse_release(&json).unwrap();
-        assert_eq!(update.version, "0.3.0-beta.1");
-        assert!(update.prerelease);
-    }
-
-    #[test]
-    fn parse_release_skips_draft() {
-        let mut json = make_release_json("v0.3.0-beta.1", true);
-        json["draft"] = serde_json::json!(true);
-        assert!(parse_release(&json).is_none());
-    }
-
-    #[test]
-    fn parse_release_no_v_prefix() {
-        let json = serde_json::json!({
-            "tag_name": "1.0.0",
-            "prerelease": false,
-            "html_url": "https://example.com",
-            "published_at": "2026-01-01T00:00:00Z",
-            "assets": []
-        });
-        let update = parse_release(&json).unwrap();
-        assert_eq!(update.version, "1.0.0");
-        assert_eq!(update.tag, "1.0.0");
-    }
-
-    #[test]
-    fn parse_release_invalid_semver() {
-        let json = serde_json::json!({
-            "tag_name": "not-semver",
-            "prerelease": false,
-            "html_url": "",
-            "published_at": "",
-            "assets": []
-        });
-        assert!(parse_release(&json).is_none());
-    }
-
-    #[test]
-    fn parse_release_missing_tag() {
-        let json = serde_json::json!({"prerelease": false});
-        assert!(parse_release(&json).is_none());
-    }
-
-    #[test]
-    fn parse_release_no_assets() {
-        let json = serde_json::json!({
-            "tag_name": "v1.0.0",
-            "prerelease": false,
-            "html_url": "",
-            "published_at": ""
-        });
-        let update = parse_release(&json).unwrap();
-        assert_eq!(update.version, "1.0.0");
-    }
-
-    fn mock_release_endpoint(server: &mut mockito::ServerGuard, body: serde_json::Value) {
-        let path = format!("/repos/{REPO}/releases/tags/v0.5.0");
-        server
-            .mock("GET", path.as_str())
-            .with_status(200)
-            .with_header("content-type", "application/json")
-            .with_body(body.to_string())
-            .create();
-    }
-
-    #[tokio::test]
-    async fn resolves_only_the_requested_package_and_requires_checksums() {
-        let mut server = mockito::Server::new_async().await;
-        let mut release = make_release_json("v0.5.0", false);
-        let deb = "replay-control_0.5.0_arm64.deb";
-        let rpm = "replay-control-0.5.0-1.x86_64.rpm";
-        for name in [rpm, deb, "checksums.sha256", "checksums.sha256.asc"] {
-            release["assets"].as_array_mut().unwrap().push(serde_json::json!({
-                "name": name, "size": 321, "browser_download_url": format!("https://example.com/{name}")
-            }));
-        }
-        mock_release_endpoint(&mut server, release.clone());
-        for name in [deb, rpm] {
-            let assets = resolve_package_assets(&server.url(), REPO, "v0.5.0", name, None)
-                .await
-                .unwrap();
-            assert_eq!(assets.url, format!("https://example.com/{name}"));
-            assert_eq!(assets.size, 321);
-            assert_eq!(assets.checksums_url, "https://example.com/checksums.sha256");
-        }
-        assert!(
-            resolve_package_assets(&server.url(), REPO, "v0.5.0", "other.deb", None)
-                .await
-                .is_err()
+    fn resolve_only_catalog_packages() {
+        let entries = [release("v2.0.0", "public")];
+        let assets = package_assets(PACKAGES, &entries, "v2.0.0", "example.deb").unwrap();
+        assert_eq!(
+            assets.url,
+            "https://packages.replaycontrol.com/releases/2.0.0/example.deb"
         );
-        release["assets"].as_array_mut().unwrap().pop();
-        server.reset();
-        mock_release_endpoint(&mut server, release.clone());
-        let err = resolve_package_assets(&server.url(), REPO, "v0.5.0", deb, None)
-            .await
-            .unwrap_err();
-        assert!(err.to_string().contains("checksum signature"));
-        release["assets"].as_array_mut().unwrap().pop();
-        server.reset();
-        mock_release_endpoint(&mut server, release);
-        let err = resolve_package_assets(&server.url(), REPO, "v0.5.0", deb, None)
-            .await
-            .unwrap_err();
-        assert!(err.to_string().contains("checksum manifest"));
+        assert!(
+            assets
+                .signature_url
+                .ends_with("/2.0.0/checksums.sha256.asc")
+        );
+        assert!(package_assets(PACKAGES, &entries, "v2.0.1", "example.deb").is_err());
+        let mut invalid = release("v2.0.0", "public");
+        invalid.version = "../bad".into();
+        assert!(invalid.update().is_none());
     }
 
-    // ── check_github_update ─────────────────────────────────────────
-
-    #[tokio::test]
-    async fn audience_and_beta_participation_are_independent() {
-        let mut early_beta = make_release_json("v2.4.0-beta.1", true);
-        early_beta["name"] = "[Insiders] v2.4.0-beta.1".into();
-        let mut invite = make_release_json("v2.5.0-beta.1", true);
-        invite["name"] = "[Testers] v2.5.0-beta.1".into();
-        let gh = mock_github(serde_json::json!([
+    #[test]
+    fn audience_and_beta_participation_are_independent() {
+        let early_beta = release("v2.4.0-beta.1", "insiders");
+        let invite = release("v2.5.0-beta.1", "testers");
+        let entries = [
             invite,
             early_beta,
-            make_release_json("v2.3.0-beta.1", true),
-            make_release_json("v2.2.0", true),
-            make_release_json("v2.1.0", false),
-        ]))
-        .await;
+            release("v2.3.0-beta.1", "public"),
+            release("v2.2.0", "insiders"),
+            release("v2.1.0", "public"),
+        ];
         for (channel, expected) in [
             (UpdateChannel::Stable, "2.1.0"),
             (UpdateChannel::Insiders, "2.2.0"),
@@ -787,47 +668,32 @@ DEF456 *replay-control_2.0.0_amd64.deb
             (UpdateChannel::InsidersBeta, "2.4.0-beta.1"),
             (UpdateChannel::InsidersBeta.effective(false), "2.3.0-beta.1"),
         ] {
-            let result = check_github_update("2.0.0", &gh.server.url(), REPO, &channel, None, None)
-                .await
-                .unwrap();
+            let result = select_update("2.0.0", &entries, &channel, None).unwrap();
             assert!(result.beta_available);
             assert_eq!(result.installable.unwrap().version, expected);
         }
-        let notes = fetch_changelog("2.0.0", &gh.server.url(), REPO, None)
-            .await
-            .unwrap();
+        let notes = changelog("2.0.0", &entries);
         assert_eq!(notes.len(), 4);
         assert!(notes[2].insiders && !notes[2].prerelease);
     }
 
-    #[tokio::test]
-    async fn promotion_ends_campaign_without_updating_same_version() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v2.1.0-beta.2", true),
-            make_release_json("v2.1.0", false),
-        ]))
-        .await;
+    #[test]
+    fn promotion_ends_campaign_without_updating_same_version() {
+        let entries = [
+            release("v2.1.0-beta.2", "public"),
+            release("v2.1.0", "public"),
+        ];
         for (current, expected) in [("2.0.0", true), ("2.1.0", false), ("2.2.0", false)] {
-            let result = check_github_update(
-                current,
-                &gh.server.url(),
-                REPO,
-                &UpdateChannel::Stable,
-                None,
-                None,
-            )
-            .await
-            .unwrap();
+            let result = select_update(current, &entries, &UpdateChannel::Stable, None).unwrap();
             assert!(!result.beta_available);
             assert_eq!(result.installable.is_some(), expected);
         }
     }
 
-    #[tokio::test]
-    async fn tester_build_can_leave_for_a_public_beta_or_finished_release() {
-        let mut invited = make_release_json("v2.0.0-beta.3", true);
-        invited["name"] = "[Testers] v2.0.0-beta.3".into();
-        let public_beta = make_release_json("v2.0.0-beta.2", true);
+    #[test]
+    fn tester_build_can_leave_for_a_public_beta_or_finished_release() {
+        let invited = release("v2.0.0-beta.3", "testers");
+        let public_beta = release("v2.0.0-beta.2", "public");
         for (finished, channel, expected) in [
             (false, UpdateChannel::Beta, Some("2.0.0-beta.2")),
             (false, UpdateChannel::Stable, None),
@@ -836,13 +702,9 @@ DEF456 *replay-control_2.0.0_amd64.deb
         ] {
             let mut releases = vec![invited.clone(), public_beta.clone()];
             if finished {
-                releases.push(make_release_json("v2.0.0", false));
+                releases.push(release("v2.0.0", "public"));
             }
-            let gh = mock_github(serde_json::json!(releases)).await;
-            let result =
-                check_github_update("2.0.0-beta.1", &gh.server.url(), REPO, &channel, None, None)
-                    .await
-                    .unwrap();
+            let result = select_update("2.0.0-beta.1", &releases, &channel, None).unwrap();
             assert_eq!(
                 result.installable.as_ref().map(|r| r.version.as_str()),
                 expected
@@ -850,230 +712,117 @@ DEF456 *replay-control_2.0.0_amd64.deb
         }
     }
 
-    #[tokio::test]
-    async fn highest_version_wins_across_major_releases_on_each_channel() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v2.0.0", false),
-            make_release_json("v2.1.0-beta.1", true),
-            make_release_json("v1.3.3-beta.1", true),
-            make_release_json("v1.3.2", false),
-            make_release_json("v1.3.1", false),
-        ]))
-        .await;
-        let url = gh.server.url();
+    #[test]
+    fn highest_version_wins_across_major_releases_on_each_channel() {
+        let entries = [
+            release("v2.0.0", "public"),
+            release("v2.1.0-beta.1", "public"),
+            release("v1.3.3-beta.1", "public"),
+            release("v1.3.2", "public"),
+            release("v1.3.1", "public"),
+        ];
         for (channel, expected) in [
             (UpdateChannel::Stable, "2.0.0"),
             (UpdateChannel::Beta, "2.1.0-beta.1"),
         ] {
-            let update = check_github_update("1.3.1", &url, REPO, &channel, None, None)
-                .await
-                .unwrap();
+            let update = select_update("1.3.1", &entries, &channel, None).unwrap();
             assert_eq!(update.installable.unwrap().version, expected);
         }
-        let notes = fetch_changelog("1.3.1", &url, REPO, None).await.unwrap();
+        let notes = changelog("1.3.1", &entries);
         assert_eq!(
             notes.iter().map(|n| n.version.as_str()).collect::<Vec<_>>(),
             ["2.1.0-beta.1", "2.0.0", "1.3.3-beta.1", "1.3.2"]
         );
     }
 
-    #[tokio::test]
-    async fn stable_channel_does_not_offer_next_major_beta() {
-        let gh = mock_github(serde_json::json!([make_release_json(
-            "v2.0.0-beta.1",
-            true
-        )]))
-        .await;
-        let result = check_github_update(
-            "1.3.1",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn stable_channel_does_not_offer_next_major_beta() {
+        let entries = [release("v2.0.0-beta.1", "public")];
+        let result = select_update("1.3.1", &entries, &UpdateChannel::Stable, None).unwrap();
         assert!(result.installable.is_none());
     }
 
-    #[tokio::test]
-    async fn check_finds_newer_stable() {
-        let gh = mock_github(serde_json::json!([make_release_json("v0.3.0", false)])).await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_finds_newer_stable() {
+        let entries = [release("v0.3.0", "public")];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Stable, None).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.3.0");
     }
 
-    #[tokio::test]
-    async fn check_no_update_when_current() {
-        let gh = mock_github(serde_json::json!([make_release_json("v0.1.0", false)])).await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_no_update_when_current() {
+        let entries = [release("v0.1.0", "public")];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Stable, None).unwrap();
         assert!(result.installable.is_none());
     }
 
-    #[tokio::test]
-    async fn check_no_update_when_newer_current() {
-        let gh = mock_github(serde_json::json!([make_release_json("v0.1.0", false)])).await;
-        let result = check_github_update(
-            "0.2.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_no_update_when_newer_current() {
+        let entries = [release("v0.1.0", "public")];
+        let result = select_update("0.2.0", &entries, &UpdateChannel::Stable, None).unwrap();
         assert!(result.installable.is_none());
     }
 
-    #[tokio::test]
-    async fn check_skipped_version_ignored() {
-        let gh = mock_github(serde_json::json!([make_release_json("v0.3.0", false)])).await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            Some("0.3.0"),
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_skipped_version_ignored() {
+        let entries = [release("v0.3.0", "public")];
+        let result =
+            select_update("0.1.0", &entries, &UpdateChannel::Stable, Some("0.3.0")).unwrap();
         assert!(result.installable.is_none());
     }
 
-    #[tokio::test]
-    async fn check_skipped_version_superseded() {
-        let gh = mock_github(serde_json::json!([make_release_json("v0.3.0", false)])).await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            Some("0.2.0"),
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_skipped_version_superseded() {
+        let entries = [release("v0.3.0", "public")];
+        let result =
+            select_update("0.1.0", &entries, &UpdateChannel::Stable, Some("0.2.0")).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.3.0");
     }
 
-    #[tokio::test]
-    async fn check_beta_channel_finds_prerelease() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v0.2.0-beta.1", true),
-            make_release_json("v0.1.0", false),
-        ]))
-        .await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Beta,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_beta_channel_finds_prerelease() {
+        let entries = [
+            release("v0.2.0-beta.1", "public"),
+            release("v0.1.0", "public"),
+        ];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Beta, None).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.2.0-beta.1");
     }
 
-    #[tokio::test]
-    async fn check_beta_channel_prefers_newest() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v0.3.0-beta.2", true),
-            make_release_json("v0.3.0-beta.1", true),
-            make_release_json("v0.2.0", false),
-            make_release_json("v0.1.0", false),
-        ]))
-        .await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Beta,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_beta_channel_prefers_newest() {
+        let entries = [
+            release("v0.3.0-beta.2", "public"),
+            release("v0.3.0-beta.1", "public"),
+            release("v0.2.0", "public"),
+            release("v0.1.0", "public"),
+        ];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Beta, None).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.3.0-beta.2");
     }
 
-    #[tokio::test]
-    async fn check_beta_channel_skips_newer_draft() {
-        let mut draft = make_release_json("v0.4.0-beta.1", true);
-        draft["draft"] = serde_json::json!(true);
-        let gh = mock_github(serde_json::json!([
-            draft,
-            make_release_json("v0.3.0-beta.1", true),
-        ]))
-        .await;
-        let result = check_github_update(
-            "0.2.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Beta,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_beta_channel_skips_newer_unknown() {
+        let unknown = release("v0.4.0-beta.1", "unknown");
+        let entries = [unknown, release("v0.3.0-beta.1", "public")];
+        let result = select_update("0.2.0", &entries, &UpdateChannel::Beta, None).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.3.0-beta.1");
     }
 
-    #[tokio::test]
-    async fn check_beta_prerelease_not_newer_than_current() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v0.1.0-beta.4", true),
-            make_release_json("v0.1.0", false),
-        ]))
-        .await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Beta,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_beta_prerelease_not_newer_than_current() {
+        let entries = [
+            release("v0.1.0-beta.4", "public"),
+            release("v0.1.0", "public"),
+        ];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Beta, None).unwrap();
         assert!(result.installable.is_none());
     }
 
-    #[tokio::test]
-    async fn check_stable_no_releases_returns_none() {
-        let gh = mock_github(serde_json::json!([])).await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Stable,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_stable_no_releases_returns_none() {
+        let entries = [];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Stable, None).unwrap();
         assert!(result.installable.is_none());
     }
 
@@ -1161,18 +910,15 @@ DEF456 *replay-control_2.0.0_amd64.deb
 
     // ── fetch_changelog ─────────────────────────────────────────────
 
-    #[tokio::test]
-    async fn fetch_changelog_filters_newer_and_sorts_desc() {
-        let gh = mock_github(serde_json::json!([
-            make_release_json("v0.3.0", false),
-            make_release_json("v0.2.0-beta.1", true),
-            make_release_json("v0.1.0", false),
-            make_release_json("v0.0.9", false),
-        ]))
-        .await;
-        let entries = fetch_changelog("0.1.0", &gh.server.url(), REPO, None)
-            .await
-            .unwrap();
+    #[test]
+    fn fetch_changelog_filters_newer_and_sorts_desc() {
+        let entries = [
+            release("v0.3.0", "public"),
+            release("v0.2.0-beta.1", "public"),
+            release("v0.1.0", "public"),
+            release("v0.0.9", "public"),
+        ];
+        let entries = changelog("0.1.0", &entries);
         let versions: Vec<&str> = entries.iter().map(|e| e.version.as_str()).collect();
         // Only releases newer than 0.1.0, newest first; 0.1.0 and 0.0.9 dropped.
         assert_eq!(versions, vec!["0.3.0", "0.2.0-beta.1"]);
@@ -1180,50 +926,26 @@ DEF456 *replay-control_2.0.0_amd64.deb
         assert!(entries[1].prerelease);
     }
 
-    #[tokio::test]
-    async fn fetch_changelog_skips_draft_releases() {
-        // A newer release still in draft (artifacts not yet attached) must not
-        // appear in the changelog, even though its tag is valid semver.
-        let mut draft = make_release_json("v0.4.0", false);
-        draft["draft"] = serde_json::json!(true);
-        let gh = mock_github(serde_json::json!([
-            draft,
-            make_release_json("v0.3.0", false),
-        ]))
-        .await;
-        let entries = fetch_changelog("0.1.0", &gh.server.url(), REPO, None)
-            .await
-            .unwrap();
+    #[test]
+    fn fetch_changelog_skips_unknown_releases() {
+        let unknown = release("v0.4.0", "unknown");
+        let entries = [unknown, release("v0.3.0", "public")];
+        let entries = changelog("0.1.0", &entries);
         let versions: Vec<&str> = entries.iter().map(|e| e.version.as_str()).collect();
         assert_eq!(versions, vec!["0.3.0"]);
     }
 
-    #[tokio::test]
-    async fn fetch_changelog_empty_when_up_to_date() {
-        let gh = mock_github(serde_json::json!([make_release_json("v1.0.0", false)])).await;
-        let entries = fetch_changelog("1.0.0", &gh.server.url(), REPO, None)
-            .await
-            .unwrap();
+    #[test]
+    fn fetch_changelog_empty_when_up_to_date() {
+        let entries = [release("v1.0.0", "public")];
+        let entries = changelog("1.0.0", &entries);
         assert!(entries.is_empty());
     }
 
-    #[tokio::test]
-    async fn check_beta_with_no_stable_finds_prerelease() {
-        let gh = mock_github(serde_json::json!([make_release_json(
-            "v0.2.0-beta.1",
-            true
-        )]))
-        .await;
-        let result = check_github_update(
-            "0.1.0",
-            &gh.server.url(),
-            REPO,
-            &UpdateChannel::Beta,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    #[test]
+    fn check_beta_with_no_stable_finds_prerelease() {
+        let entries = [release("v0.2.0-beta.1", "public")];
+        let result = select_update("0.1.0", &entries, &UpdateChannel::Beta, None).unwrap();
         assert_eq!(result.installable.unwrap().version, "0.2.0-beta.1");
     }
 }

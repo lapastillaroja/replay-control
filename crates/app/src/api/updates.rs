@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use replay_control_core::update::{UPDATE_DIR, UPDATE_LOCK, UpdateChannel, UpdateCheck};
 use replay_control_core_server::http::shared_client;
-use replay_control_core_server::settings::{
-    read_github_api_key, read_update_channel, repositories,
-};
+use replay_control_core_server::settings::{read_update_channel, repositories};
 use replay_control_core_server::update::{self as update_io, PackageManager};
 
 use super::AppState;
@@ -21,8 +19,6 @@ const UPDATE_INTERVAL_SECS: u64 = 24 * 60 * 60;
 
 // ── Update system ─────────────────────────────────────────────────
 
-/// GitHub repository for release checks and downloads.
-pub(crate) const REPO: &str = "lapastillaroja/replay-control";
 const PACKAGE_RESULT: &str = "/var/lib/replay-control/update-result";
 const PACKAGE_RESULT_LOCK: &str = "/var/lib/replay-control/update-result.lock";
 const PACKAGE_HELPER_START_GRACE: Duration = Duration::from_secs(30);
@@ -60,7 +56,7 @@ pub(super) async fn watch_access(state: AppState) {
     }
 }
 
-/// Periodically checks GitHub for new releases.
+/// Periodically checks the signed catalog for new releases.
 pub(crate) async fn update_check_loop(state: AppState) {
     // Delay first check to let WiFi come up on Pi.
     tokio::time::sleep(update_initial_delay()).await;
@@ -113,18 +109,8 @@ pub async fn perform_update_check(
     let channel = UpdateChannel::from_str_value(settings.update_channel())
         .effective(state.insiders.status().is_insider());
     let skipped = settings.skipped_version().map(|s| s.to_string());
-    let github_key = settings.github_api_key().map(|s| s.to_string());
     drop(settings);
-
-    let updates = update_io::check_github_update(
-        crate::VERSION,
-        &update_io::github_api_base_url(),
-        REPO,
-        &channel,
-        skipped.as_deref(),
-        github_key.as_deref(),
-    )
-    .await?;
+    let updates = update_io::check_update(crate::VERSION, &channel, skipped.as_deref()).await?;
     if effective_channel(state) != channel || update_install_active(state) {
         return Ok(state.updates.read().expect("updates lock").clone());
     }
@@ -241,10 +227,7 @@ pub async fn start_update(
         return Err("Pull the new Replay Control image and recreate the container.".into());
     }
     if crate::is_flatpak() {
-        return Err(
-            "Download and install the newer Replay Control Flatpak bundle from its GitHub release."
-                .into(),
-        );
+        return Err("Download and install the newer Replay Control Flatpak bundle.".into());
     }
     if std::env::var("REPLAY_CONTROL_DEV_MODE").as_deref() == Ok("1") {
         return Err(
@@ -344,8 +327,6 @@ async fn start_update_download(
     guard: &super::activity::ActivityGuard,
     start_time: std::time::Instant,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let github_key = read_github_api_key(&state.settings);
-    let base_url = update_io::github_api_base_url();
     let update_dir = std::path::PathBuf::from(UPDATE_DIR);
 
     // Acquire file lock (outside update dir, survives nukes).
@@ -368,14 +349,7 @@ async fn start_update_download(
 
     let manager = package_manager()?;
     let package_name = package_asset_name(manager, tag)?;
-    let assets = update_io::resolve_package_assets(
-        &base_url,
-        REPO,
-        tag,
-        &package_name,
-        github_key.as_deref(),
-    )
-    .await?;
+    let assets = update_io::resolve_package_assets(tag, &package_name).await?;
     if !effective_channel(state).accepts(&assets.release) {
         return Err("This release is unavailable with the current update preferences.".into());
     }
@@ -463,11 +437,11 @@ async fn start_package_update(
     }
     let checksum = assets.verified_checksum(manager, name).await?;
     let package = update_dir.join(expected_name);
-    update_io::download_asset(url, &package, &|bytes| {
+    update_io::download_asset(url, &package, &|bytes, total| {
         guard.update(|activity| {
             if let super::activity::Activity::Update { progress } = activity {
                 progress.phase_detail = expected_name.into();
-                progress.total_bytes = assets.size;
+                progress.total_bytes = total;
                 progress.downloaded_bytes = bytes;
                 progress.elapsed_secs = start_time.elapsed().as_secs();
             }

@@ -13,7 +13,7 @@
 #                       inferred from the app binary when possible.
 #   SKIP_BUILD        - set to "1" to skip app build (use existing artifacts)
 #   BUILD_PROFILE     - "release" (default) or "debug" for faster local e2e
-#   MOCK_PORT         - port for mock GitHub server (default: 9999)
+#   MOCK_PORT         - port for mock update server (default: 9999)
 #   MOCK_HOST         - host/address the app container uses for the mock server
 #   APP_PORT          - port to expose the app on, or 0 for automatic (default: 8080)
 #   APP_HOST          - host/address used by readiness + Playwright (default: 127.0.0.1)
@@ -76,7 +76,7 @@ esac
 IMAGE_NAME="replay-control-replayos-$BUILD_PROFILE"
 CONTAINER_NAME="replay-control-test-$$"
 MOCK_CONTAINER_NAME="replay-control-mock-$$"
-MOCK_IMAGE_NAME="replay-control-mock-github:e2e"
+MOCK_IMAGE_NAME="replay-control-mock-updates:e2e"
 BUILD_CONTEXT=""
 MOCK_BUILD_CONTEXT=""
 DIRECT_BRIDGE=false
@@ -182,6 +182,7 @@ APP_CONTEXT_BINARY="target/$APP_PROFILE_DIR/replay-control-app"
 mkdir -p \
     "$BUILD_CONTEXT/target/$APP_PROFILE_DIR" \
     "$BUILD_CONTEXT/tests/container/fixtures"
+python3 "$SCRIPT_DIR/mock_catalog.py" "$BUILD_CONTEXT/mock"
 cp "$PROJECT_ROOT/Containerfile.replayos" "$BUILD_CONTEXT/Containerfile.replayos"
 cp "$PROJECT_ROOT/tests/container/mock_systemctl.sh" "$BUILD_CONTEXT/tests/container/mock_systemctl.sh"
 cp "$PROJECT_ROOT/tests/container/fixtures/replay.cfg" "$BUILD_CONTEXT/tests/container/fixtures/replay.cfg"
@@ -197,7 +198,7 @@ $ENGINE build \
     -t "$IMAGE_NAME" \
     "$BUILD_CONTEXT"
 
-# --- Step 3: Start mock GitHub server ---
+# --- Step 3: Start mock update server ---
 if [[ "$DIRECT_BRIDGE" == "true" ]]; then
     PODMAN_MOCK_IP="${PODMAN_MOCK_IP:-10.88.250.$(( ($$ % 200) + 20 ))}"
     if [[ -z "${MOCK_BASE_IMAGE:-}" ]]; then
@@ -208,33 +209,26 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
         fi
     fi
 
-    echo "Building mock GitHub image from $MOCK_BASE_IMAGE..."
+    echo "Building mock update image from $MOCK_BASE_IMAGE..."
     MOCK_BUILD_CONTEXT="$(mktemp -d "${TMPDIR:-/tmp}/replay-control-mock.XXXXXX")"
-    mkdir -p \
-        "$MOCK_BUILD_CONTEXT/tests/container" \
-        "$MOCK_BUILD_CONTEXT/crates/app"
-    cp "$PROJECT_ROOT/tests/container/mock_github.py" \
-        "$MOCK_BUILD_CONTEXT/tests/container/mock_github.py"
-    cp "$PROJECT_ROOT/crates/app/Cargo.toml" \
-        "$MOCK_BUILD_CONTEXT/crates/app/Cargo.toml"
+    cp -R "$BUILD_CONTEXT/mock" "$MOCK_BUILD_CONTEXT/mock"
     {
         printf 'FROM %s\n' "$MOCK_BASE_IMAGE"
         printf 'WORKDIR /work\n'
-        printf 'COPY tests/container/mock_github.py tests/container/mock_github.py\n'
-        printf 'COPY crates/app/Cargo.toml crates/app/Cargo.toml\n'
-        printf 'ENTRYPOINT ["python3", "tests/container/mock_github.py"]\n'
+        printf 'COPY mock/ ./\n'
+        printf 'ENTRYPOINT ["python3", "-m", "http.server"]\n'
     } > "$MOCK_BUILD_CONTEXT/Containerfile"
     $ENGINE build "${PLATFORM_ARGS[@]}" -f "$MOCK_BUILD_CONTEXT/Containerfile" \
         -t "$MOCK_IMAGE_NAME" "$MOCK_BUILD_CONTEXT"
 
-    echo "Starting mock GitHub container at $PODMAN_MOCK_IP:$MOCK_PORT..."
+    echo "Starting mock update container at $PODMAN_MOCK_IP:$MOCK_PORT..."
     $ENGINE run -d \
         "${PLATFORM_ARGS[@]}" \
         --network podman \
         --ip "$PODMAN_MOCK_IP" \
         --name "$MOCK_CONTAINER_NAME" \
         "$MOCK_IMAGE_NAME" \
-        --port "$MOCK_PORT"
+        "$MOCK_PORT"
     MOCK_CONTROL_URL="http://$PODMAN_MOCK_IP:$MOCK_PORT"
     APP_MOCK_URL="$MOCK_CONTROL_URL"
 
@@ -251,8 +245,8 @@ if [[ "$DIRECT_BRIDGE" == "true" ]]; then
         sleep 0.5
     done
 else
-    echo "Starting mock GitHub server on port $MOCK_PORT..."
-    python3 "$SCRIPT_DIR/mock_github.py" --port "$MOCK_PORT" &
+    echo "Starting mock update server on port $MOCK_PORT..."
+    python3 -m http.server "$MOCK_PORT" --directory "$BUILD_CONTEXT/mock" &
     MOCK_PID=$!
     MOCK_CONTROL_URL="http://127.0.0.1:$MOCK_PORT"
     APP_MOCK_URL="http://$MOCK_HOST:$MOCK_PORT"
@@ -300,7 +294,7 @@ $ENGINE run -d \
     "${PLATFORM_ARGS[@]}" \
     --name "$CONTAINER_NAME" \
     "${PUBLISH_ARGS[@]}" \
-    -e "REPLAY_GITHUB_API_URL=${APP_MOCK_URL}" \
+    -e "REPLAY_PACKAGES_URL=${APP_MOCK_URL}" \
     -e "REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=${REPLAY_CONTROL_SKIP_FIRST_RUN_SEED:-1}" \
     -e "REPLAY_CONTROL_UPDATE_INITIAL_DELAY_SECS=${REPLAY_CONTROL_UPDATE_INITIAL_DELAY_SECS:-1}" \
     -e "REPLAY_CONTROL_UPDATE_INTERVAL_SECS=${REPLAY_CONTROL_UPDATE_INTERVAL_SECS:-5}" \

@@ -16,6 +16,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "container"))
+from mock_catalog import release, signed_fixture  # noqa: E402
+
 APP_ID = "io.github.lapastillaroja.ReplayControl"
 BASE_URL = "https://127.0.0.1:18443"
 TLS = ssl._create_unverified_context()
@@ -58,7 +61,8 @@ def start_app(temporary: str, log, api_url: str) -> subprocess.Popen:
             "--env=REPLAY_CONTROL_SKIP_FIRST_RUN_SEED=1",
             f"--env=REPLAY_CONTROL_DATA_DIR={Path(temporary, 'data')}",
             f"--env=REPLAY_CONTROL_SETTINGS_DIR={Path(temporary, 'config')}",
-            f"--env=REPLAY_GITHUB_API_URL={api_url}",
+            f"--env=REPLAY_PACKAGES_URL={api_url}",
+            f"--env=REPLAY_TEST_CATALOG_KEY={temporary}/mock/test.asc",
             APP_ID,
             "--no-browser",
         ],
@@ -102,9 +106,7 @@ def main() -> None:
         config.mkdir()
         (config / "settings.cfg").write_text('analytics = "false"\n')
         mock = Path(temporary, "mock")
-        releases = mock / "repos/lapastillaroja/replay-control/releases"
-        releases.parent.mkdir(parents=True)
-        releases.write_text(json.dumps([{"tag_name": "v99.0.0", "body": "Test release"}]))
+        signed_fixture(mock, [release("99.0.0")])
         handler = partial(SimpleHTTPRequestHandler, directory=str(mock))
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, log_path.open("w+") as log:
             Thread(target=server.serve_forever, daemon=True).start()

@@ -1,7 +1,7 @@
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-/// An available update discovered from GitHub releases.
+/// An available update discovered in the signed catalog.
 /// Asset download URLs are NOT stored — resolved fresh at download time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AvailableUpdate {

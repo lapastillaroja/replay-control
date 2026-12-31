@@ -56,6 +56,6 @@ def test_flatpak_download_instead_of_package_manager(page):
     click_check(page)
     banner = wait_for_banner(page)
     expect(banner.get_by_role("link", name="Download Flatpak")).to_have_attribute(
-        "href", "https://github.com/lapastillaroja/replay-control/releases/download/v99.0.0/replay-control-99.0.0-x86_64.flatpak"
+        "href", "https://packages.replaycontrol.com/releases/99.0.0/replay-control-99.0.0-x86_64.flatpak"
     )
     expect(banner.locator('a[href="/updating"]')).to_have_count(0)

@@ -46,6 +46,7 @@ base64 = { workspace = true }
 time = "0.3.55"
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-pemfile = "2.2.0"
+pgp = { version = "0.23.1", default-features = false }
 
 [[bin]]
 name = "library_report"

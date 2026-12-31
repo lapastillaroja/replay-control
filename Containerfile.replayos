@@ -50,6 +50,8 @@ RUN mkdir -p /etc/default
 RUN mkdir -p /var/tmp/replay-control-update
 
 # --- Mock systemctl (replaces real systemd) ---
+COPY mock/test.asc /etc/test-catalog.asc
+ENV REPLAY_TEST_CATALOG_KEY=/etc/test-catalog.asc
 COPY tests/container/mock_systemctl.sh /usr/local/bin/systemctl
 RUN chmod +x /usr/local/bin/systemctl
 

@@ -241,7 +241,7 @@ def test_update_channel_switch(package, container_factory):
     assert f'update_channel = "{default}"' in container.read(settings)
     if package.kind == "rpm":
         source = "/etc/yum.repos.d/replay-control.repo"
-        render = runpy.run_path(str(ROOT / "scripts/sign-packages.py"))["rpm_source"]
+        render = runpy.run_path(str(ROOT / "scripts/sign_packages.py"))["rpm_source"]
     else:
         source = "/etc/apt/sources.list.d/replay-control.sources"
 

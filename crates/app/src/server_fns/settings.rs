@@ -1086,7 +1086,7 @@ pub async fn save_analytics_preference(enabled: bool) -> Result<(), ServerFnErro
         .map_err(|e| ServerFnError::new(e.to_string()))
 }
 
-/// Trigger an immediate update check against GitHub API.
+/// Trigger an immediate update check against the signed catalog.
 #[server(prefix = "/sfn")]
 pub async fn check_for_updates() -> Result<UpdateCheck, ServerFnError> {
     let state = super::app_state()?;
@@ -1137,12 +1137,7 @@ struct CachedChangelog {
 }
 
 /// Changelog cache (reuses the shared `TtlSlot`, whose `RESPONSE_TTL` is 5 min).
-/// The GitHub releases fetch is the expensive, rate-limited part and only changes
-/// when a release ships, so cache it process-globally (no `AppState` field) to
-/// keep user-triggered views from spending the admin's GitHub token / rate
-/// budget. `crate::VERSION` and the repo are constant, so the entries need no
-/// key; the channel is re-applied per request. Fetch failures are not cached:
-/// the next Settings visit should retry instead of pinning a transient outage.
+/// Cache successful responses only. Apply channel preferences per request.
 #[cfg(feature = "ssr")]
 static CHANGELOG_CACHE: std::sync::LazyLock<TtlSlot<CachedChangelog>> =
     std::sync::LazyLock::new(TtlSlot::default);
@@ -1158,20 +1153,12 @@ pub async fn get_update_changelog() -> Result<UpdateChangelog, ServerFnError> {
     let settings = state.settings.load();
     let channel = UpdateChannel::from_str_value(settings.update_channel())
         .effective(state.insiders.status().is_insider());
-    let github_key = settings.github_api_key().map(|s| s.to_string());
     drop(settings);
 
     let cached = match CHANGELOG_CACHE.get() {
         Some(cached) => cached,
         None => {
-            let cached = match update_io::fetch_changelog(
-                crate::VERSION,
-                &update_io::github_api_base_url(),
-                crate::api::updates::REPO,
-                github_key.as_deref(),
-            )
-            .await
-            {
+            let cached = match update_io::fetch_changelog(crate::VERSION).await {
                 Ok(entries) => CachedChangelog {
                     entries,
                     load_failed: false,

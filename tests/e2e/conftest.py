@@ -54,7 +54,7 @@ PI_PASS = "replayos"
 
 # Mock server versions (derived from Cargo.toml)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "container"))
-from mock_github import MOCK_BETA_VERSION, MOCK_STABLE_VERSION  # noqa: E402
+from mock_catalog import MOCK_BETA_VERSION, MOCK_STABLE_VERSION  # noqa: E402
 
 # CSS selectors
 SEL_BANNER = ".update-banner"
