@@ -55,10 +55,17 @@ download \
     "$DATA_DIR/fbneo-arcade.dat" \
     "FBNeo Arcade-only DAT"
 
-download \
-    "https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/mame2003-plus.xml" \
-    "$DATA_DIR/mame2003plus.xml" \
-    "MAME 2003+ XML"
+(
+    work=$(mktemp -d "$DATA_DIR/mame2003plus.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    download \
+        "https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/mame2003-plus-roms.zip" \
+        "$work/roms.zip" \
+        "MAME 2003+ ROM metadata"
+    unzip -p "$work/roms.zip" mame2003-plus-roms.xml > "$work/roms.xml"
+    test -s "$work/roms.xml"
+    mv "$work/roms.xml" "$DATA_DIR/mame2003plus.xml"
+)
 
 download \
     "https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/catver.ini" \
