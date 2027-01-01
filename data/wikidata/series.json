@@ -15834,6 +15834,20 @@
     "followed_by_id": ""
   },
   {
+    "game_title": "Brave Saga 2",
+    "series_name": "",
+    "system": "sony_psx",
+    "series_order": null,
+    "game_id": "Q11335037",
+    "series_id": "",
+    "aliases": [],
+    "platform_inferred": false,
+    "follows": "Shin Sedai Robot Senki: Brave Saga",
+    "follows_id": "Q11501072",
+    "followed_by": "",
+    "followed_by_id": ""
+  },
+  {
     "game_title": "Brawl Brothers",
     "series_name": "Rushing Beat",
     "system": "nintendo_snes",
@@ -23754,9 +23768,7 @@
     "series_order": null,
     "game_id": "Q2387",
     "series_id": "Q631273",
-    "aliases": [
-      "Men of Courage"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "Commandos: Behind Enemy Lines",
     "follows_id": "Q2278202",
@@ -30733,9 +30745,7 @@
     "series_order": 3,
     "game_id": "Q3024754",
     "series_id": "Q5265394",
-    "aliases": [
-      "DD64"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -30888,7 +30898,7 @@
   },
   {
     "game_title": "Devil Summoner 2: Raidou Kuzunoha vs. King Abaddon",
-    "series_name": "Devil Summoner Series",
+    "series_name": "Devil Summoner",
     "system": "sony_ps2",
     "series_order": null,
     "game_id": "Q617257",
@@ -30905,7 +30915,7 @@
   },
   {
     "game_title": "Devil Summoner: Raidou Kuzunoha vs. The Soulless Army",
-    "series_name": "Devil Summoner Series",
+    "series_name": "Devil Summoner",
     "system": "sony_ps2",
     "series_order": null,
     "game_id": "Q840505",
@@ -64523,13 +64533,7 @@
     "series_order": null,
     "game_id": "Q743550",
     "series_id": "Q1883234",
-    "aliases": [
-      "John Madden Football 1993",
-      "John Madden Football 93",
-      "Madden NFL '93",
-      "Madden NFL 1993",
-      "Madden NFL 93"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -64543,13 +64547,7 @@
     "series_order": null,
     "game_id": "Q743550",
     "series_id": "Q1883234",
-    "aliases": [
-      "John Madden Football 1993",
-      "John Madden Football 93",
-      "Madden NFL '93",
-      "Madden NFL 1993",
-      "Madden NFL 93"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -67409,8 +67407,8 @@
     "game_id": "Q177459",
     "series_id": "Q1161804",
     "aliases": [
+      "King's Quest 2: Romancing the Throne",
       "King's Quest II: Romancing the Throne",
-      "King's Quest2: Romancing the Throne",
       "Romancing the Throne"
     ],
     "platform_inferred": false,
@@ -67427,8 +67425,8 @@
     "game_id": "Q177459",
     "series_id": "Q1161804",
     "aliases": [
+      "King's Quest 2: Romancing the Throne",
       "King's Quest II: Romancing the Throne",
-      "King's Quest2: Romancing the Throne",
       "Romancing the Throne"
     ],
     "platform_inferred": false,
@@ -77660,9 +77658,7 @@
     "series_order": null,
     "game_id": "Q14906476",
     "series_id": "Q1758628",
-    "aliases": [
-      "Mario Tennis GB"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -86139,10 +86135,10 @@
       "Motorstorm Arctic Edge"
     ],
     "platform_inferred": false,
-    "follows": "MotorStorm: Pacific Rift",
-    "follows_id": "Q766891",
-    "followed_by": "MotorStorm: Apocalypse",
-    "followed_by_id": "Q765985"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "MotorStorm: Arctic Edge",
@@ -86157,10 +86153,10 @@
       "Motorstorm Arctic Edge"
     ],
     "platform_inferred": false,
-    "follows": "MotorStorm: Pacific Rift",
-    "follows_id": "Q766891",
-    "followed_by": "MotorStorm: Apocalypse",
-    "followed_by_id": "Q765985"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Motto! Stitch! DS: Rhythm de Rakugaki Daisakusen",
@@ -94063,8 +94059,6 @@
     "game_id": "Q1855957",
     "series_id": "Q87462311",
     "aliases": [
-      "NiGHTS",
-      "Nights into Dreams...",
       "ナイツ"
     ],
     "platform_inferred": false,
@@ -94081,8 +94075,6 @@
     "game_id": "Q1855957",
     "series_id": "Q87462311",
     "aliases": [
-      "NiGHTS",
-      "Nights into Dreams...",
       "ナイツ"
     ],
     "platform_inferred": false,
@@ -106020,10 +106012,10 @@
     "series_id": "Q1248824",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Quest for Glory: So You Want to Be a Hero",
-    "follows_id": "Q2268809",
-    "followed_by": "Quest for Glory III: Wages of War",
-    "followed_by_id": "Q3014196"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for Glory II: Trial by Fire",
@@ -106034,10 +106026,10 @@
     "series_id": "Q1248824",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Quest for Glory: So You Want to Be a Hero",
-    "follows_id": "Q2268809",
-    "followed_by": "Quest for Glory III: Wages of War",
-    "followed_by_id": "Q3014196"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for Glory III: Wages of War",
@@ -106048,10 +106040,10 @@
     "series_id": "Q1248824",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Quest for Glory II: Trial by Fire",
-    "follows_id": "Q3927705",
-    "followed_by": "Quest for Glory: Shadows of Darkness",
-    "followed_by_id": "Q3927708"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for Glory: Shadows of Darkness",
@@ -106064,10 +106056,10 @@
       "Quest for Glory IV: Shadows of Darkness"
     ],
     "platform_inferred": false,
-    "follows": "Quest for Glory III: Wages of War",
-    "follows_id": "Q3014196",
-    "followed_by": "Quest for Glory V: Dragon Fire",
-    "followed_by_id": "Q843808"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for Glory: So You Want to Be a Hero",
@@ -106080,8 +106072,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Quest for Glory II: Trial by Fire",
-    "followed_by_id": "Q3927705"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for Glory: So You Want to Be a Hero",
@@ -106094,8 +106086,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Quest for Glory II: Trial by Fire",
-    "followed_by_id": "Q3927705"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Quest for the Shaven Yak Starring Ren Hoëk and Stimpy",
@@ -128174,6 +128166,20 @@
   {
     "game_title": "Star Wars Arcade",
     "series_name": "",
+    "system": "arcade_fbneo",
+    "series_order": null,
+    "game_id": "Q54323",
+    "series_id": "",
+    "aliases": [],
+    "platform_inferred": true,
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "Star Wars Trilogy Arcade",
+    "followed_by_id": "Q55248"
+  },
+  {
+    "game_title": "Star Wars Arcade",
+    "series_name": "",
     "system": "sega_32x",
     "series_order": null,
     "game_id": "Q54323",
@@ -134053,6 +134059,23 @@
     "game_id": "Q3504270",
     "series_id": "Q3504286",
     "aliases": [],
+    "platform_inferred": false,
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
+  },
+  {
+    "game_title": "Super Robot Taisen Complete Box",
+    "series_name": "Super Robot Wars",
+    "system": "sony_psx",
+    "series_order": null,
+    "game_id": "Q11253364",
+    "series_id": "Q3504286",
+    "aliases": [
+      "Super Robot Wars Complete Box",
+      "Sūpā Robotto Taisen Konpurīto Bokkusu"
+    ],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -149580,9 +149603,7 @@
     "series_order": null,
     "game_id": "Q15116822",
     "series_id": "Q1422301",
-    "aliases": [
-      "Ghost Recon"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -149596,9 +149617,7 @@
     "series_order": null,
     "game_id": "Q15116822",
     "series_id": "Q1422301",
-    "aliases": [
-      "Ghost Recon"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -149738,9 +149757,7 @@
     "series_order": null,
     "game_id": "Q1068778",
     "series_id": "Q6800442",
-    "aliases": [
-      "Rainbow Six"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -149754,9 +149771,7 @@
     "series_order": null,
     "game_id": "Q1068778",
     "series_id": "Q6800442",
-    "aliases": [
-      "Rainbow Six"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -149770,9 +149785,7 @@
     "series_order": null,
     "game_id": "Q1068778",
     "series_id": "Q6800442",
-    "aliases": [
-      "Rainbow Six"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
@@ -159339,10 +159352,10 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races",
-    "follows_id": "Q630393",
-    "followed_by": "Wacky Races Starring Dastardly and Muttley",
-    "followed_by_id": "Q4017621"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races",
@@ -159350,13 +159363,13 @@
     "system": "nintendo_nes",
     "series_order": null,
     "game_id": "Q630393",
-    "series_id": "Q1002254",
+    "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races: Dastardly and Muttley",
-    "follows_id": "Q51554517",
-    "followed_by": "Wacky Races",
-    "followed_by_id": "Q7958822"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races",
@@ -159367,10 +159380,10 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races",
-    "follows_id": "Q630393",
-    "followed_by": "Wacky Races Starring Dastardly and Muttley",
-    "followed_by_id": "Q4017621"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races",
@@ -159381,10 +159394,10 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races",
-    "follows_id": "Q630393",
-    "followed_by": "Wacky Races Starring Dastardly and Muttley",
-    "followed_by_id": "Q4017621"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races Starring Dastardly and Muttley",
@@ -159395,10 +159408,10 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races",
-    "follows_id": "Q7958822",
-    "followed_by": "Wacky Races: Crash and Dash",
-    "followed_by_id": "Q7958820"
+    "follows": "",
+    "follows_id": "",
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races: Crash and Dash",
@@ -159409,8 +159422,8 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races Starring Dastardly and Muttley",
-    "follows_id": "Q4017621",
+    "follows": "",
+    "follows_id": "",
     "followed_by": "",
     "followed_by_id": ""
   },
@@ -159423,8 +159436,8 @@
     "series_id": "Q118218970",
     "aliases": [],
     "platform_inferred": false,
-    "follows": "Wacky Races Starring Dastardly and Muttley",
-    "follows_id": "Q4017621",
+    "follows": "",
+    "follows_id": "",
     "followed_by": "",
     "followed_by_id": ""
   },
@@ -159441,8 +159454,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Wacky Races",
-    "followed_by_id": "Q630393"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races: Dastardly and Muttley",
@@ -159457,8 +159470,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Wacky Races",
-    "followed_by_id": "Q630393"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races: Dastardly and Muttley",
@@ -159473,8 +159486,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Wacky Races",
-    "followed_by_id": "Q630393"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races: Dastardly and Muttley",
@@ -159489,8 +159502,8 @@
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
-    "followed_by": "Wacky Races",
-    "followed_by_id": "Q630393"
+    "followed_by": "",
+    "followed_by_id": ""
   },
   {
     "game_title": "Wacky Races: Mad Motors",
@@ -160113,9 +160126,7 @@
     "series_order": null,
     "game_id": "Q6166406",
     "series_id": "Q1897415",
-    "aliases": [
-      "WarioWare: Do It Yourself - Showcase"
-    ],
+    "aliases": [],
     "platform_inferred": false,
     "follows": "",
     "follows_id": "",
