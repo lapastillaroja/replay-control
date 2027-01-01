@@ -287,6 +287,14 @@
  },
  {
   "hashes": [
+   "a580f4705669b453d8f43223194fbf92"
+  ],
+  "num_achievements": 83,
+  "ra_id": "2193",
+  "title": "Ape Quest"
+ },
+ {
+  "hashes": [
    "f39fa1dd81aba84e9c8f495ab2a590e5"
   ],
   "num_achievements": 110,
@@ -883,6 +891,15 @@
   "num_achievements": 51,
   "ra_id": "7047",
   "title": "Dragon Quest & Final Fantasy in Itadaki Street Portable"
+ },
+ {
+  "hashes": [
+   "2c38351253b62b5634436dc85c5ab9ab",
+   "cd588a71b454f757fd5a229dee1f92ac"
+  ],
+  "num_achievements": 30,
+  "ra_id": "49280",
+  "title": "Dragon's Lair"
  },
  {
   "hashes": [
@@ -2101,6 +2118,12 @@
   "title": "Phantasy Star Portable 2 Infinity"
  },
  {
+  "hashes": [],
+  "num_achievements": 39,
+  "ra_id": "43625",
+  "title": "Phantasy Star Portable 2 Infinity [Subset - Completionist]"
+ },
+ {
   "hashes": [
    "16764bc820f39f842b390018102f0957",
    "a8ad322053a9ea380a0c91bd244ff407"
@@ -3087,23 +3110,6 @@
   "num_achievements": 203,
   "ra_id": "7532",
   "title": "Yu-Gi-Oh! GX Tag Force"
- },
- {
-  "hashes": [
-   "be17c311c125c722134a83e5458c1773",
-   "e8d25ff18656b8152cab32a071d40ce6"
-  ],
-  "num_achievements": 189,
-  "ra_id": "6748",
-  "title": "Yu-Gi-Oh! GX Tag Force 3"
- },
- {
-  "hashes": [
-   "420a5c435ef094430828a0cacce96b77"
-  ],
-  "num_achievements": 81,
-  "ra_id": "49885",
-  "title": "Yu-Gi-Oh! GX Tag Force 3 [Subset - Tier 3 Partner Stories]"
  },
  {
   "hashes": [

@@ -341,6 +341,30 @@
  },
  {
   "hashes": [
+   "90a3909224ff831d687986b6e9ed173e"
+  ],
+  "num_achievements": 147,
+  "ra_id": "4706",
+  "title": "Kaze no Densetsu Xanadu"
+ },
+ {
+  "hashes": [
+   "19cf6fd25217d9777d525db207c4c0e9"
+  ],
+  "num_achievements": 100,
+  "ra_id": "8717",
+  "title": "Kaze no Densetsu Xanadu II"
+ },
+ {
+  "hashes": [
+   "680c1a4d1798c3370e31ebd4789fa4f7"
+  ],
+  "num_achievements": 14,
+  "ra_id": "50081",
+  "title": "Kaze no Densetsu Xanadu II [Subset - Multiplayer]"
+ },
+ {
+  "hashes": [
    "1c2f4cd16cc7f711e5d0ab87fb96f2b0"
   ],
   "num_achievements": 13,
@@ -581,30 +605,6 @@
   "num_achievements": 45,
   "ra_id": "2603",
   "title": "The Dynastic Hero"
- },
- {
-  "hashes": [
-   "90a3909224ff831d687986b6e9ed173e"
-  ],
-  "num_achievements": 147,
-  "ra_id": "4706",
-  "title": "The Legend of Xanadu"
- },
- {
-  "hashes": [
-   "19cf6fd25217d9777d525db207c4c0e9"
-  ],
-  "num_achievements": 100,
-  "ra_id": "8717",
-  "title": "The Legend of Xanadu II"
- },
- {
-  "hashes": [
-   "680c1a4d1798c3370e31ebd4789fa4f7"
-  ],
-  "num_achievements": 14,
-  "ra_id": "50081",
-  "title": "The Legend of Xanadu II [Subset - Multiplayer]"
  },
  {
   "hashes": [

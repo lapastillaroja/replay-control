@@ -371,6 +371,14 @@
  },
  {
   "hashes": [
+   "8481db972e859526e471194a82d48860"
+  ],
+  "num_achievements": 26,
+  "ra_id": "8353",
+  "title": "Fighting Vipers 2"
+ },
+ {
+  "hashes": [
    "836b42b4af8cd165f1bee277d88ef39a"
   ],
   "num_achievements": 40,
@@ -912,6 +920,17 @@
   "num_achievements": 140,
   "ra_id": "3443",
   "title": "Skies of Arcadia"
+ },
+ {
+  "hashes": [
+   "21d2257ff6bf221184f9c1697bebd8fc",
+   "4193ef2fcd76d5877508707fa53e0b5f",
+   "41fe5cf9a543b57f5bb3843c01498314",
+   "d03fac52178e24f556852400c39a4bfd"
+  ],
+  "num_achievements": 78,
+  "ra_id": "31606",
+  "title": "Skies of Arcadia [Subset - Rare Drops]"
  },
  {
   "hashes": [
