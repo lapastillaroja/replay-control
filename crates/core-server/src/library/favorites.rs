@@ -1,10 +1,13 @@
 use std::collections::HashMap;
+use std::fs::DirEntry;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 use tempfile::Builder;
 
-pub use replay_control_core::favorites::{Favorite, OrganizeCriteria, OrganizeResult};
+pub use replay_control_core::favorites::{
+    Favorite, FavoriteMarkerName, OrganizeCriteria, OrganizeResult,
+};
 
 use crate::arcade_db::{self, ArcadeGameInfo};
 use crate::game_db::{self, CanonicalGame};
@@ -46,6 +49,27 @@ pub async fn list_favorites(storage: &StorageLocation) -> Result<Vec<Favorite>> 
     favorites.sort_by_key(|f| std::cmp::Reverse(f.date_added));
 
     Ok(favorites)
+}
+
+/// List the system and ROM filename of every favorite, from marker filenames
+/// alone. Much cheaper than [`list_favorites`] on network storage because no
+/// marker is opened. A game favorited in several folders appears once per marker.
+pub async fn list_favorite_names(storage: &StorageLocation) -> Result<Vec<FavoriteMarkerName>> {
+    let favs_dir = storage.favorites_dir();
+    let walk = move || -> Result<Vec<FavoriteMarkerName>> {
+        if !favs_dir.exists() {
+            return Ok(Vec::new());
+        }
+        let mut names = Vec::new();
+        visit_markers(&favs_dir, &mut |_, marker| {
+            names.push(marker);
+            Ok(())
+        })?;
+        Ok(names)
+    };
+    tokio::task::spawn_blocking(walk)
+        .await
+        .map_err(|e| Error::Other(format!("favorites walk panicked: {e}")))?
 }
 
 /// List favorites for a specific system.
@@ -705,7 +729,10 @@ struct RawFavorite {
 async fn walk_favorites_blocking(dir: PathBuf, favs_root: PathBuf) -> Result<Vec<RawFavorite>> {
     let walk = move || -> Result<Vec<RawFavorite>> {
         let mut raw = Vec::new();
-        collect_raw_favorites(&dir, &favs_root, &mut raw)?;
+        visit_markers(&dir, &mut |entry, marker| {
+            raw.push(read_raw_favorite(entry, marker, &favs_root)?);
+            Ok(())
+        })?;
         Ok(raw)
     };
     {
@@ -715,66 +742,88 @@ async fn walk_favorites_blocking(dir: PathBuf, favs_root: PathBuf) -> Result<Vec
     }
 }
 
-fn collect_raw_favorites(dir: &Path, favs_root: &Path, out: &mut Vec<RawFavorite>) -> Result<()> {
-    let entries = std::fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
+/// Call `visit` for every `.fav` marker under `dir`, skipping internal
+/// (`_` / `.` prefixed) folders. The walk itself only lists directories:
+/// any per-marker I/O is up to `visit`.
+fn visit_markers(
+    dir: &Path,
+    visit: &mut impl FnMut(&DirEntry, FavoriteMarkerName) -> Result<()>,
+) -> Result<()> {
+    let entries = fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
 
     for entry in entries.flatten() {
-        let path = entry.path();
-
-        if path.is_dir() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !name.starts_with('_') && !name.starts_with('.') {
-                collect_raw_favorites(&path, favs_root, out)?;
+        let filename = entry.file_name().to_string_lossy().to_string();
+        if is_dir_entry(&entry) {
+            if !filename.starts_with('_') && !filename.starts_with('.') {
+                visit_markers(&entry.path(), visit)?;
             }
             continue;
         }
 
-        let filename = entry.file_name().to_string_lossy().to_string();
-        if !filename.ends_with(".fav") {
-            continue;
+        if let Some(marker) = marker_name(&filename) {
+            visit(&entry, marker)?;
         }
-
-        let rom_path = std::fs::read_to_string(&path)
-            .map_err(|e| Error::io(&path, e))?
-            .trim()
-            .to_string();
-
-        let Some(system) = systems::system_from_fav_filename(&filename) else {
-            continue;
-        };
-        let system = system.to_string();
-
-        // Extract ROM filename: everything between '@' and '.fav'
-        let rom_filename = filename
-            .split_once('@')
-            .map(|(_, rest)| rest.trim_end_matches(".fav").to_string())
-            .unwrap_or_default();
-
-        let subfolder = path
-            .parent()
-            .and_then(|p| p.strip_prefix(favs_root).ok())
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_default();
-
-        let date_added = entry
-            .metadata()
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-
-        out.push(RawFavorite {
-            system,
-            rom_filename,
-            rom_path,
-            marker_filename: filename,
-            subfolder,
-            date_added,
-        });
     }
 
     Ok(())
+}
+
+/// Whether `entry` is a directory, following symlinks. Uses the type the
+/// directory listing already returned, so regular entries cost no extra
+/// `stat` (a network round trip on NFS).
+fn is_dir_entry(entry: &DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(file_type) if !file_type.is_symlink() => file_type.is_dir(),
+        _ => entry.path().is_dir(),
+    }
+}
+
+/// Split `<system>@<rom_filename>.fav` into its parts.
+fn marker_name(filename: &str) -> Option<FavoriteMarkerName> {
+    if !filename.ends_with(".fav") {
+        return None;
+    }
+    let system = systems::system_from_fav_filename(filename)?;
+    let rom_filename = filename[system.len() + 1..].trim_end_matches(".fav");
+    Some(FavoriteMarkerName {
+        system: system.to_string(),
+        rom_filename: rom_filename.to_string(),
+    })
+}
+
+fn read_raw_favorite(
+    entry: &DirEntry,
+    marker: FavoriteMarkerName,
+    favs_root: &Path,
+) -> Result<RawFavorite> {
+    let path = entry.path();
+    let rom_path = fs::read_to_string(&path)
+        .map_err(|e| Error::io(&path, e))?
+        .trim()
+        .to_string();
+
+    let subfolder = path
+        .parent()
+        .and_then(|p| p.strip_prefix(favs_root).ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    let date_added = entry
+        .metadata()
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    Ok(RawFavorite {
+        system: marker.system,
+        rom_filename: marker.rom_filename,
+        rom_path,
+        marker_filename: entry.file_name().to_string_lossy().to_string(),
+        subfolder,
+        date_added,
+    })
 }
 
 async fn collect_favorites(dir: &Path, favs_root: &Path, out: &mut Vec<Favorite>) -> Result<()> {
@@ -841,6 +890,7 @@ pub(crate) fn build_game_ref(
 mod tests {
     use super::*;
     use crate::storage::StorageKind;
+    use std::collections::HashSet;
     use std::path::PathBuf;
 
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -986,6 +1036,88 @@ mod tests {
         assert_eq!(favs[0].game.system, "sega_smd");
         assert_eq!(favs[0].game.rom_filename, "Sonic.md");
         assert_eq!(favs[0].game.rom_path, "/roms/sega_smd/Sonic.md");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn favorite_names_match_full_listing() {
+        let (_tmp, storage) = setup_test_storage();
+        for (system, path) in [
+            ("sega_smd", "/roms/sega_smd/Sonic.md"),
+            ("arcade_fbneo", "/roms/arcade_fbneo/sfa3.zip"),
+        ] {
+            add_favorite(&storage, system, path, false).await.unwrap();
+        }
+        // Community packs file the same game under several nested folders.
+        let root = storage.favorites_dir();
+        for folder in ["Year/1991", "Genre/Platform", "_internal", ".hidden"] {
+            let dir = root.join(folder);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(
+                dir.join("sega_smd@Sonic 2.md.fav"),
+                "/roms/sega_smd/Sonic 2.md",
+            )
+            .unwrap();
+        }
+        fs::write(root.join("notes.txt"), "not a marker").unwrap();
+        fs::write(root.join("no-system.fav"), "/roms/x").unwrap();
+
+        let key = |system: &str, rom: &str| (system.to_string(), rom.to_string());
+        let names: Vec<_> = list_favorite_names(&storage)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| (m.system, m.rom_filename))
+            .collect();
+        assert_eq!(names.len(), 4);
+
+        let listed: HashSet<_> = list_favorites(&storage)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|f| (f.game.system, f.game.rom_filename))
+            .collect();
+        assert_eq!(names.into_iter().collect::<HashSet<_>>(), listed);
+        assert_eq!(
+            listed,
+            HashSet::from([
+                key("sega_smd", "Sonic.md"),
+                key("sega_smd", "Sonic 2.md"),
+                key("arcade_fbneo", "sfa3.zip"),
+            ])
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn favorite_names_do_not_open_markers() {
+        let (_tmp, storage) = setup_test_storage();
+        // Reading this marker fails, so a result proves it was never opened.
+        fs::write(
+            storage.favorites_dir().join("sega_smd@Sonic.md.fav"),
+            [0xff, 0xfe],
+        )
+        .unwrap();
+        assert!(list_favorites(&storage).await.is_err());
+
+        let names = list_favorite_names(&storage).await.unwrap();
+        assert_eq!(names.len(), 1);
+        assert_eq!(names[0].rom_filename, "Sonic.md");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn favorites_in_symlinked_folders_are_listed() {
+        let (tmp, storage) = setup_test_storage();
+        let target = tmp.join("shared");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(
+            target.join("sega_smd@Sonic.md.fav"),
+            "/roms/sega_smd/Sonic.md",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&target, storage.favorites_dir().join("Shared")).unwrap();
+
+        assert_eq!(list_favorites(&storage).await.unwrap().len(), 1);
+        assert_eq!(list_favorite_names(&storage).await.unwrap().len(), 1);
     }
 
     #[tokio::test(flavor = "current_thread")]

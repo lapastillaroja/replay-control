@@ -4,6 +4,12 @@ Chronological timeline of changes to the Replay Control companion app for RePlay
 
 ---
 
+## [Unreleased]
+
+### Performance
+
+- **Less waiting after startup with many favourites.** Home and game lists no longer wait for every favourite file to be read, which took minutes on NFS with the thousands of favourites included in community packs.
+
 ## [2.0.0]
 
 **Replay Control 2.0 is here!** Build a playlist for the weekend, pick up a recent save from Home or explore a whole series across systems. The redesigned interface is free for everyone.
