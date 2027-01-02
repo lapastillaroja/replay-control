@@ -1,26 +1,29 @@
 use std::collections::{HashMap, HashSet};
 
+use replay_control_core_server::favorites::list_favorite_names;
 use replay_control_core_server::storage::StorageLocation;
 
 use super::LibraryService;
 
-/// Per-system set of favorited filenames. Populated from `_favorites/*.fav`
-/// and kept warm until invalidated (explicitly by mutation server_fns, or
-/// by the inotify watcher on `_favorites/` changes).
+/// Per-system set of favorited filenames, kept warm until invalidated
+/// (explicitly by mutation server_fns, or by the inotify watcher on
+/// `_favorites/` changes).
+///
+/// Populated from marker filenames alone. The first page after startup waits
+/// for this, and community packs ship thousands of markers, so opening each one
+/// would stall it for minutes on NFS.
 pub(in crate::api) struct FavoritesCache {
     pub(in crate::api) data: HashMap<String, HashSet<String>>,
 }
 
 impl FavoritesCache {
     pub(in crate::api) async fn load(storage: &StorageLocation) -> Self {
-        let all_favs = replay_control_core_server::favorites::list_favorites(storage)
-            .await
-            .unwrap_or_default();
+        let names = list_favorite_names(storage).await.unwrap_or_default();
         let mut data: HashMap<String, HashSet<String>> = HashMap::new();
-        for fav in all_favs {
-            data.entry(fav.game.system.clone())
+        for name in names {
+            data.entry(name.system)
                 .or_default()
-                .insert(fav.game.rom_filename.clone());
+                .insert(name.rom_filename);
         }
         Self { data }
     }
