@@ -293,9 +293,9 @@
  },
  {
   "hashes": [
-   "81e1bc868e1196865b65d5fde8bcf949"
+   "bbc2302fea98edc6db9980e4c3136300"
   ],
-  "num_achievements": 61,
+  "num_achievements": 70,
   "ra_id": "33246",
   "title": "~Hack~ BAZR"
  },
@@ -4397,8 +4397,7 @@
  },
  {
   "hashes": [
-   "166221365db70d446c4206083d422dd1",
-   "fad4da8e17ce12f68cdf29180cdd4a90"
+   "166221365db70d446c4206083d422dd1"
   ],
   "num_achievements": 42,
   "ra_id": "10520",

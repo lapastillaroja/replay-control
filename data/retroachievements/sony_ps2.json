@@ -1635,15 +1635,11 @@
  },
  {
   "hashes": [
-   "0269081f15d31e880409aded878f7a3c",
    "088d5402d30de3a15a737a5cbea16e16",
    "0bcfdf07fdd4313cbd50f9ec380269d4",
    "64d2a885c68110ed824b5cfafaefbc65",
-   "660942a41fe3646b85e817003a42601c",
    "70ca992a908691baa0544d7d7bbbc923",
-   "befee52bb8041f635b042cda3b2be969",
    "cf75ef011e7db2aa1c4a6ba21f5e0b5f",
-   "d20fc476f9374949570469750f2fd4b4",
    "f735a548bc885ca75029d4ea175b1dfe"
   ],
   "num_achievements": 91,
@@ -4470,6 +4466,14 @@
  },
  {
   "hashes": [
+   "3b904b85ab04684bb0f88fc0fcc1990d"
+  ],
+  "num_achievements": 152,
+  "ra_id": "26670",
+  "title": "MVP Baseball 2005"
+ },
+ {
+  "hashes": [
    "e59ab768d5e7c69c6330cd8b956ca3dd"
   ],
   "num_achievements": 27,
@@ -4717,6 +4721,14 @@
  },
  {
   "hashes": [
+   "af8bccd479156a25c87b46af58469dc1"
+  ],
+  "num_achievements": 42,
+  "ra_id": "34155",
+  "title": "NRA Gun Club"
+ },
+ {
+  "hashes": [
    "3f0b62e2eb5ac97a9e01663ca79a2c18",
    "7645075cf5729f059d8202da46f29523"
   ],
@@ -4881,17 +4893,6 @@
   "num_achievements": 34,
   "ra_id": "28919",
   "title": "Party Girls"
- },
- {
-  "hashes": [
-   "516cc0957f43c4a8f22973acfaae707e",
-   "8f50d85eb0ecb8b7086e1107b9047fe0",
-   "9b8eec0f5ed737dc9771873f8817e741",
-   "cf7608efa497e29112f7d6412bd653f2"
-  ],
-  "num_achievements": 107,
-  "ra_id": "24986",
-  "title": "PES 2014: Pro Evolution Soccer"
  },
  {
   "hashes": [
@@ -6844,6 +6845,7 @@
  },
  {
   "hashes": [
+   "2f22ea927c8458b9d601d8b66eb35696",
    "5821e9fc67ec448d9e0132a479c043d2"
   ],
   "num_achievements": 118,

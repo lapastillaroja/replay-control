@@ -2013,17 +2013,6 @@
  },
  {
   "hashes": [
-   "3d4537f6a0542f781e408bd5440d23dd",
-   "4da667a8825fe94692fbdfb5e43a8a8f",
-   "9f95ba738b04685e093e5a2c9ac77a23",
-   "ef3df5f544c31b74dc6ecfa7a562917b"
-  ],
-  "num_achievements": 34,
-  "ra_id": "3694",
-  "title": "Dragon Ball Z: Goku Hishouden"
- },
- {
-  "hashes": [
    "ae4fda03378a0584d45a4735c9d6290e"
   ],
   "num_achievements": 11,
@@ -2105,6 +2094,7 @@
   "hashes": [
    "2bb0df1b672253aaa5f9caf9aab78224",
    "66bcd8472c6aba72843920822a856deb",
+   "718b72337a2e4375c033efc7ec8d1bf4",
    "d8d941968ab9fd236f91003b79c82fbf",
    "edd6ce2651b74977bbff376233ff4119"
   ],
@@ -2146,6 +2136,15 @@
   "num_achievements": 14,
   "ra_id": "6640",
   "title": "Flipull"
+ },
+ {
+  "hashes": [
+   "e273c01531adf757ce6b3bc6d17afec2",
+   "f6c52e1dc73cffcbcbd9958008f6db06"
+  ],
+  "num_achievements": 13,
+  "ra_id": "39170",
+  "title": "Foreman for Real"
  },
  {
   "hashes": [

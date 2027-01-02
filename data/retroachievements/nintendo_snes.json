@@ -1365,6 +1365,22 @@
  },
  {
   "hashes": [
+   "405644d643e3e8672c2cc801910a0bd6"
+  ],
+  "num_achievements": 91,
+  "ra_id": "7642",
+  "title": "~Hack~ Janked Up Mario Party"
+ },
+ {
+  "hashes": [
+   "bc6717b84f64612522e72cb09bdf608c"
+  ],
+  "num_achievements": 78,
+  "ra_id": "8272",
+  "title": "~Hack~ Janked Up Mario Party 1/2"
+ },
+ {
+  "hashes": [
    "724ce2b5833dd0cabd37b7a071e6573e"
   ],
   "num_achievements": 7,
@@ -1394,22 +1410,6 @@
   "num_achievements": 103,
   "ra_id": "41272",
   "title": "~Hack~ Journey to Kaizo"
- },
- {
-  "hashes": [
-   "405644d643e3e8672c2cc801910a0bd6"
-  ],
-  "num_achievements": 91,
-  "ra_id": "7642",
-  "title": "~Hack~ JUMP | Janked Up Mario Party"
- },
- {
-  "hashes": [
-   "bc6717b84f64612522e72cb09bdf608c"
-  ],
-  "num_achievements": 78,
-  "ra_id": "8272",
-  "title": "~Hack~ JUMP 1/2 | Janked Up Mario Party 1/2"
  },
  {
   "hashes": [
@@ -6850,8 +6850,10 @@
  },
  {
   "hashes": [
+   "0689e076ad58bfe02eebf81ad6511353",
    "0f1353cffeb2aa3e6557a369ef598e74",
    "2660ddd1f9b24f496a76acc0c5fd3d77",
+   "29ebed63e2a3c5b168d3e588791c2044",
    "6efc477d6203ed2b3b9133c1cd9e9c5d",
    "8607561b2d3175b949ebd899aa12052b",
    "97998af661bfb8477737bfc83fc9dae8",
@@ -9139,7 +9141,6 @@
  {
   "hashes": [
    "39a55fa140d4966d2cd58cc60b2a0194",
-   "8de2ee0b0bdbdde16aefedecfb837971",
    "cb472164c5a71ccd3739963390ec6a50",
    "ce1e3e33b6e39d37b43d7de599f9e785",
    "f1f6c8b4a853748d7dd0f1b9028bed16"
@@ -10135,6 +10136,15 @@
   "num_achievements": 28,
   "ra_id": "3917",
   "title": "Torneko no Daibouken: Fushigi no Dungeon"
+ },
+ {
+  "hashes": [
+   "4a781d38bcf6bdc21336b98d6faee664",
+   "9b7cac35c8462c0405cd82ac4b9a023e"
+  ],
+  "num_achievements": 25,
+  "ra_id": "1279",
+  "title": "Total Carnage"
  },
  {
   "hashes": [
